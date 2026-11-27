@@ -1,5 +1,23 @@
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
 
+
+/* TEMA TERANG (LIGHT MODE #F2F3F5 + 1PX STROKE) */
+body.light-theme {
+  --bg-dark: #F2F3F5;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F8F9FA;
+  --primary: #FF8C00;
+  --primary-hover: #E07B00;
+  --text-main: #181A1F;
+  --text-muted: #5F6672;
+  --border-color: #D5DAE2;
+  --danger: #E53935;
+  --success: #388E3C;
+  --info: #1976D2;
+  --shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
 :root {
   --bg-dark: #161616;
   --bg-surface: #222222;
@@ -16,19 +34,7 @@
 }
 
 /* TEMA TERANG (LIGHT MODE) */
-body.light-theme {
-  --bg-dark: #f0f2f5; 
-  --bg-surface: #ffffff;
-  --bg-elevated: #e4e6e9;
-  --primary: #ff8c00;
-  --primary-hover: #e07b00;
-  --text-main: #1c1e21;
-  --text-muted: #65676b;
-  --border-color: #ccd0d5;
-  --danger: #e53935;
-  --success: #388e3c;
-  --info: #1976d2;
-}
+
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -362,18 +368,7 @@ img.lazy-img, video.lazy-img { opacity: 0; transition: opacity 0.35s ease-in; }
    ========================================================== */
 
 /* 1. LIGHT MODE DEPTH & VISUAL SEPARATION */
-body.light-theme {
-  --bg-dark: #eef0f4;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f5f6f8;
-  --primary: #ff8c00;
-  --primary-hover: #e07b00;
-  --text-main: #181a1f;
-  --text-muted: #5f6672;
-  --border-color: #dce0e6;
-  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
-}
+
 
 body.light-theme header,
 body.light-theme .search-container {
@@ -681,16 +676,7 @@ body.light-theme .nav-item.active {
 /* ==========================================================
    LIGHT MODE #F2F3F5 & 1PX SOLID STROKE POLISH
    ========================================================== */
-body.light-theme {
-  --bg-dark: #F2F3F5;
-  --bg-surface: #FFFFFF;
-  --bg-elevated: #F8F9FA;
-  --primary: #FF8C00;
-  --primary-hover: #E07B00;
-  --text-main: #181A1F;
-  --text-muted: #5F6672;
-  --border-color: #D6DBE3;
-}
+
 
 body.light-theme .card-compact-all,
 body.light-theme .card-vertical,
