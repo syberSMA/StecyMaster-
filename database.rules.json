@@ -1,0 +1,81 @@
+{
+  "rules": {
+    ".read": true,
+    "admins": {
+      ".read": true,
+      ".write": false
+    },
+    "profiles": {
+      "$uid": {
+        ".read": true,
+        ".write": "auth != null && (auth.uid === $uid || root.child('admins/' + auth.uid).val() === true)",
+        "points": {
+          ".write": "auth != null"
+        },
+        "itemCount": {
+          ".write": "auth != null"
+        }
+      }
+    },
+    "usernames": {
+      "$uname": {
+        ".read": true,
+        ".write": "auth != null && (!data.exists() || data.val() === auth.uid || root.child('admins/' + auth.uid).val() === true)"
+      }
+    },
+    "users": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('admins/' + auth.uid).val() === true)",
+        ".write": "auth != null && (auth.uid === $uid || root.child('admins/' + auth.uid).val() === true)"
+      }
+    },
+    "items_pending": {
+      ".read": true,
+      "$itemId": {
+        ".write": "auth != null && (!data.exists() ? (newData.child('uid').val() === auth.uid && newData.child('title').isString() && newData.child('title').val().length >= 2 && newData.child('title').val().length <= 120) : (data.child('uid').val() === auth.uid || root.child('admins/' + auth.uid).val() === true))"
+      }
+    },
+    "items_public": {
+      ".read": true,
+      "$itemId": {
+        ".write": "auth != null && (!data.exists() ? (root.child('admins/' + auth.uid).val() === true && newData.child('title').isString() && newData.child('title').val().length >= 2 && newData.child('title').val().length <= 120) : (data.child('uid').val() === auth.uid || root.child('admins/' + auth.uid).val() === true))",
+        "votes": {
+          "$voterUid": {
+            ".write": "auth != null && auth.uid === $voterUid"
+          }
+        },
+        "stars": {
+          ".write": "auth != null"
+        }
+      }
+    },
+    "votes_static": {
+      "$itemId": {
+        "$voterUid": {
+          ".write": "auth != null && auth.uid === $voterUid"
+        }
+      }
+    },
+    "comments": {
+      "$itemId": {
+        "$commentId": {
+          ".write": "auth != null && (!data.exists() ? (newData.child('uid').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 200) : (data.child('uid').val() === auth.uid || root.child('admins/' + auth.uid).val() === true))"
+        }
+      }
+    },
+    "feedback": {
+      ".read": "auth != null",
+      "$fbId": {
+        ".write": "auth != null && (!data.exists() ? (newData.child('uid').val() === auth.uid && newData.child('title').isString() && newData.child('title').val().length >= 2 && newData.child('title').val().length <= 140 && newData.child('desc').isString() && newData.child('desc').val().length >= 4 && newData.child('desc').val().length <= 2000) : (root.child('admins/' + auth.uid).val() === true))"
+      }
+    },
+    "notifications": {
+      "$targetUid": {
+        ".read": "auth != null && auth.uid === $targetUid",
+        "$notifId": {
+          ".write": "auth != null && (auth.uid === $targetUid || root.child('admins/' + auth.uid).val() === true)"
+        }
+      }
+    }
+  }
+}
