@@ -326,14 +326,31 @@ window.handleDownload = async (url, itemId, event) => {
     let filename = url.split('/').pop().split('?')[0] || 'file.zip';
     if (!filename.includes('.')) filename += '.zip';
     const downloadName = `stecy_${uniqueId}_${filename}`;
-    const proxyUrl = '/api/download?url=' + encodeURIComponent(finalUrl);
+    const proxyUrl = '/api/download?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName);
+
+    const triggerOctetBlobDownload = (rawBlobOrChunks) => {
+        const octetBlob = Array.isArray(rawBlobOrChunks)
+            ? new Blob(rawBlobOrChunks, { type: 'application/octet-stream' })
+            : new Blob([rawBlobOrChunks], { type: 'application/octet-stream' });
+        const blobUrl = window.URL.createObjectURL(octetBlob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = blobUrl;
+        a.setAttribute('download', downloadName);
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+            window.URL.revokeObjectURL(blobUrl);
+            document.body.removeChild(a);
+            restoreBtn();
+        }, 800);
+    };
 
     try {
         const response = await fetch(proxyUrl);
         if (!response.ok) throw new Error("Proxy status " + response.status);
 
         const contentLength = parseInt(response.headers.get('content-length') || '0', 10);
-        let blob;
 
         if (response.body && response.body.getReader) {
             const reader = response.body.getReader();
@@ -355,41 +372,40 @@ window.handleDownload = async (url, itemId, event) => {
                     updateProgress(simPct);
                 }
             }
-            blob = new Blob(chunks);
+            clearInterval(simTimer);
+            updateProgress(100);
+            triggerOctetBlobDownload(chunks);
         } else {
-            blob = await response.blob();
+            const rawBlob = await response.blob();
+            clearInterval(simTimer);
+            updateProgress(100);
+            triggerOctetBlobDownload(rawBlob);
         }
-
-        clearInterval(simTimer);
-        updateProgress(100);
-
-        const blobUrl = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.style.display = 'none';
-        a.href = blobUrl;
-        a.download = downloadName;
-        document.body.appendChild(a);
-        a.click();
-
-        setTimeout(() => {
-            window.URL.revokeObjectURL(blobUrl);
-            document.body.removeChild(a);
-            restoreBtn();
-        }, 650);
     } catch (e) {
-        clearInterval(simTimer);
-        updateProgress(100);
-        // Fallback langsung ke URL file asli dengan atribut download tanpa membuka tab baru
-        const a = document.createElement('a');
-        a.style.display = 'none';
-        a.href = finalUrl;
-        a.download = downloadName;
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-            document.body.removeChild(a);
-            restoreBtn();
-        }, 650);
+        try {
+            // Coba fetch langsung dari CDN (Catbox/GitHub CORS) lalu bungkus sebagai application/octet-stream agar .js terunduh, bukan dibuka!
+            const directRes = await fetch(finalUrl);
+            if (!directRes.ok) throw new Error("Direct fetch failed");
+            const directBlob = await directRes.blob();
+            clearInterval(simTimer);
+            updateProgress(100);
+            triggerOctetBlobDownload(directBlob);
+        } catch (err2) {
+            clearInterval(simTimer);
+            updateProgress(100);
+            // Fallback terakhir lewat hidden iframe ke /api/download (Content-Disposition: attachment) agar tidak membuka tab baru
+            let iframe = document.getElementById('download-iframe');
+            if (!iframe) {
+                iframe = document.createElement('iframe');
+                iframe.id = 'download-iframe';
+                iframe.style.display = 'none';
+                document.body.appendChild(iframe);
+            }
+            iframe.src = proxyUrl + '&t=' + Date.now();
+            setTimeout(() => {
+                restoreBtn();
+            }, 800);
+        }
     }
 };
 
