@@ -324,10 +324,30 @@ window.handleDownload = async (url, itemId, event) => {
         }, 250);
     };
 
+    let simPct = 10;
+    updateProgress(simPct);
+    const simTimer = setInterval(() => {
+        simPct = Math.min(88, simPct + 14);
+        updateProgress(simPct);
+    }, 140);
+
+    const triggerDirectDownload = (targetUrl) => {
+        const a = document.createElement('a');
+        a.href = targetUrl;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        let filename = url.split('/').pop().split('?')[0] || 'file.zip';
+        if (!filename.includes('.')) filename += '.zip';
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+    };
+
     try {
         const proxyUrl = '/api/download?url=' + encodeURIComponent(finalUrl);
         const response = await fetch(proxyUrl);
-        if (!response.ok) throw new Error("Gagal Unduh");
+        if (!response.ok) throw new Error("Proxy status " + response.status);
 
         const contentLength = parseInt(response.headers.get('content-length') || '0', 10);
         let blob;
@@ -336,29 +356,29 @@ window.handleDownload = async (url, itemId, event) => {
             const reader = response.body.getReader();
             const chunks = [];
             let received = 0;
-            let fakePct = 8;
 
             while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
                 chunks.push(value);
                 received += value.length;
+                clearInterval(simTimer);
 
                 if (contentLength > 0) {
                     const pct = Math.min(99, Math.round((received / contentLength) * 100));
                     updateProgress(pct);
                 } else {
-                    fakePct = Math.min(95, fakePct + 12);
-                    updateProgress(fakePct);
+                    simPct = Math.min(95, simPct + 15);
+                    updateProgress(simPct);
                 }
             }
-            updateProgress(100);
             blob = new Blob(chunks);
         } else {
-            updateProgress(50);
             blob = await response.blob();
-            updateProgress(100);
         }
+
+        clearInterval(simTimer);
+        updateProgress(100);
 
         const blobUrl = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -377,17 +397,14 @@ window.handleDownload = async (url, itemId, event) => {
             window.URL.revokeObjectURL(blobUrl);
             document.body.removeChild(a);
             restoreBtn();
-        }, 500);
+        }, 650);
     } catch (e) {
-        let iframe = document.getElementById('download-iframe');
-        if (!iframe) {
-            iframe = document.createElement('iframe');
-            iframe.id = 'download-iframe';
-            iframe.style.display = 'none';
-            document.body.appendChild(iframe);
-        }
-        iframe.src = '/api/download?url=' + encodeURIComponent(finalUrl) + '&t=' + Date.now();
-        restoreBtn();
+        clearInterval(simTimer);
+        updateProgress(100);
+        triggerDirectDownload(finalUrl);
+        setTimeout(() => {
+            restoreBtn();
+        }, 650);
     }
 };
 
@@ -1004,18 +1021,48 @@ window.setCategoryFilter = (category, btnElement) => {
     renderItemsToUI();
 };
 
+let latestDynamicItems = [];
+let latestStaticVotes = {};
+
+function rebuildAllItems() {
+    const mergedStatic = staticItems.map(st => {
+        const vMap = latestStaticVotes[st.id] || {};
+        const vCount = Object.keys(vMap).length;
+        return {
+            ...st,
+            votes: vMap,
+            stars: Math.max(st.stars || 0, vCount)
+        };
+    });
+    globalAllItems = [...mergedStatic, ...latestDynamicItems];
+    renderItemsToUI();
+    hideSplashScreen();
+}
+
 function fetchAllItemsAndRender() {
-  // Mendengarkan perubahan data secara real-time
+  onValue(ref(db, 'votes_static'), (vSnap) => {
+    latestStaticVotes = vSnap.exists() ? vSnap.val() : {};
+    rebuildAllItems();
+  });
+
   onValue(ref(db, 'items_public'), (snapshot) => {
     let dynamicItems = [];
     if (snapshot.exists()) {
         snapshot.forEach(child => {
-            dynamicItems.push({ id: child.key, source: 'firebase', ...child.val() });
+            const val = child.val();
+            const vMap = val.votes || {};
+            const vCount = Object.keys(vMap).length;
+            dynamicItems.push({
+                id: child.key,
+                source: 'firebase',
+                ...val,
+                votes: vMap,
+                stars: typeof val.stars === 'number' ? val.stars : vCount
+            });
         });
     }
-    globalAllItems = [...staticItems, ...dynamicItems]; 
-    renderItemsToUI();
-    hideSplashScreen();
+    latestDynamicItems = dynamicItems;
+    rebuildAllItems();
   });
 }
 
@@ -1063,37 +1110,56 @@ window.toggleVote = async (itemId) => {
     const item = globalAllItems.find(i => i.id === itemId);
     if (!item) return;
 
-    if (item.uid === currentUser.uid && item.source !== 'github') {
+    const isStatic = item.source === 'github' || String(itemId).startsWith('git_');
+
+    if (!isStatic && item.uid === currentUser.uid) {
         window.showModalAlert(currentLang === 'id' ? "Kamu tidak bisa memberi bintang ke item milikmu sendiri." : "You cannot star your own item.");
         return;
     }
 
-    const isVoted = item.votes && item.votes[currentUser.uid];
-    const currentStars = item.stars || (item.votes ? Object.keys(item.votes).length : 0);
-    const updates = {};
+    const isVoted = !!(item.votes && item.votes[currentUser.uid]);
+    const currentStars = typeof item.stars === 'number' ? item.stars : (item.votes ? Object.keys(item.votes).length : 0);
+    const nextStars = isVoted ? Math.max(0, currentStars - 1) : currentStars + 1;
 
+    // Optimistic UI update immediately so user sees instant response
+    item.votes = { ...(item.votes || {}) };
     if (isVoted) {
-        updates[`items_public/${itemId}/votes/${currentUser.uid}`] = null;
-        updates[`items_public/${itemId}/stars`] = Math.max(0, currentStars - 1);
+        delete item.votes[currentUser.uid];
     } else {
-        updates[`items_public/${itemId}/votes/${currentUser.uid}`] = true;
-        updates[`items_public/${itemId}/stars`] = currentStars + 1;
+        item.votes[currentUser.uid] = true;
     }
+    item.stars = nextStars;
+    renderItemsToUI();
 
     try {
-        await update(ref(db), updates);
+        if (isStatic) {
+            const voteNodeRef = ref(db, `votes_static/${itemId}/${currentUser.uid}`);
+            if (isVoted) {
+                await remove(voteNodeRef);
+            } else {
+                await set(voteNodeRef, true);
+            }
+        } else {
+            const voteNodeRef = ref(db, `items_public/${itemId}/votes/${currentUser.uid}`);
+            if (isVoted) {
+                await remove(voteNodeRef);
+            } else {
+                await set(voteNodeRef, true);
+            }
+            await update(ref(db, `items_public/${itemId}`), { stars: nextStars });
 
-        // Update creator points (anti self-vote)
-        if (item.uid && item.uid !== currentUser.uid) {
-            const pSnap = await get(ref(db, `profiles/${item.uid}`));
-            if (pSnap.exists()) {
-                let currentPoints = pSnap.val().points || 0;
-                currentPoints = isVoted ? Math.max(0, currentPoints - 1) : currentPoints + 1;
-                await update(ref(db, `profiles/${item.uid}`), { points: currentPoints });
+            // Update creator points (anti self-vote)
+            if (item.uid && item.uid !== currentUser.uid) {
+                const pSnap = await get(ref(db, `profiles/${item.uid}`));
+                if (pSnap.exists()) {
+                    let currentPoints = pSnap.val().points || 0;
+                    currentPoints = isVoted ? Math.max(0, currentPoints - 1) : currentPoints + 1;
+                    await update(ref(db, `profiles/${item.uid}`), { points: currentPoints });
+                }
             }
         }
     } catch (e) {
-        window.showModalAlert((currentLang === 'id' ? "Gagal memproses bintang. " : "Failed to process star. ") + e.message);
+        window.showModalAlert((currentLang === 'id' ? "Gagal menyimpan bintang ke database: " : "Failed saving star: ") + e.message);
     }
 };
 
