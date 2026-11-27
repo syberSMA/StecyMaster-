@@ -1,6 +1,4 @@
 // File: api/download.js
-import { Readable } from 'stream';
-
 const ALLOWED_HOSTS = new Set([
   'files.catbox.moe',
   'litter.catbox.moe',
@@ -18,7 +16,7 @@ const ALLOWED_HOSTS = new Set([
 
 const RATE_LIMIT_MAP = new Map();
 const WINDOW_MS = 60 * 1000;
-const MAX_REQ_PER_MIN = 25;
+const MAX_REQ_PER_MIN = 30;
 
 function getClientIp(req) {
   const xff = req.headers['x-forwarded-for'];
@@ -57,45 +55,59 @@ function sanitizeFilename(rawName) {
 }
 
 export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'no-store');
+
   const ip = getClientIp(req);
   if (!checkRateLimit(ip)) {
     return res.status(429).json({ error: "Terlalu banyak permintaan unduhan. Coba lagi sebentar." });
   }
-  const { url } = req.query;
+
+  const { url, name } = req.query;
   if (!url || typeof url !== 'string' || url.length > 2048) {
     return res.status(400).json({ error: "URL tidak valid" });
   }
+
   let parsedUrl;
   try { parsedUrl = new URL(url); } catch {
     return res.status(400).json({ error: "Format URL tidak valid" });
   }
+
   if (parsedUrl.protocol !== 'https:') {
     return res.status(400).json({ error: "Hanya URL HTTPS yang diizinkan" });
   }
+
   if (isBlockedHostname(parsedUrl.hostname) || !ALLOWED_HOSTS.has(parsedUrl.hostname.toLowerCase())) {
     return res.status(403).json({ error: "Sumber URL tidak diizinkan oleh kebijakan keamanan" });
   }
+
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
     const response = await fetch(parsedUrl.toString(), {
       signal: controller.signal,
-      headers: { 'User-Agent': 'StecyMaster-Download-Proxy/1.0' }
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; StecyMasterProxy/1.0)' }
     });
     clearTimeout(timeoutId);
-    if (!response.ok || !response.body) throw new Error('Gagal mengambil file dari sumber');
-    const rawSegment = parsedUrl.pathname.split('/').pop() || 'download_stecymaster.zip';
+
+    if (!response.ok) {
+      return res.status(502).json({ error: 'Gagal mengambil file dari sumber: ' + response.status });
+    }
+
+    const rawSegment = (typeof name === 'string' && name.trim()) ? name.trim() : (parsedUrl.pathname.split('/').pop() || 'download_stecymaster.zip');
     const filename = sanitizeFilename(decodeURIComponent(rawSegment));
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+
+    const arrayBuf = await response.arrayBuffer();
+    const fileBuffer = Buffer.from(arrayBuf);
+
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
     res.setHeader('Content-Type', 'application/octet-stream');
-    const contentLength = response.headers.get('content-length');
-    if (contentLength && /^\d+$/.test(contentLength)) res.setHeader('Content-Length', contentLength);
+    res.setHeader('Content-Length', String(fileBuffer.length));
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Disposition');
-    const nodeStream = Readable.fromWeb(response.body);
-    nodeStream.on('error', () => { if (!res.headersSent) res.status(502).end(); else res.end(); });
-    nodeStream.pipe(res);
+
+    return res.status(200).send(fileBuffer);
   } catch (error) {
-    if (!res.headersSent) return res.status(500).json({ error: "Terjadi kesalahan saat memproses unduhan." });
+    return res.status(500).json({ error: "Terjadi kesalahan saat memproses unduhan." });
   }
 }
