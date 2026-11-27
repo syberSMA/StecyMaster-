@@ -9,11 +9,11 @@
   <meta name="robots" content="index, follow">
   <meta name="author" content="StecyMaster Forum">
   <meta name="google-site-verification" content="stecymaster-verification-placeholder">
-  <link rel="canonical" href="https://stecymaster.vercel.app/">
+  <link rel="canonical" href="https://stecy-master.web.id/">
 
   <!-- Open Graph / Social Media -->
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://stecymaster.vercel.app/">
+  <meta property="og:url" content="https://stecy-master.web.id/">
   <meta property="og:title" content="StecyMaster Forum - Mod, Texture, Map &amp; Server MCPE">
   <meta property="og:description" content="Komunitas berbagi Mod, Texture, Map, Launcher, Plugin Server, dan Server MCPE (0.14.3 - 0.15.10+).">
   <meta property="og:image" content="https://files.catbox.moe/f7cz1u.png">
@@ -290,21 +290,21 @@
   <div id="screen-home" class="app-container screen hidden">
     
     <!-- HEADER BARU DENGAN LOGO MIRING BESAR & TEXT GAMBAR -->
-    <header style="display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; background-color: var(--bg-surface); border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 50;">
-      <div style="flex: 1; display: flex; justify-content: flex-start; align-items: center;">
+    <header style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; background-color: var(--bg-surface); border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 50;">
+      <div style="display: flex; justify-content: flex-start; align-items: center; flex-shrink: 0;">
         <button class="icon-btn" onclick="window.toggleDrawer('side-drawer')">
           <svg class="icon" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
         </button>
       </div>
       
       <!-- LOGO GROUP CENTER -->
-      <div class="logo" style="flex: 4; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; white-space: nowrap;" onclick="window.scrollTo(0,0)">
-        <img src="https://files.catbox.moe/f7cz1u.png" alt="Logo Ikon StecyMaster Forum" class="logo-img-header" style="height:42px; border-radius:6px; transform: rotate(-12deg); filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.2));">
-        <img src="https://files.catbox.moe/afblza.png" alt="Teks Logo StecyMaster Forum" class="logo-img-header" style="height:24px; max-width: 150px; object-fit: contain; margin-top:2px;">
+      <div class="logo" style="flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; white-space: nowrap;" onclick="window.scrollTo(0,0)">
+        <img src="https://files.catbox.moe/f7cz1u.png" alt="Logo Ikon StecyMaster Forum" class="logo-img-header" style="height:36px; flex-shrink: 0; border-radius:6px; transform: rotate(-12deg); filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.2));">
+        <img src="https://files.catbox.moe/afblza.png" alt="Teks Logo StecyMaster Forum" class="logo-img-header" style="height:20px; max-width: 125px; object-fit: contain; margin-top:2px;">
       </div>
       
-      <div style="flex: 1; display: flex; justify-content: flex-end; align-items: center; gap:10px;">
-        <button id="btn-login-header" class="btn btn-primary" style="padding: 6px 12px; font-size:12px; width:auto;" onclick="window.switchScreen('screen-login')" data-i18n="nav_login">Masuk</button>
+      <div style="display: flex; justify-content: flex-end; align-items: center; flex-shrink: 0;">
+        <button id="btn-login-header" class="btn btn-primary" style="padding: 7px 11px; font-size: 11px; width: auto; white-space: nowrap; flex-shrink: 0; border-radius: 8px;" onclick="window.switchScreen('screen-login')" data-i18n="btn_login">Masuk</button>
       </div>
     </header>
 
