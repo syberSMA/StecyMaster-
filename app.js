@@ -379,10 +379,10 @@ window.handleDownload = async (url, itemId, event) => {
     } catch (e) {
         clearInterval(simTimer);
         updateProgress(100);
-        // Trigger attachment download directly via proxy anchor without opening a new browser tab
+        // Fallback langsung ke URL file asli dengan atribut download tanpa membuka tab baru
         const a = document.createElement('a');
         a.style.display = 'none';
-        a.href = proxyUrl;
+        a.href = finalUrl;
         a.download = downloadName;
         document.body.appendChild(a);
         a.click();
