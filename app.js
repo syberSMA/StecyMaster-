@@ -713,13 +713,13 @@ setPersistence(auth, browserLocalPersistence).then(() => {
                  await update(ref(db), updates);
                  proceedToHome(user, updates[`profiles/${user.uid}`]);
              } else {
-                 window.switchScreen('screen-username');
+                 window.switchScreen('screen-username'); hideSplashScreen();
              }
           }
       } catch (err) {
           const errEl = document.getElementById('screen-error-msg');
           if (errEl) errEl.innerText = (currentLang==='id'?"Gagal memuat akun: ":"Failed loading account: ") + err.message;
-          window.switchScreen('screen-error');
+          window.switchScreen('screen-error'); hideSplashScreen();
       }
     } else {
       currentUser = null;
@@ -1096,15 +1096,7 @@ window.toggleVote = async (itemId) => {
         window.showModalAlert((currentLang === 'id' ? "Gagal memproses bintang. " : "Failed to process star. ") + e.message);
     }
 };
-    if (isVoted) {
-        updates[`items_public/${itemId}/votes/${currentUser.uid}`] = null;
-        updates[`items_public/${itemId}/stars`] = Math.max(0, currentStars - 1);
-    } else {
-        updates[`items_public/${itemId}/votes/${currentUser.uid}`] = true;
-        updates[`items_public/${itemId}/stars`] = currentStars + 1;
-    }
-    try { await update(ref(db), updates); } catch (e) { window.showModalAlert(currentLang==='id'?"Gagal mengirim vote.":"Failed submitting vote."); }
-};
+
 
 window.openDetail = async (itemId) => {
     const item = globalAllItems.find(i => i.id === itemId); if (!item) return;
