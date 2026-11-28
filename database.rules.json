@@ -64,7 +64,7 @@
       }
     },
     "feedback": {
-      ".read": "auth != null",
+      ".read": true,
       "$fbId": {
         ".write": "auth != null && (!data.exists() ? (newData.child('uid').val() === auth.uid && newData.child('title').isString() && newData.child('title').val().length >= 2 && newData.child('title').val().length <= 140 && newData.child('desc').isString() && newData.child('desc').val().length >= 4 && newData.child('desc').val().length <= 2000) : (root.child('admins/' + auth.uid).val() === true))"
       }
