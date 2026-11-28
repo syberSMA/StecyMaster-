@@ -217,6 +217,156 @@ const SoundFX = (() => {
 })();
 window.SoundFX = SoundFX;
 
+
+// ==========================================================
+// ARTIKEL & BERITA KOMUNITAS MCPE (0.14.3 - 0.15.10)
+// ==========================================================
+const mcpeArticlesData = [
+  {
+    id: "art_blocklauncher",
+    title: "Apa itu BlockLauncher? Sejarah, Pembuat & Fungsinya di MCPE",
+    cover: "https://files.catbox.moe/kmvf7t.png",
+    summary: "Peluncur modifikasi (mod loader) legendaris buatan Zhuowei Zhang untuk menjalankan skrip ModPE (.js), patch, dan texture pack di Minecraft PE versi lama.",
+    sourceLabel: "GitHub zhuowei/MCPELauncher & Uptodown",
+    sourceUrl: "https://github.com/zhuowei/MCPELauncher",
+    paragraphs: [
+      "BlockLauncher adalah aplikasi mod loader pihak ketiga yang sangat populer di era awal Minecraft Pocket Edition (MCPE) di Android, termasuk pada versi klasik seperti 0.14.3 dan 0.15.10.",
+      "Aplikasi ini dikembangkan oleh Zhuowei Zhang (sumber kode terbuka tersedia di repositori zhuowei/MCPELauncher) dengan memanfaatkan teknik injeksi/patch serta interpreter JavaScript untuk memuat skrip ModPE (.js), patch biner, skin, dan texture pack tanpa harus mengubah APK utama secara manual.",
+      "Bagi komunitas MCPE lawas, BlockLauncher menjadi fondasi utama eksperimen mod skrip ringan sebelum sistem add-on modern berkembang lebih luas di versi Bedrock yang lebih baru."
+    ]
+  },
+  {
+    id: "art_toolbox",
+    title: "Toolbox for Minecraft PE: Fungsi & Perannya di Komunitas 0.14.3 - 0.15.10",
+    cover: "https://files.catbox.moe/vcfcqe.png",
+    summary: "Utilitas modding dan menu alat bantu di Android untuk MCPE 0.14.3-0.15.10 yang mempermudah pengujian fitur, manajemen dunia, dan eksekusi skrip.",
+    sourceLabel: "Google Play & Komunitas Modding MCPE",
+    sourceUrl: "https://play.google.com/store/apps/details?id=com.jonyy.appmobilevn.toolboxforminecraftpe",
+    paragraphs: [
+      "Toolbox for Minecraft PE dikenal luas di kalangan pemain dan modder MCPE versi 0.14.3 hingga 0.15.10 sebagai aplikasi pendamping yang menyediakan menu utilitas praktis saat bermain di perangkat Android.",
+      "Berbeda dari BlockLauncher yang berfokus pada patching launcher dan skrip ModPE klasik, Toolbox menonjolkan akses cepat ke berbagai fitur utilitas seperti pengaturan game, navigasi dunia, serta dukungan skrip/mod tertentu sesuai versi game.",
+      "Dalam ekosistem komunitas MCPE lawas, Toolbox sering dipakai untuk menguji mod, mempermudah eksplorasi/survival, atau mempercepat proses tes fitur saat meracik modpack."
+    ]
+  },
+  {
+    id: "art_creators",
+    title: "Kreator Konten & Komunitas Aktif di Era MCPE / Craftsman Klasik",
+    cover: "https://files.catbox.moe/f7cz1u.png",
+    summary: "Rangkuman kanal YouTube dan komunitas yang membahas atau membagikan konten seputar MCPE versi lawas (0.14.3-0.15.10) dan Craftsman: NPC113, Bananamcpe, dan Stecymc.",
+    sourceLabel: "YouTube Resmi Kreator (@NPC113, @Bananamcpe, @stecymc)",
+    sourceUrl: "https://www.youtube.com/@Bananamcpe/videos",
+    creators: [
+      {
+        name: "NPC113",
+        handle: "@NPC113",
+        avatar: "https://files.catbox.moe/f7cz1u.png",
+        desc: "Kreator konten seputar eksperimen dan fitur di Minecraft PE versi klasik seperti 0.14.3 (animasi, mod, dan client).",
+        url: "https://www.youtube.com/@NPC113"
+      },
+      {
+        name: "Bananamcpe (Banana gaming)",
+        handle: "@Bananamcpe",
+        avatar: "https://files.catbox.moe/qobi5u.png",
+        desc: "Kreator yang membagikan mod, tutorial, dan showcase untuk MCPE 0.14.x / 0.15.10 (Toolbox & BlockLauncher) serta Craftsman.",
+        url: "https://m.youtube.com/@Bananamcpe/videos"
+      },
+      {
+        name: "Stecymc",
+        handle: "@stecymc",
+        avatar: "https://files.catbox.moe/f7cz1u.png",
+        desc: "Kreator konten & pengembang komunitas StecyMaster untuk mod, texture, server MCPE 0.14.3-0.15.10, dan Craftsman.",
+        url: "https://stecy-master.web.id/"
+      }
+    ],
+    paragraphs: [
+      "Meski versi Minecraft Bedrock terus berkembang, komunitas penggemar MCPE 0.14.3 - 0.15.10 serta Craftsman tetap hidup berkat kreator konten dan modder yang konsisten membuat showcase, tutorial, dan eksperimen mod.",
+      "Tautan kanal resmi di bawah ini disediakan untuk memudahkan pembaca mengunjungi karya dan konten asli masing-masing kreator secara langsung."
+    ]
+  }
+];
+
+window.openArticleReader = (articleId) => {
+  const art = mcpeArticlesData.find(a => a.id === articleId);
+  if (!art) return;
+  const modal = document.getElementById('screen-article-container');
+  const imgEl = document.getElementById('article-reader-img');
+  const titleEl = document.getElementById('article-reader-title');
+  const bodyEl = document.getElementById('article-reader-body');
+  const srcLink = document.getElementById('article-reader-source-link');
+
+  if (imgEl) imgEl.src = art.cover;
+  if (titleEl) titleEl.innerText = art.title;
+
+  let bodyHtml = (art.paragraphs || []).map(p => `<p style="margin-bottom:12px;">${escapeHtml(p)}</p>`).join('');
+
+  if (Array.isArray(art.creators) && art.creators.length > 0) {
+    bodyHtml += `<div style="display:flex; flex-direction:column; gap:10px; margin-top:14px; margin-bottom:16px;">`;
+    art.creators.forEach(cr => {
+      bodyHtml += `
+        <div style="display:flex; align-items:center; gap:12px; padding:12px; border-radius:10px; background:var(--bg-surface); border:1px solid var(--border-color);">
+          <img src="${cr.avatar}" alt="${escapeHtml(cr.name)}" style="width:46px; height:46px; border-radius:50%; object-fit:cover; flex-shrink:0; border:1px solid var(--primary);">
+          <div style="flex:1; min-width:0;">
+            <div style="font-weight:700; font-size:14px; color:var(--text-main);">${escapeHtml(cr.name)} <span style="font-size:11px; color:var(--text-muted); font-weight:500;">(${escapeHtml(cr.handle)})</span></div>
+            <div style="font-size:12px; color:var(--text-muted); line-height:1.4; margin:3px 0 6px;">${escapeHtml(cr.desc)}</div>
+            <a href="${cr.url}" target="_blank" rel="noopener noreferrer" style="font-size:11px; color:var(--primary); font-weight:700; text-decoration:underline;">Buka Channel / Tautan →</a>
+          </div>
+        </div>`;
+    });
+    bodyHtml += `</div>`;
+  }
+
+  if (bodyEl) bodyEl.innerHTML = bodyHtml;
+  if (srcLink) {
+    srcLink.href = art.sourceUrl;
+    srcLink.innerText = `${art.sourceLabel} (${art.sourceUrl})`;
+  }
+
+  if (modal) {
+    modal.style.display = 'flex';
+    document.body.classList.add('modal-open');
+  }
+};
+
+window.closeArticleReader = () => {
+  const modal = document.getElementById('screen-article-container');
+  if (modal) modal.style.display = 'none';
+  document.body.classList.remove('modal-open');
+};
+
+function renderArticlesTab(container) {
+  container.classList.remove('grid-mode');
+  let list = mcpeArticlesData;
+  if (currentSearchQuery && currentSearchQuery.trim() !== '') {
+    const q = currentSearchQuery.trim().toLowerCase();
+    list = list.filter(a =>
+      a.title.toLowerCase().includes(q) ||
+      a.summary.toLowerCase().includes(q)
+    );
+  }
+  if (list.length === 0) {
+    container.innerHTML = `<p style="text-align:center; color: var(--text-muted); padding:20px;">Artikel tidak ditemukan.</p>`;
+    return;
+  }
+  let html = '';
+  list.forEach(art => {
+    html += `
+      <article class="article-news-card" onclick="window.openArticleReader('${art.id}')">
+        <div class="article-cover-wrap">
+          <img src="${art.cover}" alt="${escapeHtml(art.title)}" class="article-cover-img" loading="lazy">
+        </div>
+        <div class="article-news-body">
+          <h3 class="article-news-title">${escapeHtml(art.title)}</h3>
+          <p class="article-news-summary">${escapeHtml(art.summary)}</p>
+          <div class="article-news-footer">
+            <span>Sumber: ${escapeHtml(art.sourceLabel)}</span>
+            <span>Baca Selengkapnya →</span>
+          </div>
+        </div>
+      </article>`;
+  });
+  container.innerHTML = html;
+}
+
 // Global State
 let currentUser = null;
 let currentUsername = null;
@@ -372,7 +522,8 @@ const catIcons = {
     'Launcher': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>',
     'Plugin Server': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg>',
     'MCPE and Craftman': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="17" cy="12" r="2"></circle><path d="M7 12h4m-2-2v4"></path></svg>',
-    'Server': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="5" rx="1"></rect><rect x="2" y="15" width="20" height="5" rx="1"></rect><circle cx="6" cy="6.5" r="1"></circle><circle cx="6" cy="17.5" r="1"></circle></svg>'
+    'Server': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="5" rx="1"></rect><rect x="2" y="15" width="20" height="5" rx="1"></rect><circle cx="6" cy="6.5" r="1"></circle><circle cx="6" cy="17.5" r="1"></circle></svg>',
+    'Artikel': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path><line x1="8" y1="7" x2="16" y2="7"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>'
 };
 
 const flagIcons = { 
@@ -473,6 +624,10 @@ window.downloadBase64File = (dataUrl, filename) => {
 };
 
 window.handleDownload = async (url, itemId, event) => {
+    if (!currentUser) {
+        window.openDialog('dialog-guest-download');
+        return;
+    }
     if (!url || url === '#') return;
     if (!allowClientAction('download', 1500)) return;
 
@@ -522,10 +677,16 @@ window.handleDownload = async (url, itemId, event) => {
         updateProgress(simPct);
     }, 140);
 
-    const uniqueId = Math.floor(Math.random() * 100000);
-    let filename = url.split('/').pop().split('?')[0] || 'file.zip';
-    if (!filename.includes('.')) filename += '.zip';
-    const downloadName = `stecy_${uniqueId}_${filename}`;
+    const matchedItem = globalAllItems.find(i => i.id === itemId || i.url_file === url);
+    let rawExt = (url.split('/').pop().split('?')[0] || '').split('.').pop() || '';
+    rawExt = rawExt.replace(/[^a-zA-Z0-9]/g, '');
+    if (!rawExt || rawExt.length > 6) rawExt = 'zip';
+    const cleanItemTitle = ((matchedItem && matchedItem.title) ? matchedItem.title : (url.split('/').pop().split('?')[0] || 'download'))
+        .replace(/\.[^/.]+$/, '')
+        .replace(/[^a-zA-Z0-9._ -]/g, '')
+        .trim()
+        .replace(/\s+/g, '_') || 'item';
+    const downloadName = `${cleanItemTitle}.${rawExt}`;
     const proxyUrl = '/api/download?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName);
 
     const triggerOctetBlobDownload = (rawBlobOrChunks) => {
@@ -1414,7 +1575,7 @@ window.openDetail = async (itemId) => {
         const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
         actionContainer.innerHTML = `
         <div style="display:flex; width:100%; gap:10px;">
-             <button class="btn btn-primary" onclick="window.handleDownload('${item.url_file}', '${item.id}', event)" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>
+             <button class="btn btn-primary" onclick="if(!currentUser){window.openDialog('dialog-guest-download');return;} window.handleDownload('${item.url_file}', '${item.id}', event)" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>
              <button class="btn-star ${isVoted ? 'voted' : ''}" onclick="window.toggleVote('${item.id}')" style="padding:10px 16px;">
                  ${starIconSVG} <span>${starsCount}</span>
              </button>
@@ -1452,6 +1613,11 @@ function renderItemsToUI() {
   const container = document.getElementById('public-items-container');
   if (!container) return;
   container.innerHTML = '';
+
+  if ((currentCategoryFilter || '').toLowerCase() === 'artikel') {
+    renderArticlesTab(container);
+    return;
+  }
 
   let displayItems = globalAllItems;
   const isSemua = currentCategoryFilter === 'Semua';
@@ -1918,35 +2084,97 @@ window.deletePublicItem = (id, title, status) => {
     }); 
 };
 
+function applyLocalFileToEditField(file, kind) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        if (kind === 'img') {
+            const el = document.getElementById('edit-img-url');
+            if (el) el.value = ev.target.result;
+        } else {
+            const el = document.getElementById('edit-file-url');
+            if (el) el.value = ev.target.result;
+        }
+    };
+    reader.readAsDataURL(file);
+}
+
+window.handleEditFileSelect = (e, kind) => {
+    const file = e.target.files && e.target.files[0];
+    if (file) applyLocalFileToEditField(file, kind);
+    e.target.value = '';
+};
+
+window.handleEditDrop = (e, kind) => {
+    e.preventDefault();
+    if (e.currentTarget) e.currentTarget.style.borderColor = 'var(--border-color)';
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) applyLocalFileToEditField(file, kind);
+};
+
 window.openAdminEdit = (id) => {
     const item = globalAllItems.find(i => i.id === id);
     if (!item) return;
-    
+
+    const isSrv = (item.category || '').toLowerCase() === 'server';
     document.getElementById('edit-item-id').value = id;
+    document.getElementById('edit-item-category').value = item.category || '';
     document.getElementById('edit-title').value = item.title || '';
     document.getElementById('edit-desc').value = item.desc_id || item.desc || '';
     document.getElementById('edit-img-url').value = item.url_img || '';
-    document.getElementById('edit-file-url').value = item.url_file || '';
-    
+    document.getElementById('edit-file-url').value = item.url_file || (isSrv ? '#' : '');
+
+    const srvGroup = document.getElementById('edit-server-fields');
+    const fileGroup = document.getElementById('edit-file-url-group');
+    if (isSrv) {
+        if (srvGroup) srvGroup.classList.remove('hidden');
+        if (fileGroup) fileGroup.classList.add('hidden');
+        const ipEl = document.getElementById('edit-server-ip');
+        const portEl = document.getElementById('edit-server-port');
+        if (ipEl) ipEl.value = item.server_ip || '';
+        if (portEl) portEl.value = item.server_port || '19132';
+    } else {
+        if (srvGroup) srvGroup.classList.add('hidden');
+        if (fileGroup) fileGroup.classList.remove('hidden');
+    }
+
     window.openDialog('dialog-edit-admin');
 };
 
 window.saveAdminEdit = async () => {
     const id = document.getElementById('edit-item-id').value;
-    const title = document.getElementById('edit-title').value.trim();
-    const desc = document.getElementById('edit-desc').value.trim();
-    const imgUrl = document.getElementById('edit-img-url').value.trim();
-    const fileUrl = document.getElementById('edit-file-url').value.trim();
-    
-    if (!title || !desc || !imgUrl || !fileUrl) { window.showModalAlert(currentLang==='id'?'Semua field wajib diisi.':'All fields required.'); return; }
-    
+    const cat = document.getElementById('edit-item-category').value || '';
+    const isSrv = cat.toLowerCase() === 'server';
+    const title = sanitizePlainText(document.getElementById('edit-title').value || '', 120);
+    const desc = sanitizePlainText(document.getElementById('edit-desc').value || '', 1500);
+    const imgUrl = (document.getElementById('edit-img-url').value || '').trim();
+    const fileUrl = isSrv ? '#' : (document.getElementById('edit-file-url').value || '').trim();
+
+    if (!title || !desc || !isSafeMediaOrFileUrl(imgUrl) || (!isSrv && !isSafeMediaOrFileUrl(fileUrl))) {
+        window.showModalAlert(currentLang==='id'?'Semua field wajib diisi dengan URL/file valid.':'All fields required with valid URL/file.');
+        return;
+    }
+
+    const payload = {
+        title: title,
+        desc_id: desc,
+        url_img: imgUrl,
+        url_file: fileUrl
+    };
+
+    if (isSrv) {
+        const srvIp = (document.getElementById('edit-server-ip')?.value || '').trim();
+        const srvPort = (document.getElementById('edit-server-port')?.value || '19132').trim();
+        if (!srvIp) {
+            window.showModalAlert(currentLang==='id'?'IP Server wajib diisi.':'Server IP is required.');
+            return;
+        }
+        payload.server_ip = srvIp;
+        payload.server_port = srvPort || '19132';
+    }
+
     try {
-        await update(ref(db, `items_public/${id}`), { 
-            title: title,
-            desc_id: desc,
-            url_img: imgUrl, 
-            url_file: fileUrl 
-        });
+        await update(ref(db, `items_public/${id}`), payload);
         window.showModalAlert(currentLang==='id'?'Berhasil diperbarui!':'Updated successfully!');
         window.closeDialog('dialog-edit-admin');
     } catch (e) { window.showModalAlert('Gagal update: ' + e.message); }
