@@ -633,7 +633,12 @@
               <input type="file" id="file-img" accept="image/jpeg, image/png, image/webp" class="hidden" onchange="window.handleLocalImage(event)">
           </label>
       </div>
-      <p id="img-status" style="font-size:11px; color:var(--success); margin-top:-15px; margin-bottom:15px; font-weight:600; text-align:right;"></p>
+      <div id="img-progress-wrap" style="display:none; margin-top:-14px; margin-bottom:14px;">
+        <div style="width:100%; height:6px; background:var(--bg-elevated); border-radius:999px; overflow:hidden; border:1px solid var(--border-color);">
+          <div id="img-progress-bar" style="width:0%; height:100%; background:var(--primary); transition:width 0.12s linear;"></div>
+        </div>
+      </div>
+      <p id="img-status" style="font-size:11px; color:var(--success); margin-top:-12px; margin-bottom:15px; font-weight:600; text-align:right;"></p>
 
       <div id="form-file-container">
         <label class="form-label" id="label-file-download"><span data-i18n="lbl_file">File Download / Mod*</span> <span id="file-limit-hint" style="font-weight:normal; font-size:10px; display:block;">(Max 5MB)</span></label>
@@ -645,7 +650,12 @@
               <input type="file" id="file-doc" class="hidden" onchange="window.handleLocalFile(event)">
           </label>
         </div>
-        <p id="file-status" style="font-size:11px; color:var(--success); margin-top:-15px; margin-bottom:15px; font-weight:600; text-align:right;"></p>
+        <div id="file-progress-wrap" style="display:none; margin-top:-14px; margin-bottom:14px;">
+          <div style="width:100%; height:6px; background:var(--bg-elevated); border-radius:999px; overflow:hidden; border:1px solid var(--border-color);">
+            <div id="file-progress-bar" style="width:0%; height:100%; background:var(--primary); transition:width 0.12s linear;"></div>
+          </div>
+        </div>
+        <p id="file-status" style="font-size:11px; color:var(--success); margin-top:-12px; margin-bottom:15px; font-weight:600; text-align:right;"></p>
       </div>
 
       <button id="btn-submit-item" class="btn btn-primary" onclick="window.submitItem()" data-i18n="btn_upload">Upload Sekarang</button>
