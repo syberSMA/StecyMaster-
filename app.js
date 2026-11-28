@@ -487,6 +487,8 @@ let currentCategoryFilter = 'Semua';
 let currentSearchQuery = '';
 let localImageBase64 = null;
 let localFileBase64 = null;
+let isReadingLocalImage = false;
+let isReadingLocalFile = false;
 let currentRejectItem = null;
 let currentDetailItemId = null;
 let lastCommentTime = 0;
@@ -1896,6 +1898,10 @@ function renderItemsToUI() {
 }
 
 let cropperInstance = null;
+function formatFileSizeMB(bytes) {
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
 window.handleLocalImage = (e) => {
   const file = e.target.files[0]; if (!file) return;
   const currentCatWrap = document.getElementById('selected-category-text-wrap').querySelector('span');
@@ -1904,35 +1910,128 @@ window.handleLocalImage = (e) => {
   const maxSizeMB = isServer ? 8 : 5;
   if (file.size > maxSizeMB * 1024 * 1024) { window.showModalAlert(`Ukuran maksimal gambar/video preview adalah ${maxSizeMB}MB!`); e.target.value = ''; return; }
 
+  localImageBase64 = null;
+  isReadingLocalImage = true;
+  const statEl = document.getElementById('img-status');
+  const progWrap = document.getElementById('img-progress-wrap');
+  const progBar = document.getElementById('img-progress-bar');
+  if (progWrap) progWrap.style.display = 'block';
+  if (progBar) progBar.style.width = '5%';
+  if (statEl) {
+    statEl.style.color = 'var(--primary)';
+    statEl.innerText = 'Memuat gambar... 5%';
+  }
+
   const reader = new FileReader();
-  reader.onload = (ev) => { 
+  reader.onprogress = (ev) => {
+    if (ev.lengthComputable && ev.total > 0) {
+      const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+      if (progBar) progBar.style.width = `${pct}%`;
+      if (statEl) statEl.innerText = `Memuat gambar... ${pct}%`;
+    }
+  };
+  reader.onerror = () => {
+    isReadingLocalImage = false;
+    if (progWrap) progWrap.style.display = 'none';
+    if (statEl) {
+      statEl.style.color = 'var(--danger)';
+      statEl.innerText = 'Gagal membaca gambar.';
+    }
+  };
+  reader.onload = (ev) => {
+      isReadingLocalImage = false;
+      if (progBar) progBar.style.width = '100%';
+      setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 250);
+
       if (isServer && (file.type === 'image/gif' || file.type.startsWith('video/'))) {
-          localImageBase64 = ev.target.result; 
-          const statEl = document.getElementById('img-status'); if (statEl) statEl.innerText = file.type.startsWith('video') ? `✓ Video Terpilih` : `✓ GIF dipilih`; 
-          const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = ""; 
-      } 
+          localImageBase64 = ev.target.result;
+          if (statEl) {
+            statEl.style.color = 'var(--success)';
+            statEl.innerText = file.type.startsWith('video') ? `✓ Video siap (${formatFileSizeMB(file.size)})` : `✓ GIF siap (${formatFileSizeMB(file.size)})`;
+          }
+          const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = "";
+      }
       else if (isServer) {
+          if (statEl) {
+            statEl.style.color = 'var(--success)';
+            statEl.innerText = `✓ Gambar dimuat (${formatFileSizeMB(file.size)})`;
+          }
           const cImg = document.getElementById('cropper-image'); if (cImg) cImg.src = ev.target.result;
           window.openDialog('dialog-cropper');
           if (cropperInstance) cropperInstance.destroy();
           const cImg2 = document.getElementById('cropper-image');
           if (cImg2) cropperInstance = new Cropper(cImg2, { aspectRatio: 468 / 60, viewMode: 1, background: false, zoomable: true });
       } else {
-          localImageBase64 = ev.target.result; 
-          const statEl = document.getElementById('img-status'); if (statEl) statEl.innerText = `✓ Gambar dipilih`; 
-          const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = ""; 
+          localImageBase64 = ev.target.result;
+          if (statEl) {
+            statEl.style.color = 'var(--success)';
+            statEl.innerText = `✓ Gambar siap (${formatFileSizeMB(file.size)})`;
+          }
+          const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = "";
       }
   };
   reader.readAsDataURL(file);
 };
-window.confirmCrop = () => { if (!cropperInstance) return; const canvas = cropperInstance.getCroppedCanvas({ width: 468, height: 60 }); localImageBase64 = canvas.toDataURL('image/jpeg', 0.9); const statEl = document.getElementById('img-status'); if (statEl) statEl.innerText = '✓ Banner di-crop (468x60)'; window.closeDialog('dialog-cropper'); };
-window.cancelCrop = () => { window.closeDialog('dialog-cropper'); const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = ''; const fileEl = document.getElementById('file-img'); if (fileEl) fileEl.value = ''; };
-window.handleLocalFile = (e) => { const file = e.target.files[0]; if (!file) return; const cw = document.getElementById('selected-category-text-wrap').querySelector('span'); const currentCat = cw ? cw.innerText.trim() : 'Mod'; const maxMB = (currentCat === 'MCPE and Craftman') ? 90 : 5; if (file.size > maxMB * 1024 * 1024) { window.showModalAlert(`Max ${maxMB}MB!`); e.target.value = ''; return; } const reader = new FileReader(); reader.onload = (e) => { localFileBase64 = e.target.result; const statEl = document.getElementById('file-status'); if (statEl) statEl.innerText = `✓ File dipilih`; const addEl = document.getElementById('add-file'); if (addEl) addEl.value = ""; }; reader.readAsDataURL(file); };
+window.confirmCrop = () => { if (!cropperInstance) return; const canvas = cropperInstance.getCroppedCanvas({ width: 468, height: 60 }); localImageBase64 = canvas.toDataURL('image/jpeg', 0.9); const statEl = document.getElementById('img-status'); if (statEl) { statEl.style.color = 'var(--success)'; statEl.innerText = '✓ Banner siap (468x60)'; } window.closeDialog('dialog-cropper'); };
+window.cancelCrop = () => { window.closeDialog('dialog-cropper'); localImageBase64 = null; const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = ''; const fileEl = document.getElementById('file-img'); if (fileEl) fileEl.value = ''; const statEl = document.getElementById('img-status'); if (statEl) statEl.innerText = ''; };
+
+window.handleLocalFile = (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  const cw = document.getElementById('selected-category-text-wrap').querySelector('span');
+  const currentCat = cw ? cw.innerText.trim() : 'Mod';
+  const maxMB = (currentCat === 'MCPE and Craftman') ? 90 : 5;
+  if (file.size > maxMB * 1024 * 1024) { window.showModalAlert(`Max ${maxMB}MB!`); e.target.value = ''; return; }
+
+  localFileBase64 = null;
+  isReadingLocalFile = true;
+  const statEl = document.getElementById('file-status');
+  const progWrap = document.getElementById('file-progress-wrap');
+  const progBar = document.getElementById('file-progress-bar');
+  if (progWrap) progWrap.style.display = 'block';
+  if (progBar) progBar.style.width = '5%';
+  if (statEl) {
+    statEl.style.color = 'var(--primary)';
+    statEl.innerText = `Memuat file (${formatFileSizeMB(file.size)})... 5%`;
+  }
+
+  const reader = new FileReader();
+  reader.onprogress = (ev) => {
+    if (ev.lengthComputable && ev.total > 0) {
+      const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+      if (progBar) progBar.style.width = `${pct}%`;
+      if (statEl) statEl.innerText = `Memuat file (${formatFileSizeMB(file.size)})... ${pct}%`;
+    }
+  };
+  reader.onerror = () => {
+    isReadingLocalFile = false;
+    if (progWrap) progWrap.style.display = 'none';
+    if (statEl) {
+      statEl.style.color = 'var(--danger)';
+      statEl.innerText = 'Gagal membaca file.';
+    }
+  };
+  reader.onload = (ev) => {
+    isReadingLocalFile = false;
+    localFileBase64 = ev.target.result;
+    if (progBar) progBar.style.width = '100%';
+    setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 250);
+    if (statEl) {
+      statEl.style.color = 'var(--success)';
+      statEl.innerText = `✓ File siap diupload (${formatFileSizeMB(file.size)})`;
+    }
+    const addEl = document.getElementById('add-file'); if (addEl) addEl.value = "";
+  };
+  reader.readAsDataURL(file);
+};
 
 window.submitItem = async () => {
   if (!currentUser) return;
   const catWrap = document.getElementById('selected-category-text-wrap').querySelector('span');
   const cat = catWrap ? catWrap.innerText.trim() : 'Mod';
+  if (isReadingLocalImage || isReadingLocalFile) {
+    window.showModalAlert(currentLang==='id'?'File/gambar masih dalam proses loading, tunggu hingga 100% siap.':'File/image is still loading, please wait until ready.');
+    return;
+  }
   if (!allowClientAction('submit_item', 800)) { window.showModalAlert(currentLang==='id'?'Tunggu sebentar sebelum mengirim item lagi.':'Please wait a moment before submitting again.'); return; }
   const desc_id = sanitizePlainText(document.getElementById('add-desc')?.value || '', 1500);
   const finalImg = localImageBase64 || document.getElementById('add-img')?.value.trim();
@@ -1970,7 +2069,7 @@ window.submitItem = async () => {
     const fimgstat = document.getElementById('img-status'); if (fimgstat) fimgstat.innerText = '';
     const ffilestat = document.getElementById('file-status'); if (ffilestat) ffilestat.innerText = '';
     localImageBase64 = null; localFileBase64 = null;
-  } catch (e) { window.showModalAlert(currentLang==='id'?"Gagal mengirim data.":"Failed sending data."); }
+  } catch (e) { window.showModalAlert((currentLang==='id'?"Gagal mengirim data: ":"Failed sending data: ") + (e && e.message ? e.message : "Periksa ukuran file atau koneksi.")); }
   if (btnSubmit) btnSubmit.disabled = false;
 };
 
