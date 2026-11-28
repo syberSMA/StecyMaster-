@@ -1933,7 +1933,7 @@ window.submitItem = async () => {
   if (!currentUser) return;
   const catWrap = document.getElementById('selected-category-text-wrap').querySelector('span');
   const cat = catWrap ? catWrap.innerText.trim() : 'Mod';
-  if (!allowClientAction('submit_item', 3000)) { window.showModalAlert(currentLang==='id'?'Terlalu cepat mengirim item.':'Too fast submitting item.'); return; }
+  if (!allowClientAction('submit_item', 800)) { window.showModalAlert(currentLang==='id'?'Tunggu sebentar sebelum mengirim item lagi.':'Please wait a moment before submitting again.'); return; }
   const desc_id = sanitizePlainText(document.getElementById('add-desc')?.value || '', 1500);
   const finalImg = localImageBase64 || document.getElementById('add-img')?.value.trim();
   const version = document.getElementById('selected-version-text')?.innerText;
