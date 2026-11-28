@@ -80,21 +80,48 @@
     </div>
 
     <!-- ADMIN EDIT MODAL -->
-    <div id="dialog-edit-admin" class="dialog-box">
-      <h3 class="text-primary font-bold" style="margin-bottom: 15px;" data-i18n="edit_item">Edit Item</h3>
+    <div id="dialog-edit-admin" class="dialog-box" style="max-width: 440px;">
+      <h3 class="text-primary font-bold" style="margin-bottom: 12px;" data-i18n="edit_item">Edit Item</h3>
       <input type="hidden" id="edit-item-id">
+      <input type="hidden" id="edit-item-category">
       
-      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Judul Item:</label>
-      <input type="text" id="edit-title" class="input-field text-selectable" style="padding:10px; font-size:12px;">
+      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Judul / Nama Item:</label>
+      <input type="text" id="edit-title" class="input-field text-selectable" style="padding:10px; font-size:12px; margin-bottom:10px;">
+
+      <!-- SERVER IP & PORT FIELDS (ONLY VISIBLE WHEN CATEGORY === Server) -->
+      <div id="edit-server-fields" class="hidden" style="margin-bottom:10px;">
+        <div class="flex" style="gap:8px;">
+          <div style="flex:2;">
+            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">IP Server:</label>
+            <input type="text" id="edit-server-ip" class="input-field text-selectable" style="padding:10px; font-size:12px; margin-bottom:0;">
+          </div>
+          <div style="flex:1;">
+            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Port:</label>
+            <input type="number" id="edit-server-port" class="input-field text-selectable" style="padding:10px; font-size:12px; margin-bottom:0;" placeholder="19132">
+          </div>
+        </div>
+      </div>
       
       <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Deskripsi Item:</label>
-      <textarea id="edit-desc" class="input-field text-selectable" rows="3" style="padding:10px; font-size:12px;"></textarea>
+      <textarea id="edit-desc" class="input-field text-selectable" rows="2" style="padding:10px; font-size:12px; margin-bottom:10px;"></textarea>
 
+      <!-- IMAGE URL + DROP/PICK FILE -->
       <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_img_url">URL Gambar Preview:</label>
-      <input type="text" id="edit-img-url" class="input-field text-selectable" style="padding:10px; font-size:12px;">
+      <div id="edit-img-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleEditDrop(event, 'img')" style="display:flex; gap:6px; align-items:center; margin-bottom:10px; border:1px dashed var(--border-color); border-radius:8px; padding:4px; background:var(--bg-elevated);">
+        <input type="text" id="edit-img-url" class="input-field text-selectable" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent;">
+        <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="document.getElementById('edit-file-img').click()">Pilih File</button>
+        <input type="file" id="edit-file-img" accept="image/*,video/mp4,video/webm" class="hidden" onchange="window.handleEditFileSelect(event, 'img')">
+      </div>
       
-      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_file_url">URL File Download:</label>
-      <input type="text" id="edit-file-url" class="input-field text-selectable" style="padding:10px; font-size:12px;">
+      <!-- FILE URL + DROP/PICK FILE -->
+      <div id="edit-file-url-group" style="margin-bottom:14px;">
+        <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_file_url">URL File Download:</label>
+        <div id="edit-file-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleEditDrop(event, 'file')" style="display:flex; gap:6px; align-items:center; border:1px dashed var(--border-color); border-radius:8px; padding:4px; background:var(--bg-elevated);">
+          <input type="text" id="edit-file-url" class="input-field text-selectable" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent;">
+          <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="document.getElementById('edit-file-doc').click()">Pilih File</button>
+          <input type="file" id="edit-file-doc" class="hidden" onchange="window.handleEditFileSelect(event, 'file')">
+        </div>
+      </div>
       
       <div class="flex" style="gap:10px;">
         <button class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-edit-admin')" data-i18n="cancel">Batal</button>
