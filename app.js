@@ -1918,34 +1918,70 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([arr], { type: mime });
 }
 
-// Upload binary file/blob to Firebase Storage and return clean HTTPS download URL
-function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, onProgressPct) {
-  return new Promise((resolve, reject) => {
+// Upload binary file/blob with Firebase Storage + free-tier automatic fallback (Litterbox/Catbox)
+async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, onProgressPct) {
+  const safeName = (originalName || 'file.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+
+  // 1. Attempt Firebase Storage first (works if Storage is enabled)
+  try {
     const uid = currentUser ? currentUser.uid : 'guest';
-    const safeName = (originalName || 'file.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
     const path = `${folder}/${uid}/${Date.now()}_${safeName}`;
     const fileRef = sRef(storage, path);
-    const task = uploadBytesResumable(fileRef, fileOrBlob);
-
-    task.on(
-      'state_changed',
-      (snap) => {
-        if (snap.totalBytes > 0 && typeof onProgressPct === 'function') {
-          const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
-          onProgressPct(pct);
+    const url = await new Promise((resolve, reject) => {
+      const task = uploadBytesResumable(fileRef, fileOrBlob);
+      task.on(
+        'state_changed',
+        (snap) => {
+          if (snap.totalBytes > 0 && typeof onProgressPct === 'function') {
+            onProgressPct(Math.min(95, Math.round((snap.bytesTransferred / snap.totalBytes) * 100)));
+          }
+        },
+        (err) => reject(err),
+        async () => {
+          try {
+            resolve(await getDownloadURL(task.snapshot.ref));
+          } catch (e) {
+            reject(e);
+          }
         }
-      },
-      (err) => reject(err),
-      async () => {
-        try {
-          const url = await getDownloadURL(task.snapshot.ref);
-          resolve(url);
-        } catch (e) {
-          reject(e);
-        }
+      );
+    });
+    if (typeof onProgressPct === 'function') onProgressPct(100);
+    return url;
+  } catch (storageErr) {
+    // 2. Free-plan fallback: upload via Litterbox (free temporary/CDN file host up to 1GB)
+    try {
+      if (typeof onProgressPct === 'function') onProgressPct(35);
+      const fd = new FormData();
+      fd.append('reqtype', 'fileupload');
+      fd.append('time', '72h');
+      fd.append('fileToUpload', fileOrBlob, safeName);
+      const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
+        method: 'POST',
+        body: fd
+      });
+      if (typeof onProgressPct === 'function') onProgressPct(85);
+      const txt = (await res.text() || '').trim();
+      if (res.ok && txt.startsWith('https://')) {
+        if (typeof onProgressPct === 'function') onProgressPct(100);
+        return txt;
       }
-    );
-  });
+      throw new Error(txt || 'Free host upload failed');
+    } catch (hostErr) {
+      // 3. Last resort for small files (< 2.2MB): base64 data URL (fits well under RTDB 10MB limit)
+      if (fileOrBlob.size <= 2.2 * 1024 * 1024) {
+        const b64 = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = () => reject(r.error);
+          r.readAsDataURL(fileOrBlob);
+        });
+        if (typeof onProgressPct === 'function') onProgressPct(100);
+        return b64;
+      }
+      throw new Error('File terlalu besar untuk paket gratis tanpa Storage aktif. Gunakan link URL langsung (Catbox/Mediafire/GitHub) atau aktifkan Firebase Storage.');
+    }
+  }
 }
 
 // ==========================================================
