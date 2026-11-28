@@ -1,23 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
 
 
-/* TEMA TERANG (LIGHT MODE #F2F3F5 + 1PX STROKE) */
-body.light-theme {
-  --bg-dark: #F2F3F5;
-  --bg-surface: #FFFFFF;
-  --bg-elevated: #F8F9FA;
-  --primary: #FF8C00;
-  --primary-hover: #E07B00;
-  --text-main: #181A1F;
-  --text-muted: #5F6672;
-  --border-color: #D5DAE2;
-  --danger: #E53935;
-  --success: #388E3C;
-  --info: #1976D2;
-  --shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.05);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
-}
-
 :root {
   --bg-dark: #161616;
   --bg-surface: #222222;
@@ -699,4 +682,160 @@ body.light-theme .chip.active {
   background-color: var(--primary) !important;
   border-color: var(--primary) !important;
   color: #000000 !important;
+}
+
+
+/* ==========================================================
+   MANGA LIGHT MODE OVERHAUL (INK BORDER, HARD SHADOW, HALFTONE)
+   ========================================================== */
+body.light-theme {
+  --bg-dark: #F4F1EA;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #FAF8F5;
+  --primary: #FF8C00;
+  --primary-hover: #E07B00;
+  --text-main: #111111;
+  --text-muted: #4A4A4A;
+  --border-color: #111111;
+  --danger: #E11D48;
+  --success: #15803D;
+  --info: #1D4ED8;
+  --ink-border: 2px solid #111111;
+  --manga-shadow: 3px 3px 0px #111111;
+  --manga-shadow-sm: 2px 2px 0px #111111;
+  --manga-shadow-lg: 5px 5px 0px #111111;
+}
+
+/* Halftone dot comic texture subtle background on Manga Light Mode */
+body.light-theme,
+body.light-theme .app-container {
+  background-color: var(--bg-dark);
+  background-image: radial-gradient(rgba(17, 17, 17, 0.08) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+
+body.light-theme header,
+body.light-theme .search-container,
+body.light-theme .category-container {
+  background-color: #FFFFFF;
+  background-image: none;
+  border-color: #111111;
+}
+
+body.light-theme .search-box {
+  background-color: #FFFFFF;
+  border: 2px solid #111111;
+  border-radius: 6px;
+  box-shadow: var(--manga-shadow-sm);
+}
+
+body.light-theme .chip {
+  background-color: #FFFFFF;
+  color: #111111;
+  border: 2px solid #111111;
+  border-radius: 6px;
+  box-shadow: var(--manga-shadow-sm);
+  font-weight: 600;
+}
+body.light-theme .chip:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--manga-shadow);
+}
+body.light-theme .chip.active {
+  background-color: var(--primary);
+  color: #111111;
+  border: 2px solid #111111;
+  box-shadow: var(--manga-shadow);
+  font-weight: 700;
+}
+
+body.light-theme .card-compact-all,
+body.light-theme .card-vertical,
+body.light-theme .card-horizontal,
+body.light-theme .card-server-compact,
+body.light-theme .stat-box,
+body.light-theme .admin-queue-card,
+body.light-theme .feedback-card,
+body.light-theme .settings-accordion-card,
+body.light-theme .notif-card {
+  background-color: #FFFFFF !important;
+  border: 2px solid #111111 !important;
+  border-radius: 8px !important;
+  box-shadow: var(--manga-shadow) !important;
+}
+
+body.light-theme .card-compact-all:hover,
+body.light-theme .card-vertical:hover,
+body.light-theme .card-server-compact:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--manga-shadow-lg) !important;
+}
+
+body.light-theme .btn,
+body.light-theme .btn-download-compact,
+body.light-theme .btn-star {
+  border: 2px solid #111111 !important;
+  border-radius: 6px !important;
+  box-shadow: var(--manga-shadow-sm) !important;
+  font-weight: 700;
+}
+body.light-theme .btn:active,
+body.light-theme .btn-download-compact:active,
+body.light-theme .btn-star:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 0px 0px 0px #111111 !important;
+}
+
+body.light-theme .btn-star.voted {
+  background-color: #F59E0B !important;
+  color: #111111 !important;
+  border-color: #111111 !important;
+}
+
+body.light-theme .input-field,
+body.light-theme .comment-textarea {
+  background-color: #FFFFFF !important;
+  color: #111111 !important;
+  border: 2px solid #111111 !important;
+  border-radius: 6px !important;
+  box-shadow: var(--manga-shadow-sm) !important;
+}
+
+body.light-theme .card-meta {
+  background-color: rgba(255, 140, 0, 0.16);
+  color: #111111;
+  border: 1.5px solid #111111;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+body.light-theme .bottom-nav {
+  background-color: #FFFFFF;
+  border-top: 2px solid #111111;
+  box-shadow: 0 -3px 0px #111111;
+}
+
+body.light-theme .nav-item.active {
+  background-color: var(--primary);
+  color: #111111;
+  border: 2px solid #111111;
+  box-shadow: var(--manga-shadow-sm);
+}
+body.light-theme .nav-item.active::before {
+  display: none;
+}
+
+body.light-theme .profile-header-new,
+body.light-theme .profile-menu-item {
+  background-color: #FFFFFF;
+  border-color: #111111;
+}
+
+body.light-theme .dialog-box,
+body.light-theme .side-drawer,
+body.light-theme .bottom-sheet {
+  background-color: #FFFFFF;
+  color: #111111;
+  border: 2px solid #111111;
+  box-shadow: var(--manga-shadow-lg);
 }
