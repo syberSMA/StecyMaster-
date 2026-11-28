@@ -92,6 +92,23 @@
     </div>
 
     <!-- ADMIN EDIT MODAL -->
+        <!-- ADMIN EDIT ARTICLE COVER MODAL -->
+    <div id="dialog-edit-article-cover" class="dialog-box" style="max-width: 420px;">
+      <h3 class="text-primary font-bold" style="margin-bottom: 10px;">Edit Gambar Sampul Artikel</h3>
+      <input type="hidden" id="edit-article-id">
+      <p id="edit-article-title-label" style="font-size:12px; color:var(--text-muted); margin-bottom:10px; font-weight:600;"></p>
+      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL Gambar / Drop File:</label>
+      <div id="edit-article-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleArticleCoverDrop(event)" style="display:flex; gap:6px; align-items:center; margin-bottom:12px; border:1.5px dashed var(--border-color); border-radius:8px; padding:4px; background:var(--bg-elevated);">
+        <input type="text" id="edit-article-cover-url" class="input-field text-selectable" placeholder="https://... atau drop file" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent;">
+        <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="document.getElementById('edit-article-file-input').click()">Pilih File</button>
+        <input type="file" id="edit-article-file-input" accept="image/*" class="hidden" onchange="window.handleArticleCoverFileSelect(event)">
+      </div>
+      <div class="flex" style="gap:10px;">
+        <button class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-edit-article-cover')">Batal</button>
+        <button class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveArticleCoverEdit()">Simpan Sampul</button>
+      </div>
+    </div>
+
     <div id="dialog-edit-admin" class="dialog-box" style="max-width: 440px;">
       <h3 class="text-primary font-bold" style="margin-bottom: 12px;" data-i18n="edit_item">Edit Item</h3>
       <input type="hidden" id="edit-item-id">
@@ -619,7 +636,7 @@
       <p id="img-status" style="font-size:11px; color:var(--success); margin-top:-15px; margin-bottom:15px; font-weight:600; text-align:right;"></p>
 
       <div id="form-file-container">
-        <label class="form-label" id="label-file-download"><span data-i18n="lbl_file">File Download / Mod*</span> <span style="font-weight:normal; font-size:10px; display:block;">(Max 5MB)</span></label>
+        <label class="form-label" id="label-file-download"><span data-i18n="lbl_file">File Download / Mod*</span> <span id="file-limit-hint" style="font-weight:normal; font-size:10px; display:block;">(Max 5MB)</span></label>
         <div class="input-field text-selectable" style="padding:0; overflow:hidden; display:flex; margin-bottom:20px;">
           <input type="url" id="add-file" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1;" data-i18n="url_file" placeholder="URL File Download...">
           <label style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px;">
