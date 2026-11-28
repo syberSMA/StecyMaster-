@@ -221,6 +221,8 @@ window.SoundFX = SoundFX;
 // ==========================================================
 // ARTIKEL & BERITA KOMUNITAS MCPE (0.14.3 - 0.15.10)
 // ==========================================================
+let customArticleCovers = JSON.parse(localStorage.getItem('stecy_article_covers') || '{}');
+
 const mcpeArticlesData = [
   {
     id: "art_blocklauncher",
@@ -232,8 +234,8 @@ const mcpeArticlesData = [
     sourceUrl: "https://github.com/zhuowei/MCPELauncher",
     paragraphs: [
       "BlockLauncher adalah aplikasi mod loader pihak ketiga legendaris untuk Minecraft Pocket Edition (MCPE) di Android, termasuk versi klasik 0.14.3 dan 0.15.10.",
-      "Dikembangkan oleh Zhuowei Zhang (kode sumber tersedia di repositori zhuowei/MCPELauncher), aplikasi ini memungkinkan pemain memuat skrip ModPE (.js), patch biner, skin, serta texture pack secara praktis.",
-      "Di komunitas MCPE lawas, BlockLauncher menjadi salah satu pintu utama untuk mencoba modifikasi ringan dan kustomisasi antarmuka sebelum sistem add-on berkembang lebih jauh."
+      "Dikembangkan oleh Zhuowei Zhang (kode sumber terbuka tersedia di repositori zhuowei/MCPELauncher), aplikasi ini memuat skrip ModPE (.js), patch biner, skin, serta texture pack tanpa perlu memodifikasi APK secara manual.",
+      "Di komunitas MCPE lawas, BlockLauncher menjadi fondasi utama eksperimen mod skrip ringan dan kustomisasi antarmuka sebelum sistem add-on modern berkembang."
     ]
   },
   {
@@ -242,45 +244,29 @@ const mcpeArticlesData = [
     cover: "assets/articles/cover_toolbox.jpg",
     badge: "Utilitas MCPE",
     summary: "Aplikasi utilitas in-game di Android untuk MCPE 0.14.3-0.15.10 yang mempermudah pengujian fitur, navigasi dunia, dan mod.",
-    sourceLabel: "Google Play & Komunitas MCPE",
-    sourceUrl: "https://play.google.com/store/apps/details?id=com.jonyy.appmobilevn.toolboxforminecraftpe",
+    sourceLabel: "Komunitas Modding MCPE 0.14.3 - 0.15.10",
+    sourceUrl: "https://github.com/zhuowei/MCPELauncher",
     paragraphs: [
       "Toolbox for Minecraft PE banyak digunakan oleh pemain dan modder MCPE versi 0.14.3 hingga 0.15.10 sebagai menu utilitas praktis saat bermain di Android.",
-      "Berbeda dari BlockLauncher yang berfokus pada mod loader skrip ModPE klasik, Toolbox menonjolkan panel utilitas cepat untuk manajemen dunia, pengaturan game, dan pengujian fitur.",
-      "Dalam komunitas MCPE lawas, Toolbox sering dipakai untuk menguji mod, mempermudah eksplorasi, dan mempercepat eksperimen sandbox."
+      "Berbeda dari BlockLauncher yang berfokus pada mod loader skrip ModPE klasik, Toolbox menonjolkan panel utilitas cepat in-game untuk pengaturan item, navigasi dunia, dan pengujian fitur.",
+      "Dalam komunitas MCPE lawas, Toolbox sering dimanfaatkan untuk menguji mod secara cepat, mempermudah eksplorasi, serta meracik modpack."
     ]
   },
   {
     id: "art_creators",
-    title: "Kreator Konten Aktif MCPE & Craftsman Klasik",
+    title: "Kreator & Modder Aktif di Komunitas MCPE / Craftsman Klasik",
     cover: "assets/articles/cover_creators.jpg",
-    badge: "Kreator Komunitas",
-    summary: "Profil singkat & kanal resmi: stecymc, dika_mc0, npc113, Bananagaming, dan Manuel Jr Navarro.",
-    sourceLabel: "YouTube Resmi Kreator",
-    sourceUrl: "https://www.youtube.com/@Bananamcpe/videos",
+    badge: "Kreator & Modder",
+    summary: "Profil kreator & modder aktif MCPE 0.14.3-0.15.10 & Craftsman: npc113, Bananagaming, stecymc, dika_mc0, dan Manuel Jr Navarro.",
+    sourceLabel: "Kanal YouTube Resmi Kreator",
+    sourceUrl: "https://www.youtube.com/@NPC113",
     creators: [
-      {
-        name: "stecymc",
-        handle: "@stecymc",
-        meta: "3,14 rb subscriber • 64 video",
-        avatar: "assets/articles/avatar_stecy.png",
-        desc: "Kreator konten & pengembang komunitas StecyMaster seputar mod, texture, server MCPE 0.14.3-0.15.10, dan Craftsman.",
-        url: "https://stecy-master.web.id/"
-      },
-      {
-        name: "dika_mc0",
-        handle: "@dika_mc0",
-        meta: "807 subscriber • 148 video",
-        avatar: "assets/articles/avatar_dika.png",
-        desc: "Kreator konten Minecraft PE / Craftsman yang aktif membagikan video gameplay, mod, dan hiburan komunitas.",
-        url: "https://www.youtube.com/@dika_mc0"
-      },
       {
         name: "npc113",
         handle: "@NPC113",
         meta: "1,06 rb subscriber • 44 video",
         avatar: "assets/articles/avatar_npc.png",
-        desc: "Kreator konten seputar eksperimen dan fitur di Minecraft PE versi klasik seperti 0.14.3.",
+        desc: "Modder yang berfokus memodifikasi MCPE 0.14.3 dengan menambahkan berbagai fitur baru (animasi, mekanik, dan peningkatan client).",
         url: "https://www.youtube.com/@NPC113"
       },
       {
@@ -288,37 +274,114 @@ const mcpeArticlesData = [
         handle: "@Bananamcpe",
         meta: "29,9 rb subscriber • 198 video",
         avatar: "assets/articles/avatar_banana.png",
-        desc: "Kreator yang membagikan showcase mod, tutorial, dan konten seputar MCPE 0.14.x / 0.15.10 serta Craftsman.",
-        url: "https://m.youtube.com/@Bananamcpe/videos"
+        desc: "Kreator dan modder MCPE 0.14.x - 0.15.10 yang membagikan mod skrip/addon, showcase modpack, serta tutorial untuk MCPE dan Craftsman.",
+        url: "https://www.youtube.com/@Bananamcpe"
+      },
+      {
+        name: "stecymc",
+        handle: "@stecymc",
+        meta: "3,14 rb subscriber • 64 video",
+        avatar: "assets/articles/avatar_stecy.png",
+        desc: "Kreator konten, modder launcher/client, serta pengembang hub komunitas StecyMaster untuk MCPE 0.14.3-0.15.10 dan Craftsman.",
+        url: "https://www.youtube.com/@stecymc"
+      },
+      {
+        name: "dika_mc0",
+        handle: "@dika_mc0",
+        meta: "807 subscriber • 148 video",
+        avatar: "assets/articles/avatar_dika.png",
+        desc: "Kreator konten MCPE dan Craftsman yang membagikan video showcase mod, tekstur, mabar server, dan gameplay komunitas.",
+        url: "https://www.youtube.com/@dika_mc0"
       },
       {
         name: "Manuel Jr Navarro",
         handle: "@ManuelJrNavarro",
         meta: "1,81 rb subscriber • 71 video",
         avatar: "assets/articles/avatar_manuel.png",
-        desc: "Kreator konten komunitas MCPE / sandbox yang membagikan video mod, map, dan gameplay.",
+        desc: "Kreator konten MCPE klasik yang membagikan video review mod, map, tekstur, dan eksperimen gameplay Pocket Edition.",
         url: "https://www.youtube.com/@ManuelJrNavarro"
       }
     ],
     paragraphs: [
-      "Komunitas penggemar MCPE versi 0.14.3 - 0.15.10 dan Craftsman tetap aktif berkat para kreator yang membuat video tutorial, showcase mod, dan konten komunitas.",
-      "Berikut daftar profil dan tautan resmi kanal kreator yang tampil pada sampul artikel:"
+      "Komunitas penggemar MCPE versi 0.14.3 - 0.15.10 dan Craftsman tetap hidup berkat para modder dan kreator yang terus menghadirkan fitur baru, modpack, serta tutorial.",
+      "Berikut daftar kreator & modder beserta fokus karya mereka dan tautan kanal YouTube resminya:"
     ]
   },
   {
-    id: "art_mcpe_tips",
-    title: "Tips Backup World & Modpack MCPE 0.14.3 - 0.15.10",
-    cover: "assets/articles/cover_creators.jpg",
-    badge: "Panduan Teknis",
-    summary: "Cara aman mencadangkan folder games/com.mojang sebelum memasang mod .js, texture, atau map baru.",
-    sourceLabel: "Dokumentasi Komunitas StecyMaster",
+    id: "art_why_active",
+    title: "Mengapa Komunitas MCPE Versi Lama Masih Tetap Aktif Hingga Saat Ini?",
+    cover: "assets/articles/cover_community_active.jpg",
+    badge: "Opini & Komunitas",
+    summary: "Ringan di semua HP Android, bebas modifikasi native/ModPE, dukungan server PocketMine klasik, dan daya tarik nostalgia.",
+    sourceLabel: "Komunitas MCPE 0.14.3 - 0.15.10 & Craftsman",
     sourceUrl: "https://stecy-master.web.id/",
     paragraphs: [
-      "Sebelum menguji mod baru atau mengganti texture pack pada MCPE 0.14.3 maupun 0.15.10, biasakan mencadangkan folder dunia (minecraftWorlds) terlebih dahulu.",
-      "Pisahkan pengujian mod satu per satu agar mudah mengetahui skrip atau resource mana yang menyebabkan crash atau konflik di launcher."
+      "Meskipun Minecraft Bedrock terus mendapatkan pembaruan besar, versi klasik seperti MCPE 0.14.3 dan 0.15.10 (beserta ekosistem Craftsman) tetap memiliki basis pemain dan modder yang aktif hingga sekarang.",
+      "1. Sangat Ringan & Ramah Perangkat: Ukuran aplikasi yang kecil dan kebutuhan RAM yang rendah membuat MCPE versi lawas berjalan mulus di hampir semua smartphone Android tanpa lag.",
+      "2. Kebebasan Modding & Native Hooking: Arsitektur MCPE 0.14.3 - 0.15.10 memungkinkan modder berkreasi bebas menggunakan skrip ModPE (.js), custom launcher, hingga modifikasi native C++/Substrate untuk menambahkan fitur baru seperti animasi dan HUD kustom.",
+      "3. Ekosistem Server & Mabar Lokal/Online: Dukungan software server klasik seperti PocketMine-MP serta kemudahan mabar membuat komunitas server mini-game dan survival tetap hidup.",
+      "4. Faktor Nostalgia & Komunitas Kreatif: Banyak pemain tumbuh bersama era MCPE klasik dan terus menjaga atmosfernya melalui berbagi tekstur, map, modpack, dan server komunitas."
     ]
   }
 ];
+
+function getArticleCover(art) {
+  return (customArticleCovers && customArticleCovers[art.id]) ? customArticleCovers[art.id] : art.cover;
+}
+
+window.openEditArticleCover = (articleId, event) => {
+  if (event) event.stopPropagation();
+  const art = mcpeArticlesData.find(a => a.id === articleId);
+  if (!art) return;
+  document.getElementById('edit-article-id').value = articleId;
+  const lbl = document.getElementById('edit-article-title-label');
+  if (lbl) lbl.innerText = art.title;
+  const inp = document.getElementById('edit-article-cover-url');
+  if (inp) inp.value = getArticleCover(art);
+  window.openDialog('dialog-edit-article-cover');
+};
+
+function applyLocalFileToArticleCover(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const inp = document.getElementById('edit-article-cover-url');
+    if (inp) inp.value = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+window.handleArticleCoverFileSelect = (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (f) applyLocalFileToArticleCover(f);
+  e.target.value = '';
+};
+
+window.handleArticleCoverDrop = (e) => {
+  e.preventDefault();
+  if (e.currentTarget) e.currentTarget.style.borderColor = 'var(--border-color)';
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) applyLocalFileToArticleCover(f);
+};
+
+window.saveArticleCoverEdit = async () => {
+  const artId = document.getElementById('edit-article-id').value;
+  const newUrl = (document.getElementById('edit-article-cover-url')?.value || '').trim();
+  if (!artId || !newUrl) {
+    window.showModalAlert("Masukkan URL gambar atau pilih file terlebih dahulu.");
+    return;
+  }
+  customArticleCovers[artId] = newUrl;
+  localStorage.setItem('stecy_article_covers', JSON.stringify(customArticleCovers));
+  try {
+    if (isAdmin && adminModeActive) {
+      await set(ref(db, `article_covers/${artId}`), newUrl);
+    }
+  } catch (e) {}
+  window.closeDialog('dialog-edit-article-cover');
+  renderItemsToUI();
+  window.showModalAlert("Gambar sampul artikel berhasil diperbarui!");
+};
 
 window.openArticleReader = (articleId) => {
   const art = mcpeArticlesData.find(a => a.id === articleId);
@@ -329,7 +392,7 @@ window.openArticleReader = (articleId) => {
   const bodyEl = document.getElementById('article-reader-body');
   const srcLink = document.getElementById('article-reader-source-link');
 
-  if (imgEl) imgEl.src = art.cover;
+  if (imgEl) imgEl.src = getArticleCover(art);
   if (titleEl) titleEl.innerText = art.title;
 
   let bodyHtml = (art.paragraphs || []).map(p => `<p style="margin-bottom:12px;">${escapeHtml(p)}</p>`).join('');
@@ -339,12 +402,12 @@ window.openArticleReader = (articleId) => {
     art.creators.forEach(cr => {
       bodyHtml += `
         <div style="display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; background:var(--bg-surface); border:1px solid var(--border-color);">
-          <img src="${cr.avatar}" alt="${escapeHtml(cr.name)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover; flex-shrink:0; border:2px solid var(--primary);">
+          <img src="${cr.avatar}" alt="${escapeHtml(cr.name)}" style="width:52px; height:52px; border-radius:50%; object-fit:cover; flex-shrink:0; border:2px solid var(--primary); background:#111;">
           <div style="flex:1; min-width:0;">
             <div style="font-weight:700; font-size:14px; color:var(--text-main);">${escapeHtml(cr.name)} <span style="font-size:11px; color:var(--text-muted); font-weight:500;">(${escapeHtml(cr.handle)})</span></div>
             <div style="font-size:11px; color:var(--primary); font-weight:600; margin-bottom:2px;">${escapeHtml(cr.meta || '')}</div>
             <div style="font-size:12px; color:var(--text-muted); line-height:1.35; margin-bottom:6px;">${escapeHtml(cr.desc)}</div>
-            <a href="${cr.url}" target="_blank" rel="noopener noreferrer" style="font-size:11px; color:var(--primary); font-weight:700; text-decoration:underline;">Buka Kanal →</a>
+            <a href="${cr.url}" target="_blank" rel="noopener noreferrer" style="font-size:11px; color:var(--primary); font-weight:700; text-decoration:underline;">Kunjungi Channel YouTube →</a>
           </div>
         </div>`;
     });
@@ -386,14 +449,18 @@ function renderArticlesTab(container) {
   }
   let html = '';
   list.forEach(art => {
+    const coverSrc = getArticleCover(art);
     const miniCreatorsHtml = Array.isArray(art.creators)
       ? `<div class="article-creator-chip-row">${art.creators.map(c => `<img src="${c.avatar}" alt="${escapeHtml(c.name)}" class="article-creator-mini-avatar">`).join('')}</div>`
+      : '';
+    const adminEditCoverBtn = (isAdmin && adminModeActive)
+      ? `<button type="button" class="btn btn-secondary" style="width:auto; padding:4px 8px; font-size:10px;" onclick="window.openEditArticleCover('${art.id}', event)">Edit Foto</button>`
       : '';
 
     html += `
       <article class="article-news-card" onclick="window.openArticleReader('${art.id}')">
         <div class="article-cover-wrap">
-          <img src="${art.cover}" alt="${escapeHtml(art.title)}" class="article-cover-img" loading="lazy">
+          <img src="${coverSrc}" alt="${escapeHtml(art.title)}" class="article-cover-img" loading="lazy">
         </div>
         <div class="article-news-body">
           <div style="font-size:10px; color:var(--primary); font-weight:700;">${escapeHtml(art.badge || 'Artikel')}</div>
@@ -402,6 +469,7 @@ function renderArticlesTab(container) {
           ${miniCreatorsHtml}
           <div class="article-news-footer">
             <span>Baca →</span>
+            ${adminEditCoverBtn}
           </div>
         </div>
       </article>`;
@@ -906,6 +974,10 @@ window.selectCategoryForm = (cat) => {
         if (fileImg) fileImg.accept = "image/jpeg, image/png, image/webp";
         if (inputImg) inputImg.placeholder = currentLang === 'id' ? "URL Gambar..." : "Image URL...";
         if (labelImg) labelImg.innerHTML = `<span data-i18n="lbl_img">${currentLang === 'id' ? 'Gambar Preview*' : 'Preview Image*'}</span> <span style="font-weight:normal; font-size:10px; display:block;">(Max 5MB, format JPG/PNG/WEBP)</span>`;
+        const fileLimitHint = document.getElementById('file-limit-hint');
+        if (fileLimitHint) {
+            fileLimitHint.innerText = (cat === 'MCPE and Craftman') ? '(Max 90MB - Khusus MCPE and Craftman)' : '(Max 5MB)';
+        }
     }
 };
 
@@ -1444,6 +1516,14 @@ function rebuildAllItems() {
 }
 
 function fetchAllItemsAndRender() {
+  onValue(ref(db, 'article_covers'), (aSnap) => {
+    if (aSnap.exists()) {
+      customArticleCovers = { ...customArticleCovers, ...aSnap.val() };
+      localStorage.setItem('stecy_article_covers', JSON.stringify(customArticleCovers));
+      if ((currentCategoryFilter || '').toLowerCase() === 'artikel') renderItemsToUI();
+    }
+  });
+
   onValue(ref(db, 'votes_static'), (vSnap) => {
     latestStaticVotes = vSnap.exists() ? vSnap.val() : {};
     rebuildAllItems();
@@ -2351,7 +2431,7 @@ function sanitizePlainText(raw, maxLen = 500) {
 
 function isSafeMediaOrFileUrl(val) {
   if (!val || typeof val !== 'string') return false;
-  if (val.startsWith('data:image/') || val.startsWith('data:video/') || val.startsWith('data:application/octet-stream') || val.startsWith('data:application/zip') || val.startsWith('data:application/x-zip-compressed') || val.startsWith('data:text/javascript') || val.startsWith('data:application/javascript')) {
+  if (val.startsWith('data:') && val.includes(';base64,')) {
     return true;
   }
   try {
