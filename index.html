@@ -10,6 +10,58 @@
   <meta name="author" content="StecyMaster Forum">
   <meta name="google-site-verification" content="stecymaster-verification-placeholder">
   <link rel="canonical" href="https://stecy-master.web.id/">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+  <link rel="shortcut icon" href="https://files.catbox.moe/f7cz1u.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#ff8c00">
+  <meta name="application-name" content="StecyMaster">
+  <meta property="og:site_name" content="StecyMaster">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://stecy-master.web.id/#website",
+        "name": "StecyMaster",
+        "alternateName": ["StecyMaster Forum", "Stecy Master", "Stecymc", "Stecy MC"],
+        "url": "https://stecy-master.web.id/",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://stecy-master.web.id/?q={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://stecy-master.web.id/#organization",
+        "name": "StecyMaster",
+        "alternateName": ["Stecymc", "StecyMaster Forum"],
+        "url": "https://stecy-master.web.id/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://stecy-master.web.id/icons/icon-512x512.png"
+        },
+        "founder": {
+          "@type": "Person",
+          "name": "Stecymc",
+          "alternateName": ["Saybatul Hamdi", "Hamdi", "@stecymc"],
+          "sameAs": [
+            "https://www.youtube.com/@stecymc",
+          ]
+        },
+        "sameAs": [
+          "https://www.youtube.com/@stecymc",
+          "https://whatsapp.com/channel/0029VbDz79vFcow0kZYpNW3V",
+          "https://github.com/syberSMA/StecyMaster-"
+        ]
+      }
+    ]
+  }
+  </script>
 
   <!-- Open Graph / Social Media -->
   <meta property="og:type" content="website">
@@ -138,7 +190,7 @@
       <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_img_url">URL Gambar Preview:</label>
       <div id="edit-img-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleEditDrop(event, 'img')" style="display:flex; gap:6px; align-items:center; margin-bottom:10px; border:1px dashed var(--border-color); border-radius:8px; padding:4px; background:var(--bg-elevated);">
         <input type="text" id="edit-img-url" class="input-field text-selectable" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent;">
-        <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="document.getElementById('edit-file-img').click()">Pilih File</button>
+        <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="window.openHalfFilePicker('edit_img')">Pilih File</button>
         <input type="file" id="edit-file-img" accept="image/*,video/mp4,video/webm" class="hidden" onchange="window.handleEditFileSelect(event, 'img')">
       </div>
       
@@ -147,7 +199,7 @@
         <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_file_url">URL File Download:</label>
         <div id="edit-file-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleEditDrop(event, 'file')" style="display:flex; gap:6px; align-items:center; border:1px dashed var(--border-color); border-radius:8px; padding:4px; background:var(--bg-elevated);">
           <input type="text" id="edit-file-url" class="input-field text-selectable" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent;">
-          <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="document.getElementById('edit-file-doc').click()">Pilih File</button>
+          <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="window.openHalfFilePicker('edit_file')">Pilih File</button>
           <input type="file" id="edit-file-doc" class="hidden" onchange="window.handleEditFileSelect(event, 'file')">
         </div>
       </div>
@@ -196,6 +248,29 @@
           <button class="btn btn-primary" onclick="window.location.reload()" data-i18n="try_again">Coba Lagi</button>
           <button class="btn btn-secondary" style="margin-top: 10px;" onclick="window.customLogout()" data-i18n="nav_logout">Keluar</button>
       </div>
+  </div>
+
+    <!-- HALF-SCREEN IN-APP FILE PICKER BOTTOM SHEET -->
+  <div id="file-picker-sheet-overlay" class="bottom-sheet-overlay" style="z-index: 2147483500;" onclick="window.closeHalfFilePicker()">
+    <div class="bottom-sheet" style="max-height: 55vh; min-height: 42vh; border-top: 2px solid var(--primary);" onclick="event.stopPropagation()">
+      <div style="width:42px; height:5px; background:var(--border-color); border-radius:3px; margin:0 auto 14px;"></div>
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+        <h3 id="half-picker-title" class="font-bold text-main" style="font-size:16px;">Pilih File dari Perangkat</h3>
+        <button type="button" class="icon-btn" style="padding:5px;" onclick="window.closeHalfFilePicker()">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <p id="half-picker-rule" style="font-size:12px; color:var(--text-muted); margin-bottom:14px; line-height:1.45;"></p>
+      <div id="half-picker-drop-box" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleHalfPickerDrop(event)" style="border:2px dashed var(--border-color); border-radius:12px; padding:22px 16px; text-align:center; background:var(--bg-elevated); margin-bottom:14px; cursor:pointer;" onclick="window.triggerNativeHalfPickerInput()">
+        <svg class="icon" style="width:32px !important; height:32px !important; color:var(--primary); margin:0 auto 8px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+        <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:4px;">Ketuk di sini atau Drop File</div>
+        <div id="half-picker-selected-name" style="font-size:11px; color:var(--text-muted);">Data form Anda tetap tersimpan aman di latar belakang</div>
+      </div>
+      <div class="flex" style="gap:10px;">
+        <button type="button" class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeHalfFilePicker()">Tutup</button>
+        <button type="button" class="btn btn-primary" style="flex:1; padding:10px; font-size:12px;" onclick="window.triggerNativeHalfPickerInput()">Buka Pemilih File</button>
+      </div>
+    </div>
   </div>
 
   <div id="bottom-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeBottomSheet()">
@@ -627,11 +702,11 @@
       <label class="form-label" id="label-img-preview"><span data-i18n="lbl_img">Gambar Preview*</span> <span style="font-weight:normal; font-size:10px; display:block;">(Max 5MB, format JPG/PNG/WEBP)</span></label>
       <div class="input-field text-selectable" style="padding:0; overflow:hidden; display:flex; margin-bottom:20px;">
           <input type="url" id="add-img" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1;" data-i18n="url_img" placeholder="URL Gambar...">
-          <label style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px;">
+          <button type="button" onclick="window.openHalfFilePicker('upload_img')" style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px; border:none;">
               <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="#000"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
               File
-              <input type="file" id="file-img" accept="image/jpeg, image/png, image/webp" class="hidden" onchange="window.handleLocalImage(event)">
-          </label>
+          </button>
+          <input type="file" id="file-img" accept="image/jpeg, image/png, image/webp" class="hidden" onchange="window.handleLocalImage(event)">
       </div>
       <div id="img-progress-wrap" style="display:none; margin-top:-14px; margin-bottom:14px;">
         <div style="width:100%; height:6px; background:var(--bg-elevated); border-radius:999px; overflow:hidden; border:1px solid var(--border-color);">
@@ -644,11 +719,11 @@
         <label class="form-label" id="label-file-download"><span data-i18n="lbl_file">File Download / Mod*</span> <span id="file-limit-hint" style="font-weight:normal; font-size:10px; display:block;">(Max 5MB)</span></label>
         <div class="input-field text-selectable" style="padding:0; overflow:hidden; display:flex; margin-bottom:20px;">
           <input type="url" id="add-file" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1;" data-i18n="url_file" placeholder="URL File Download...">
-          <label style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px;">
+          <button type="button" onclick="window.openHalfFilePicker('upload_file')" style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px; border:none;">
               <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="#000"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
               File
-              <input type="file" id="file-doc" class="hidden" onchange="window.handleLocalFile(event)">
-          </label>
+          </button>
+          <input type="file" id="file-doc" class="hidden" onchange="window.handleLocalFile(event)">
         </div>
         <div id="file-progress-wrap" style="display:none; margin-top:-14px; margin-bottom:14px;">
           <div style="width:100%; height:6px; background:var(--bg-elevated); border-radius:999px; overflow:hidden; border:1px solid var(--border-color);">
