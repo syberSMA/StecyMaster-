@@ -224,63 +224,98 @@ window.SoundFX = SoundFX;
 const mcpeArticlesData = [
   {
     id: "art_blocklauncher",
-    title: "Apa itu BlockLauncher? Sejarah, Pembuat & Fungsinya di MCPE",
-    cover: "https://files.catbox.moe/kmvf7t.png",
-    summary: "Peluncur modifikasi (mod loader) legendaris buatan Zhuowei Zhang untuk menjalankan skrip ModPE (.js), patch, dan texture pack di Minecraft PE versi lama.",
-    sourceLabel: "GitHub zhuowei/MCPELauncher & Uptodown",
+    title: "Apa itu BlockLauncher? Sejarah, Pembuat & Fungsinya",
+    cover: "assets/articles/cover_blocklauncher.jpg",
+    badge: "Launcher & ModPE",
+    summary: "Mod loader klasik buatan Zhuowei Zhang untuk menjalankan skrip ModPE (.js), patch, dan texture pack di MCPE 0.14.3-0.15.10.",
+    sourceLabel: "GitHub zhuowei/MCPELauncher",
     sourceUrl: "https://github.com/zhuowei/MCPELauncher",
     paragraphs: [
-      "BlockLauncher adalah aplikasi mod loader pihak ketiga yang sangat populer di era awal Minecraft Pocket Edition (MCPE) di Android, termasuk pada versi klasik seperti 0.14.3 dan 0.15.10.",
-      "Aplikasi ini dikembangkan oleh Zhuowei Zhang (sumber kode terbuka tersedia di repositori zhuowei/MCPELauncher) dengan memanfaatkan teknik injeksi/patch serta interpreter JavaScript untuk memuat skrip ModPE (.js), patch biner, skin, dan texture pack tanpa harus mengubah APK utama secara manual.",
-      "Bagi komunitas MCPE lawas, BlockLauncher menjadi fondasi utama eksperimen mod skrip ringan sebelum sistem add-on modern berkembang lebih luas di versi Bedrock yang lebih baru."
+      "BlockLauncher adalah aplikasi mod loader pihak ketiga legendaris untuk Minecraft Pocket Edition (MCPE) di Android, termasuk versi klasik 0.14.3 dan 0.15.10.",
+      "Dikembangkan oleh Zhuowei Zhang (kode sumber tersedia di repositori zhuowei/MCPELauncher), aplikasi ini memungkinkan pemain memuat skrip ModPE (.js), patch biner, skin, serta texture pack secara praktis.",
+      "Di komunitas MCPE lawas, BlockLauncher menjadi salah satu pintu utama untuk mencoba modifikasi ringan dan kustomisasi antarmuka sebelum sistem add-on berkembang lebih jauh."
     ]
   },
   {
     id: "art_toolbox",
-    title: "Toolbox for Minecraft PE: Fungsi & Perannya di Komunitas 0.14.3 - 0.15.10",
-    cover: "https://files.catbox.moe/vcfcqe.png",
-    summary: "Utilitas modding dan menu alat bantu di Android untuk MCPE 0.14.3-0.15.10 yang mempermudah pengujian fitur, manajemen dunia, dan eksekusi skrip.",
-    sourceLabel: "Google Play & Komunitas Modding MCPE",
+    title: "Toolbox for Minecraft PE: Fungsi & Peran di Komunitas",
+    cover: "assets/articles/cover_toolbox.jpg",
+    badge: "Utilitas MCPE",
+    summary: "Aplikasi utilitas in-game di Android untuk MCPE 0.14.3-0.15.10 yang mempermudah pengujian fitur, navigasi dunia, dan mod.",
+    sourceLabel: "Google Play & Komunitas MCPE",
     sourceUrl: "https://play.google.com/store/apps/details?id=com.jonyy.appmobilevn.toolboxforminecraftpe",
     paragraphs: [
-      "Toolbox for Minecraft PE dikenal luas di kalangan pemain dan modder MCPE versi 0.14.3 hingga 0.15.10 sebagai aplikasi pendamping yang menyediakan menu utilitas praktis saat bermain di perangkat Android.",
-      "Berbeda dari BlockLauncher yang berfokus pada patching launcher dan skrip ModPE klasik, Toolbox menonjolkan akses cepat ke berbagai fitur utilitas seperti pengaturan game, navigasi dunia, serta dukungan skrip/mod tertentu sesuai versi game.",
-      "Dalam ekosistem komunitas MCPE lawas, Toolbox sering dipakai untuk menguji mod, mempermudah eksplorasi/survival, atau mempercepat proses tes fitur saat meracik modpack."
+      "Toolbox for Minecraft PE banyak digunakan oleh pemain dan modder MCPE versi 0.14.3 hingga 0.15.10 sebagai menu utilitas praktis saat bermain di Android.",
+      "Berbeda dari BlockLauncher yang berfokus pada mod loader skrip ModPE klasik, Toolbox menonjolkan panel utilitas cepat untuk manajemen dunia, pengaturan game, dan pengujian fitur.",
+      "Dalam komunitas MCPE lawas, Toolbox sering dipakai untuk menguji mod, mempermudah eksplorasi, dan mempercepat eksperimen sandbox."
     ]
   },
   {
     id: "art_creators",
-    title: "Kreator Konten & Komunitas Aktif di Era MCPE / Craftsman Klasik",
-    cover: "https://files.catbox.moe/f7cz1u.png",
-    summary: "Rangkuman kanal YouTube dan komunitas yang membahas atau membagikan konten seputar MCPE versi lawas (0.14.3-0.15.10) dan Craftsman: NPC113, Bananamcpe, dan Stecymc.",
-    sourceLabel: "YouTube Resmi Kreator (@NPC113, @Bananamcpe, @stecymc)",
+    title: "Kreator Konten Aktif MCPE & Craftsman Klasik",
+    cover: "assets/articles/cover_creators.jpg",
+    badge: "Kreator Komunitas",
+    summary: "Profil singkat & kanal resmi: stecymc, dika_mc0, npc113, Bananagaming, dan Manuel Jr Navarro.",
+    sourceLabel: "YouTube Resmi Kreator",
     sourceUrl: "https://www.youtube.com/@Bananamcpe/videos",
     creators: [
       {
-        name: "NPC113",
+        name: "stecymc",
+        handle: "@stecymc",
+        meta: "3,14 rb subscriber • 64 video",
+        avatar: "assets/articles/avatar_stecy.png",
+        desc: "Kreator konten & pengembang komunitas StecyMaster seputar mod, texture, server MCPE 0.14.3-0.15.10, dan Craftsman.",
+        url: "https://stecy-master.web.id/"
+      },
+      {
+        name: "dika_mc0",
+        handle: "@dika_mc0",
+        meta: "807 subscriber • 148 video",
+        avatar: "assets/articles/avatar_dika.png",
+        desc: "Kreator konten Minecraft PE / Craftsman yang aktif membagikan video gameplay, mod, dan hiburan komunitas.",
+        url: "https://www.youtube.com/@dika_mc0"
+      },
+      {
+        name: "npc113",
         handle: "@NPC113",
-        avatar: "https://files.catbox.moe/f7cz1u.png",
-        desc: "Kreator konten seputar eksperimen dan fitur di Minecraft PE versi klasik seperti 0.14.3 (animasi, mod, dan client).",
+        meta: "1,06 rb subscriber • 44 video",
+        avatar: "assets/articles/avatar_npc.png",
+        desc: "Kreator konten seputar eksperimen dan fitur di Minecraft PE versi klasik seperti 0.14.3.",
         url: "https://www.youtube.com/@NPC113"
       },
       {
-        name: "Bananamcpe (Banana gaming)",
+        name: "Bananagaming",
         handle: "@Bananamcpe",
-        avatar: "https://files.catbox.moe/qobi5u.png",
-        desc: "Kreator yang membagikan mod, tutorial, dan showcase untuk MCPE 0.14.x / 0.15.10 (Toolbox & BlockLauncher) serta Craftsman.",
+        meta: "29,9 rb subscriber • 198 video",
+        avatar: "assets/articles/avatar_banana.png",
+        desc: "Kreator yang membagikan showcase mod, tutorial, dan konten seputar MCPE 0.14.x / 0.15.10 serta Craftsman.",
         url: "https://m.youtube.com/@Bananamcpe/videos"
       },
       {
-        name: "Stecymc",
-        handle: "@stecymc",
-        avatar: "https://files.catbox.moe/f7cz1u.png",
-        desc: "Kreator konten & pengembang komunitas StecyMaster untuk mod, texture, server MCPE 0.14.3-0.15.10, dan Craftsman.",
-        url: "https://stecy-master.web.id/"
+        name: "Manuel Jr Navarro",
+        handle: "@ManuelJrNavarro",
+        meta: "1,81 rb subscriber • 71 video",
+        avatar: "assets/articles/avatar_manuel.png",
+        desc: "Kreator konten komunitas MCPE / sandbox yang membagikan video mod, map, dan gameplay.",
+        url: "https://www.youtube.com/@ManuelJrNavarro"
       }
     ],
     paragraphs: [
-      "Meski versi Minecraft Bedrock terus berkembang, komunitas penggemar MCPE 0.14.3 - 0.15.10 serta Craftsman tetap hidup berkat kreator konten dan modder yang konsisten membuat showcase, tutorial, dan eksperimen mod.",
-      "Tautan kanal resmi di bawah ini disediakan untuk memudahkan pembaca mengunjungi karya dan konten asli masing-masing kreator secara langsung."
+      "Komunitas penggemar MCPE versi 0.14.3 - 0.15.10 dan Craftsman tetap aktif berkat para kreator yang membuat video tutorial, showcase mod, dan konten komunitas.",
+      "Berikut daftar profil dan tautan resmi kanal kreator yang tampil pada sampul artikel:"
+    ]
+  },
+  {
+    id: "art_mcpe_tips",
+    title: "Tips Backup World & Modpack MCPE 0.14.3 - 0.15.10",
+    cover: "assets/articles/cover_creators.jpg",
+    badge: "Panduan Teknis",
+    summary: "Cara aman mencadangkan folder games/com.mojang sebelum memasang mod .js, texture, atau map baru.",
+    sourceLabel: "Dokumentasi Komunitas StecyMaster",
+    sourceUrl: "https://stecy-master.web.id/",
+    paragraphs: [
+      "Sebelum menguji mod baru atau mengganti texture pack pada MCPE 0.14.3 maupun 0.15.10, biasakan mencadangkan folder dunia (minecraftWorlds) terlebih dahulu.",
+      "Pisahkan pengujian mod satu per satu agar mudah mengetahui skrip atau resource mana yang menyebabkan crash atau konflik di launcher."
     ]
   }
 ];
@@ -300,15 +335,16 @@ window.openArticleReader = (articleId) => {
   let bodyHtml = (art.paragraphs || []).map(p => `<p style="margin-bottom:12px;">${escapeHtml(p)}</p>`).join('');
 
   if (Array.isArray(art.creators) && art.creators.length > 0) {
-    bodyHtml += `<div style="display:flex; flex-direction:column; gap:10px; margin-top:14px; margin-bottom:16px;">`;
+    bodyHtml += `<div style="display:flex; flex-direction:column; gap:10px; margin-top:12px; margin-bottom:16px;">`;
     art.creators.forEach(cr => {
       bodyHtml += `
-        <div style="display:flex; align-items:center; gap:12px; padding:12px; border-radius:10px; background:var(--bg-surface); border:1px solid var(--border-color);">
-          <img src="${cr.avatar}" alt="${escapeHtml(cr.name)}" style="width:46px; height:46px; border-radius:50%; object-fit:cover; flex-shrink:0; border:1px solid var(--primary);">
+        <div style="display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; background:var(--bg-surface); border:1px solid var(--border-color);">
+          <img src="${cr.avatar}" alt="${escapeHtml(cr.name)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover; flex-shrink:0; border:2px solid var(--primary);">
           <div style="flex:1; min-width:0;">
             <div style="font-weight:700; font-size:14px; color:var(--text-main);">${escapeHtml(cr.name)} <span style="font-size:11px; color:var(--text-muted); font-weight:500;">(${escapeHtml(cr.handle)})</span></div>
-            <div style="font-size:12px; color:var(--text-muted); line-height:1.4; margin:3px 0 6px;">${escapeHtml(cr.desc)}</div>
-            <a href="${cr.url}" target="_blank" rel="noopener noreferrer" style="font-size:11px; color:var(--primary); font-weight:700; text-decoration:underline;">Buka Channel / Tautan →</a>
+            <div style="font-size:11px; color:var(--primary); font-weight:600; margin-bottom:2px;">${escapeHtml(cr.meta || '')}</div>
+            <div style="font-size:12px; color:var(--text-muted); line-height:1.35; margin-bottom:6px;">${escapeHtml(cr.desc)}</div>
+            <a href="${cr.url}" target="_blank" rel="noopener noreferrer" style="font-size:11px; color:var(--primary); font-weight:700; text-decoration:underline;">Buka Kanal →</a>
           </div>
         </div>`;
     });
@@ -335,6 +371,7 @@ window.closeArticleReader = () => {
 
 function renderArticlesTab(container) {
   container.classList.remove('grid-mode');
+  container.classList.add('articles-grid-layout');
   let list = mcpeArticlesData;
   if (currentSearchQuery && currentSearchQuery.trim() !== '') {
     const q = currentSearchQuery.trim().toLowerCase();
@@ -344,22 +381,27 @@ function renderArticlesTab(container) {
     );
   }
   if (list.length === 0) {
-    container.innerHTML = `<p style="text-align:center; color: var(--text-muted); padding:20px;">Artikel tidak ditemukan.</p>`;
+    container.innerHTML = `<p style="grid-column:1/-1; text-align:center; color: var(--text-muted); padding:20px;">Artikel tidak ditemukan.</p>`;
     return;
   }
   let html = '';
   list.forEach(art => {
+    const miniCreatorsHtml = Array.isArray(art.creators)
+      ? `<div class="article-creator-chip-row">${art.creators.map(c => `<img src="${c.avatar}" alt="${escapeHtml(c.name)}" class="article-creator-mini-avatar">`).join('')}</div>`
+      : '';
+
     html += `
       <article class="article-news-card" onclick="window.openArticleReader('${art.id}')">
         <div class="article-cover-wrap">
           <img src="${art.cover}" alt="${escapeHtml(art.title)}" class="article-cover-img" loading="lazy">
         </div>
         <div class="article-news-body">
+          <div style="font-size:10px; color:var(--primary); font-weight:700;">${escapeHtml(art.badge || 'Artikel')}</div>
           <h3 class="article-news-title">${escapeHtml(art.title)}</h3>
           <p class="article-news-summary">${escapeHtml(art.summary)}</p>
+          ${miniCreatorsHtml}
           <div class="article-news-footer">
-            <span>Sumber: ${escapeHtml(art.sourceLabel)}</span>
-            <span>Baca Selengkapnya →</span>
+            <span>Baca →</span>
           </div>
         </div>
       </article>`;
@@ -1614,6 +1656,7 @@ function renderItemsToUI() {
   if (!container) return;
   container.innerHTML = '';
 
+  container.classList.remove('articles-grid-layout');
   if ((currentCategoryFilter || '').toLowerCase() === 'artikel') {
     renderArticlesTab(container);
     return;
