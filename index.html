@@ -38,6 +38,18 @@
   <div id="dialogLayer">
     <div class="dialog-overlay" onclick="window.closeTopDialog()"></div>
     
+        <!-- GUEST DOWNLOAD GATE MODAL -->
+    <div id="dialog-guest-download" class="dialog-box" style="max-width: 390px;">
+      <h3 class="text-primary font-bold" style="margin-bottom: 10px;">Login Diperlukan</h3>
+      <p style="color:var(--text-main); font-size:13px; margin-bottom:18px; line-height:1.5;">
+        Fitur unduh file (Mod, Texture, Map, Launcher, dan lainnya) khusus untuk akun yang sudah masuk. Silakan <b>Masuk</b> atau <b>Daftar</b> terlebih dahulu.
+      </p>
+      <div class="flex" style="gap:10px;">
+        <button class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-guest-download')">Nanti Saja</button>
+        <button class="btn btn-primary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-guest-download'); window.switchScreen('screen-login');">Masuk / Daftar</button>
+      </div>
+    </div>
+
     <div id="dialog-alert" class="dialog-box">
       <h3 id="dialog-alert-title" class="text-primary font-bold" style="margin-bottom: 10px;" data-i18n="info">Informasi</h3>
       <p id="dialog-alert-msg" style="color:var(--text-main); font-size:14px; margin-bottom:20px; line-height:1.4;"></p>
@@ -174,6 +186,26 @@
       <div style="width:40px; height:5px; background:var(--border-color); border-radius:3px; margin:0 auto 20px;"></div>
       <h3 id="sheet-title" class="font-bold text-main" style="margin-bottom:15px; font-size:18px;" data-i18n="select_option">Pilih Opsi</h3>
       <div id="sheet-options" style="display:flex; flex-direction:column;"></div>
+    </div>
+  </div>
+
+  
+  <!-- MODAL BACA ARTIKEL / BERITA (TANPA TOMBOL DOWNLOAD) -->
+  <div id="screen-article-container" style="position:fixed; inset:0; background:var(--bg-dark); z-index:520; overflow-y:auto; display:none; flex-direction:column;">
+    <div style="position:relative; width:100%; max-height:260px; background:var(--bg-elevated); overflow:hidden; flex-shrink:0; display:flex; align-items:center; justify-content:center; border-bottom:1px solid var(--border-color);">
+      <button class="detail-close-btn" onclick="window.closeArticleReader()">
+        <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      </button>
+      <img id="article-reader-img" src="" alt="Sampul Artikel" style="width:100%; height:240px; object-fit:cover;">
+    </div>
+    <div style="padding:20px; padding-bottom:110px; max-width:800px; margin:0 auto; width:100%;">
+      <span class="card-meta" style="margin-bottom:8px;">Artikel &amp; Berita MCPE</span>
+      <h2 id="article-reader-title" class="font-bold text-main text-selectable" style="font-size:21px; line-height:1.35; margin-bottom:12px;"></h2>
+      <div id="article-reader-body" class="text-selectable" style="font-size:14px; color:var(--text-main); line-height:1.7; margin-bottom:20px;"></div>
+      <div id="article-reader-source-wrap" style="padding:12px 14px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color); font-size:12px; color:var(--text-muted);">
+        <div style="font-weight:700; color:var(--text-main); margin-bottom:4px;">Sumber Referensi:</div>
+        <a id="article-reader-source-link" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--primary); word-break:break-all; text-decoration:underline;"></a>
+      </div>
     </div>
   </div>
 
