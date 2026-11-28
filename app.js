@@ -17,6 +17,176 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getDatabase(app);
 
+
+// ==========================================================
+// ZERO-LATENCY WEB AUDIO SOUND ENGINE (MCPE CLICK & CUSTOM SFX)
+// ==========================================================
+const SoundFX = (() => {
+    let ctx = null;
+    let enabled = localStorage.getItem('sfx_enabled') !== 'false';
+
+    function getCtx() {
+        if (!enabled) return null;
+        if (!ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+        return ctx;
+    }
+
+    // Unlock audio context immediately on first touch/pointerdown for zero delay
+    const unlock = () => {
+        const c = getCtx();
+        if (c && c.state === 'suspended') c.resume().catch(() => {});
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('touchstart', unlock, { passive: true });
+
+    // 1. Classic Minecraft PE UI Button Click (crisp stone/wood transient click)
+    function playMcClick() {
+        const c = getCtx();
+        if (!c) return;
+        const now = c.currentTime;
+
+        // Short percussive square/triangle click typical of MCPE random.click
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(980, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.032);
+
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.038);
+    }
+
+    // 2. Star Vote Sound (Minecraft XP Orb / Level chime)
+    function playStarChime() {
+        const c = getCtx();
+        if (!c) return;
+        const now = c.currentTime;
+
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.setValueAtTime(1318.5, now + 0.045);
+
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+    }
+
+    // 3. Download Action Sound (MC Item Pop / Pickup)
+    function playDownloadPop() {
+        const c = getCtx();
+        if (!c) return;
+        const now = c.currentTime;
+
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(920, now + 0.075);
+
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+    }
+
+    // 4. Toggle / Accordion / Switch Sound (Crisp mechanical tick)
+    function playToggleTick() {
+        const c = getCtx();
+        if (!c) return;
+        const now = c.currentTime;
+
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.exponentialRampToValueAtTime(1100, now + 0.025);
+
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.032);
+    }
+
+    // 5. Back / Close / Cancel Sound (Soft low pop)
+    function playBackPop() {
+        const c = getCtx();
+        if (!c) return;
+        const now = c.currentTime;
+
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(480, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+
+        gain.gain.setValueAtTime(0.13, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.055);
+    }
+
+    return {
+        mc: playMcClick,
+        star: playStarChime,
+        download: playDownloadPop,
+        toggle: playToggleTick,
+        back: playBackPop,
+        setEnabled: (v) => { enabled = !!v; localStorage.setItem('sfx_enabled', enabled ? 'true' : 'false'); },
+        isEnabled: () => enabled
+    };
+})();
+window.SoundFX = SoundFX;
+
+// Global instant pointerdown delegation for zero-delay tactile audio
+document.addEventListener('pointerdown', (e) => {
+    const target = e.target.closest('button, .chip, .nav-item, .profile-menu-item, .theme-card, .lang-card, .sheet-option, .sidebar-section li, .badge-star, .detail-close-btn, .camera-btn');
+    if (!target) return;
+
+    if (target.classList.contains('btn-star') || target.classList.contains('badge-star')) {
+        SoundFX.star();
+    } else if (target.classList.contains('btn-download-compact') || target.closest('#detail-action-container .btn-primary') || target.classList.contains('btn-primary')) {
+        // Check if it's a download button or primary action
+        const txt = (target.innerText || '').toLowerCase();
+        if (target.classList.contains('btn-download-compact') || txt.includes('unduh') || txt.includes('download')) {
+            SoundFX.download();
+        } else {
+            SoundFX.mc();
+        }
+    } else if (target.classList.contains('settings-accordion-header') || target.classList.contains('theme-card') || target.classList.contains('lang-card')) {
+        SoundFX.toggle();
+    } else if (target.classList.contains('detail-close-btn') || target.classList.contains('btn-danger') || target.classList.contains('danger-menu')) {
+        SoundFX.back();
+    } else {
+        SoundFX.mc();
+    }
+}, { passive: true });
+
 // Global State
 let currentUser = null;
 let currentUsername = null;
