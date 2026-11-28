@@ -1,6 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { getDatabase, ref, onValue, off, set, get, update, remove, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-storage.js";
 import { staticItems } from "./data-static.js";
 
 const firebaseConfig = {
@@ -16,6 +17,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getDatabase(app);
+const storage = getStorage(app);
 
 
 // ==========================================================
@@ -487,8 +489,11 @@ let currentCategoryFilter = 'Semua';
 let currentSearchQuery = '';
 let localImageBase64 = null;
 let localFileBase64 = null;
+let localImageFileObj = null;
+let localDocFileObj = null;
 let isReadingLocalImage = false;
 let isReadingLocalFile = false;
+let activeHalfPickerMode = null;
 let currentRejectItem = null;
 let currentDetailItemId = null;
 let lastCommentTime = 0;
@@ -904,6 +909,7 @@ window.switchScreen = (id) => {
     if (id === 'screen-add') {
         const wrap = document.getElementById('selected-category-text-wrap');
         if (wrap && wrap.innerHTML === '') window.selectCategoryForm('Mod');
+        restoreAddFormDraft();
     }
 };
 
@@ -1902,165 +1908,372 @@ function formatFileSizeMB(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
+function dataUrlToBlob(dataUrl) {
+  const parts = dataUrl.split(',');
+  const mimeMatch = parts[0].match(/:(.*?);/);
+  const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+  const raw = atob(parts[1]);
+  const arr = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+
+// Upload binary file/blob to Firebase Storage and return clean HTTPS download URL
+function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, onProgressPct) {
+  return new Promise((resolve, reject) => {
+    const uid = currentUser ? currentUser.uid : 'guest';
+    const safeName = (originalName || 'file.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+    const path = `${folder}/${uid}/${Date.now()}_${safeName}`;
+    const fileRef = sRef(storage, path);
+    const task = uploadBytesResumable(fileRef, fileOrBlob);
+
+    task.on(
+      'state_changed',
+      (snap) => {
+        if (snap.totalBytes > 0 && typeof onProgressPct === 'function') {
+          const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+          onProgressPct(pct);
+        }
+      },
+      (err) => reject(err),
+      async () => {
+        try {
+          const url = await getDownloadURL(task.snapshot.ref);
+          resolve(url);
+        } catch (e) {
+          reject(e);
+        }
+      }
+    );
+  });
+}
+
+// ==========================================================
+// HALF-SCREEN FILE PICKER OVERLAY & FORM STATE PERSISTENCE
+// ==========================================================
+function saveAddFormDraft() {
+  try {
+    const catWrap = document.getElementById('selected-category-text-wrap')?.querySelector('span');
+    const draft = {
+      cat: catWrap ? catWrap.innerText.trim() : 'Mod',
+      title: document.getElementById('add-title')?.value || '',
+      srvName: document.getElementById('add-server-name')?.value || '',
+      srvIp: document.getElementById('add-server-ip')?.value || '',
+      srvPort: document.getElementById('add-server-port')?.value || '19132',
+      ver: document.getElementById('selected-version-text')?.innerText || '0.15.10',
+      desc: document.getElementById('add-desc')?.value || '',
+      imgUrl: document.getElementById('add-img')?.value || '',
+      fileUrl: document.getElementById('add-file')?.value || ''
+    };
+    sessionStorage.setItem('stecy_upload_draft', JSON.stringify(draft));
+  } catch (e) {}
+}
+
+function restoreAddFormDraft() {
+  try {
+    const raw = sessionStorage.getItem('stecy_upload_draft');
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d.title && document.getElementById('add-title')) document.getElementById('add-title').value = d.title;
+    if (d.srvName && document.getElementById('add-server-name')) document.getElementById('add-server-name').value = d.srvName;
+    if (d.srvIp && document.getElementById('add-server-ip')) document.getElementById('add-server-ip').value = d.srvIp;
+    if (d.srvPort && document.getElementById('add-server-port')) document.getElementById('add-server-port').value = d.srvPort;
+    if (d.ver && document.getElementById('selected-version-text')) document.getElementById('selected-version-text').innerText = d.ver;
+    if (d.desc && document.getElementById('add-desc')) document.getElementById('add-desc').value = d.desc;
+    if (d.imgUrl && document.getElementById('add-img')) document.getElementById('add-img').value = d.imgUrl;
+    if (d.fileUrl && document.getElementById('add-file')) document.getElementById('add-file').value = d.fileUrl;
+  } catch (e) {}
+}
+
+['add-title', 'add-server-name', 'add-server-ip', 'add-server-port', 'add-desc', 'add-img', 'add-file'].forEach(fid => {
+  document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === fid) saveAddFormDraft();
+  });
+});
+
+window.openHalfFilePicker = (mode) => {
+  saveAddFormDraft();
+  activeHalfPickerMode = mode;
+  const overlay = document.getElementById('file-picker-sheet-overlay');
+  const titleEl = document.getElementById('half-picker-title');
+  const ruleEl = document.getElementById('half-picker-rule');
+  const selNameEl = document.getElementById('half-picker-selected-name');
+
+  const catWrap = document.getElementById('selected-category-text-wrap')?.querySelector('span');
+  const currentCat = catWrap ? catWrap.innerText.trim() : 'Mod';
+
+  if (mode === 'upload_img' || mode === 'edit_img') {
+    const isSrv = (mode === 'upload_img' && currentCat === 'Server');
+    if (titleEl) titleEl.innerText = isSrv ? 'Pilih Banner Server' : 'Pilih Gambar Preview';
+    if (ruleEl) ruleEl.innerText = isSrv
+      ? 'Maksimal 8MB (JPG, PNG, WEBP, GIF, MP4). Otomatis terupload ke Cloud Storage.'
+      : 'Maksimal 5MB (JPG, PNG, WEBP). Otomatis terupload ke Cloud Storage.';
+  } else {
+    const maxMB = (mode === 'upload_file' && currentCat === 'MCPE and Craftman') ? 90 : 5;
+    if (titleEl) titleEl.innerText = 'Pilih File Download / Mod';
+    if (ruleEl) ruleEl.innerText = (mode === 'upload_file' && currentCat === 'MCPE and Craftman')
+      ? 'Khusus kategori MCPE and Craftman: maksimal 90MB (format .apk / arsip).'
+      : `Maksimal ${maxMB}MB. File akan diupload ke Firebase Storage (bukan base64 database).`;
+  }
+  if (selNameEl) selNameEl.innerText = 'Data form Anda tetap tersimpan aman di latar belakang';
+  if (overlay) overlay.classList.add('active');
+};
+
+window.closeHalfFilePicker = () => {
+  document.getElementById('file-picker-sheet-overlay')?.classList.remove('active');
+};
+
+window.triggerNativeHalfPickerInput = () => {
+  const mode = activeHalfPickerMode;
+  window.closeHalfFilePicker();
+  if (mode === 'upload_img') document.getElementById('file-img')?.click();
+  else if (mode === 'upload_file') document.getElementById('file-doc')?.click();
+  else if (mode === 'edit_img') document.getElementById('edit-file-img')?.click();
+  else if (mode === 'edit_file') document.getElementById('edit-file-doc')?.click();
+};
+
+window.handleHalfPickerDrop = (e) => {
+  e.preventDefault();
+  if (e.currentTarget) e.currentTarget.style.borderColor = 'var(--border-color)';
+  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  const mode = activeHalfPickerMode;
+  window.closeHalfFilePicker();
+  if (!file) return;
+  const fakeEvent = { target: { files: [file], value: '' } };
+  if (mode === 'upload_img') window.handleLocalImage(fakeEvent);
+  else if (mode === 'upload_file') window.handleLocalFile(fakeEvent);
+  else if (mode === 'edit_img') window.handleEditFileSelect(fakeEvent, 'img');
+  else if (mode === 'edit_file') window.handleEditFileSelect(fakeEvent, 'file');
+};
+
 window.handleLocalImage = (e) => {
   const file = e.target.files[0]; if (!file) return;
-  const currentCatWrap = document.getElementById('selected-category-text-wrap').querySelector('span');
+  saveAddFormDraft();
+  const currentCatWrap = document.getElementById('selected-category-text-wrap')?.querySelector('span');
   const currentCat = currentCatWrap ? currentCatWrap.innerText.trim() : 'Mod';
   const isServer = currentCat === 'Server';
   const maxSizeMB = isServer ? 8 : 5;
   if (file.size > maxSizeMB * 1024 * 1024) { window.showModalAlert(`Ukuran maksimal gambar/video preview adalah ${maxSizeMB}MB!`); e.target.value = ''; return; }
 
   localImageBase64 = null;
-  isReadingLocalImage = true;
+  localImageFileObj = file;
   const statEl = document.getElementById('img-status');
   const progWrap = document.getElementById('img-progress-wrap');
   const progBar = document.getElementById('img-progress-bar');
-  if (progWrap) progWrap.style.display = 'block';
-  if (progBar) progBar.style.width = '5%';
-  if (statEl) {
-    statEl.style.color = 'var(--primary)';
-    statEl.innerText = 'Memuat gambar... 5%';
-  }
 
-  const reader = new FileReader();
-  reader.onprogress = (ev) => {
-    if (ev.lengthComputable && ev.total > 0) {
-      const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
-      if (progBar) progBar.style.width = `${pct}%`;
-      if (statEl) statEl.innerText = `Memuat gambar... ${pct}%`;
+  if (isServer && !(file.type === 'image/gif' || file.type.startsWith('video/'))) {
+    isReadingLocalImage = true;
+    if (progWrap) progWrap.style.display = 'block';
+    if (progBar) progBar.style.width = '20%';
+    if (statEl) {
+      statEl.style.color = 'var(--primary)';
+      statEl.innerText = 'Menyiapkan crop banner...';
     }
-  };
-  reader.onerror = () => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      isReadingLocalImage = false;
+      if (progBar) progBar.style.width = '100%';
+      setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 200);
+      if (statEl) {
+        statEl.style.color = 'var(--success)';
+        statEl.innerText = `✓ Gambar dimuat (${formatFileSizeMB(file.size)})`;
+      }
+      const cImg = document.getElementById('cropper-image'); if (cImg) cImg.src = ev.target.result;
+      window.openDialog('dialog-cropper');
+      if (cropperInstance) cropperInstance.destroy();
+      const cImg2 = document.getElementById('cropper-image');
+      if (cImg2) cropperInstance = new Cropper(cImg2, { aspectRatio: 468 / 60, viewMode: 1, background: false, zoomable: true });
+    };
+    reader.readAsDataURL(file);
+  } else {
     isReadingLocalImage = false;
     if (progWrap) progWrap.style.display = 'none';
     if (statEl) {
-      statEl.style.color = 'var(--danger)';
-      statEl.innerText = 'Gagal membaca gambar.';
+      statEl.style.color = 'var(--success)';
+      statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
     }
-  };
-  reader.onload = (ev) => {
-      isReadingLocalImage = false;
-      if (progBar) progBar.style.width = '100%';
-      setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 250);
-
-      if (isServer && (file.type === 'image/gif' || file.type.startsWith('video/'))) {
-          localImageBase64 = ev.target.result;
-          if (statEl) {
-            statEl.style.color = 'var(--success)';
-            statEl.innerText = file.type.startsWith('video') ? `✓ Video siap (${formatFileSizeMB(file.size)})` : `✓ GIF siap (${formatFileSizeMB(file.size)})`;
-          }
-          const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = "";
-      }
-      else if (isServer) {
-          if (statEl) {
-            statEl.style.color = 'var(--success)';
-            statEl.innerText = `✓ Gambar dimuat (${formatFileSizeMB(file.size)})`;
-          }
-          const cImg = document.getElementById('cropper-image'); if (cImg) cImg.src = ev.target.result;
-          window.openDialog('dialog-cropper');
-          if (cropperInstance) cropperInstance.destroy();
-          const cImg2 = document.getElementById('cropper-image');
-          if (cImg2) cropperInstance = new Cropper(cImg2, { aspectRatio: 468 / 60, viewMode: 1, background: false, zoomable: true });
-      } else {
-          localImageBase64 = ev.target.result;
-          if (statEl) {
-            statEl.style.color = 'var(--success)';
-            statEl.innerText = `✓ Gambar siap (${formatFileSizeMB(file.size)})`;
-          }
-          const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = "";
-      }
-  };
-  reader.readAsDataURL(file);
+    const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = "";
+  }
 };
-window.confirmCrop = () => { if (!cropperInstance) return; const canvas = cropperInstance.getCroppedCanvas({ width: 468, height: 60 }); localImageBase64 = canvas.toDataURL('image/jpeg', 0.9); const statEl = document.getElementById('img-status'); if (statEl) { statEl.style.color = 'var(--success)'; statEl.innerText = '✓ Banner siap (468x60)'; } window.closeDialog('dialog-cropper'); };
-window.cancelCrop = () => { window.closeDialog('dialog-cropper'); localImageBase64 = null; const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = ''; const fileEl = document.getElementById('file-img'); if (fileEl) fileEl.value = ''; const statEl = document.getElementById('img-status'); if (statEl) statEl.innerText = ''; };
+
+window.confirmCrop = () => {
+  if (!cropperInstance) return;
+  const canvas = cropperInstance.getCroppedCanvas({ width: 468, height: 60 });
+  localImageBase64 = canvas.toDataURL('image/jpeg', 0.9);
+  localImageFileObj = dataUrlToBlob(localImageBase64);
+  const statEl = document.getElementById('img-status');
+  if (statEl) {
+    statEl.style.color = 'var(--success)';
+    statEl.innerText = '✓ Banner di-crop & siap diupload (468x60)';
+  }
+  window.closeDialog('dialog-cropper');
+};
+
+window.cancelCrop = () => {
+  window.closeDialog('dialog-cropper');
+  localImageBase64 = null;
+  localImageFileObj = null;
+  const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = '';
+  const fileEl = document.getElementById('file-img'); if (fileEl) fileEl.value = '';
+  const statEl = document.getElementById('img-status'); if (statEl) statEl.innerText = '';
+};
 
 window.handleLocalFile = (e) => {
   const file = e.target.files[0]; if (!file) return;
-  const cw = document.getElementById('selected-category-text-wrap').querySelector('span');
+  saveAddFormDraft();
+  const cw = document.getElementById('selected-category-text-wrap')?.querySelector('span');
   const currentCat = cw ? cw.innerText.trim() : 'Mod';
   const maxMB = (currentCat === 'MCPE and Craftman') ? 90 : 5;
-  if (file.size > maxMB * 1024 * 1024) { window.showModalAlert(`Max ${maxMB}MB!`); e.target.value = ''; return; }
-
-  localFileBase64 = null;
-  isReadingLocalFile = true;
-  const statEl = document.getElementById('file-status');
-  const progWrap = document.getElementById('file-progress-wrap');
-  const progBar = document.getElementById('file-progress-bar');
-  if (progWrap) progWrap.style.display = 'block';
-  if (progBar) progBar.style.width = '5%';
-  if (statEl) {
-    statEl.style.color = 'var(--primary)';
-    statEl.innerText = `Memuat file (${formatFileSizeMB(file.size)})... 5%`;
+  if (file.size > maxMB * 1024 * 1024) {
+    window.showModalAlert(`Ukuran file terlalu besar! Maksimal untuk kategori ${currentCat} adalah ${maxMB}MB.`);
+    e.target.value = '';
+    return;
+  }
+  if (currentCat === 'MCPE and Craftman' && !file.name.toLowerCase().endsWith('.apk') && !file.name.toLowerCase().endsWith('.zip')) {
+    window.showModalAlert('Untuk kategori MCPE and Craftman, gunakan file format .apk (atau .zip) maksimal 90MB.');
+    e.target.value = '';
+    return;
   }
 
-  const reader = new FileReader();
-  reader.onprogress = (ev) => {
-    if (ev.lengthComputable && ev.total > 0) {
-      const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
-      if (progBar) progBar.style.width = `${pct}%`;
-      if (statEl) statEl.innerText = `Memuat file (${formatFileSizeMB(file.size)})... ${pct}%`;
-    }
-  };
-  reader.onerror = () => {
-    isReadingLocalFile = false;
-    if (progWrap) progWrap.style.display = 'none';
-    if (statEl) {
-      statEl.style.color = 'var(--danger)';
-      statEl.innerText = 'Gagal membaca file.';
-    }
-  };
-  reader.onload = (ev) => {
-    isReadingLocalFile = false;
-    localFileBase64 = ev.target.result;
-    if (progBar) progBar.style.width = '100%';
-    setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 250);
-    if (statEl) {
-      statEl.style.color = 'var(--success)';
-      statEl.innerText = `✓ File siap diupload (${formatFileSizeMB(file.size)})`;
-    }
-    const addEl = document.getElementById('add-file'); if (addEl) addEl.value = "";
-  };
-  reader.readAsDataURL(file);
+  localFileBase64 = null;
+  localDocFileObj = file;
+  isReadingLocalFile = false;
+  const statEl = document.getElementById('file-status');
+  const progWrap = document.getElementById('file-progress-wrap');
+  if (progWrap) progWrap.style.display = 'none';
+  if (statEl) {
+    statEl.style.color = 'var(--success)';
+    statEl.innerText = `✓ File terpilih: ${file.name} (${formatFileSizeMB(file.size)})`;
+  }
+  const addEl = document.getElementById('add-file'); if (addEl) addEl.value = "";
 };
 
 window.submitItem = async () => {
   if (!currentUser) return;
-  const catWrap = document.getElementById('selected-category-text-wrap').querySelector('span');
+  const catWrap = document.getElementById('selected-category-text-wrap')?.querySelector('span');
   const cat = catWrap ? catWrap.innerText.trim() : 'Mod';
   if (isReadingLocalImage || isReadingLocalFile) {
-    window.showModalAlert(currentLang==='id'?'File/gambar masih dalam proses loading, tunggu hingga 100% siap.':'File/image is still loading, please wait until ready.');
+    window.showModalAlert(currentLang==='id'?'File/gambar masih diproses, tunggu sebentar.':'File/image is still processing.');
     return;
   }
-  if (!allowClientAction('submit_item', 800)) { window.showModalAlert(currentLang==='id'?'Tunggu sebentar sebelum mengirim item lagi.':'Please wait a moment before submitting again.'); return; }
+  if (!allowClientAction('submit_item', 800)) {
+    window.showModalAlert(currentLang==='id'?'Tunggu sebentar sebelum mengirim item lagi.':'Please wait a moment before submitting again.');
+    return;
+  }
+
   const desc_id = sanitizePlainText(document.getElementById('add-desc')?.value || '', 1500);
-  const finalImg = localImageBase64 || document.getElementById('add-img')?.value.trim();
+  const manualImgUrl = (document.getElementById('add-img')?.value || '').trim();
+  const manualFileUrl = (document.getElementById('add-file')?.value || '').trim();
   const version = document.getElementById('selected-version-text')?.innerText;
   const countryWrap = document.getElementById('selected-country-text-wrap')?.querySelector('span');
   const country = countryWrap ? countryWrap.innerText.trim() : 'Indonesia';
-  
-  let title, finalFile, serverIp, serverPort;
+
+  let title, serverIp, serverPort;
   if (cat === 'Server') {
     title = sanitizePlainText(document.getElementById('add-server-name')?.value || '', 100);
     serverIp = document.getElementById('add-server-ip')?.value.trim();
     serverPort = document.getElementById('add-server-port')?.value.trim() || "19132";
-    finalFile = '#'; 
-    if (!title || !serverIp || !desc_id || !isSafeMediaOrFileUrl(finalImg)) { window.showModalAlert(currentLang==='id'?"Form tidak lengkap atau URL tidak valid!":"Incomplete form or invalid URL!"); return; }
+    if (!title || !serverIp || !desc_id || (!localImageFileObj && !isSafeMediaOrFileUrl(manualImgUrl))) {
+      window.showModalAlert(currentLang==='id'?"Form tidak lengkap atau URL gambar tidak valid!":"Incomplete form or invalid image URL!");
+      return;
+    }
   } else {
     title = sanitizePlainText(document.getElementById('add-title')?.value || '', 120);
-    finalFile = localFileBase64 || document.getElementById('add-file')?.value.trim();
-    if (!title || !desc_id || !isSafeMediaOrFileUrl(finalImg) || !isSafeMediaOrFileUrl(finalFile)) { window.showModalAlert(currentLang==='id'?"Form tidak lengkap atau URL tidak valid!":"Incomplete form or invalid URL!"); return; }
+    if (!title || !desc_id || (!localImageFileObj && !isSafeMediaOrFileUrl(manualImgUrl)) || (!localDocFileObj && !isSafeMediaOrFileUrl(manualFileUrl))) {
+      window.showModalAlert(currentLang==='id'?"Form tidak lengkap atau URL tidak valid!":"Incomplete form or invalid URL!");
+      return;
+    }
   }
+
   const btnSubmit = document.getElementById('btn-submit-item');
-  if (btnSubmit) btnSubmit.disabled = true;
-  const data = { title, category: cat, version, desc_id, url_img: finalImg, url_file: finalFile, uid: currentUser.uid, username: currentUsername, createdAt: serverTimestamp(), stars: 0, likes: {} };
-  if (cat === 'Server') { data.server_ip = serverIp; data.server_port = serverPort; data.country = country; }
+  const origBtnText = btnSubmit ? btnSubmit.innerText : 'Upload Sekarang';
+  if (btnSubmit) {
+    btnSubmit.disabled = true;
+    btnSubmit.innerText = 'Mengupload ke Storage... 0%';
+  }
 
   try {
-    if (isAdmin && adminModeActive) { await push(ref(db, 'items_public'), data); window.showModalAlert(currentLang==='id'?"Dipublikasikan!":"Published!"); } 
-    else { await push(ref(db, 'items_pending'), data); window.showModalAlert(currentLang==='id'?"Terkirim ke antrean!":"Sent to queue!"); }
+    let finalImgUrl = manualImgUrl;
+    if (localImageFileObj) {
+      const imgStat = document.getElementById('img-status');
+      const imgProgWrap = document.getElementById('img-progress-wrap');
+      const imgProgBar = document.getElementById('img-progress-bar');
+      if (imgProgWrap) imgProgWrap.style.display = 'block';
+      finalImgUrl = await uploadBinaryToFirebaseStorage(
+        localImageFileObj,
+        'previews',
+        localImageFileObj.name || 'preview.jpg',
+        (pct) => {
+          if (imgProgBar) imgProgBar.style.width = `${pct}%`;
+          if (imgStat) {
+            imgStat.style.color = 'var(--primary)';
+            imgStat.innerText = `Mengupload gambar... ${pct}%`;
+          }
+        }
+      );
+      if (imgProgWrap) imgProgWrap.style.display = 'none';
+      if (imgStat) {
+        imgStat.style.color = 'var(--success)';
+        imgStat.innerText = '✓ Gambar terupload ke Storage';
+      }
+    }
+
+    let finalFileUrl = (cat === 'Server') ? '#' : manualFileUrl;
+    if (cat !== 'Server' && localDocFileObj) {
+      const fileStat = document.getElementById('file-status');
+      const fileProgWrap = document.getElementById('file-progress-wrap');
+      const fileProgBar = document.getElementById('file-progress-bar');
+      if (fileProgWrap) fileProgWrap.style.display = 'block';
+      finalFileUrl = await uploadBinaryToFirebaseStorage(
+        localDocFileObj,
+        'items',
+        localDocFileObj.name || 'item.bin',
+        (pct) => {
+          if (fileProgBar) fileProgBar.style.width = `${pct}%`;
+          if (fileStat) {
+            fileStat.style.color = 'var(--primary)';
+            fileStat.innerText = `Mengupload file (${formatFileSizeMB(localDocFileObj.size)})... ${pct}%`;
+          }
+          if (btnSubmit) btnSubmit.innerText = `Mengupload File... ${pct}%`;
+        }
+      );
+      if (fileProgWrap) fileProgWrap.style.display = 'none';
+      if (fileStat) {
+        fileStat.style.color = 'var(--success)';
+        fileStat.innerText = '✓ File terupload ke Storage';
+      }
+    }
+
+    const data = {
+      title,
+      category: cat,
+      version,
+      desc_id,
+      url_img: finalImgUrl,
+      url_file: finalFileUrl,
+      uid: currentUser.uid,
+      username: currentUsername,
+      createdAt: serverTimestamp(),
+      stars: 0,
+      likes: {}
+    };
+    if (cat === 'Server') {
+      data.server_ip = serverIp;
+      data.server_port = serverPort;
+      data.country = country;
+    }
+
+    if (isAdmin && adminModeActive) {
+      await push(ref(db, 'items_public'), data);
+      window.showModalAlert(currentLang==='id'?"Dipublikasikan!":"Published!");
+    } else {
+      await push(ref(db, 'items_pending'), data);
+      window.showModalAlert(currentLang==='id'?"Terkirim ke antrean!":"Sent to queue!");
+    }
+
+    sessionStorage.removeItem('stecy_upload_draft');
     window.switchScreen('screen-home');
-    const fTitle = document.getElementById('add-title'); if (fTitle) fTitle.value = ''; 
+    const fTitle = document.getElementById('add-title'); if (fTitle) fTitle.value = '';
     const fsrvn = document.getElementById('add-server-name'); if (fsrvn) fsrvn.value = '';
     const fsrvip = document.getElementById('add-server-ip'); if (fsrvip) fsrvip.value = '';
     const fdesc = document.getElementById('add-desc'); if (fdesc) fdesc.value = '';
@@ -2069,8 +2282,14 @@ window.submitItem = async () => {
     const fimgstat = document.getElementById('img-status'); if (fimgstat) fimgstat.innerText = '';
     const ffilestat = document.getElementById('file-status'); if (ffilestat) ffilestat.innerText = '';
     localImageBase64 = null; localFileBase64 = null;
-  } catch (e) { window.showModalAlert((currentLang==='id'?"Gagal mengirim data: ":"Failed sending data: ") + (e && e.message ? e.message : "Periksa ukuran file atau koneksi.")); }
-  if (btnSubmit) btnSubmit.disabled = false;
+    localImageFileObj = null; localDocFileObj = null;
+  } catch (e) {
+    window.showModalAlert((currentLang==='id'?"Gagal mengirim data: ":"Failed sending data: ") + (e && e.message ? e.message : "Periksa Firebase Storage Rules atau koneksi."));
+  }
+  if (btnSubmit) {
+    btnSubmit.disabled = false;
+    btnSubmit.innerText = origBtnText;
+  }
 };
 
 // ==========================================
@@ -2306,19 +2525,22 @@ window.deletePublicItem = (id, title, status) => {
     }); 
 };
 
-function applyLocalFileToEditField(file, kind) {
+async function applyLocalFileToEditField(file, kind) {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-        if (kind === 'img') {
-            const el = document.getElementById('edit-img-url');
-            if (el) el.value = ev.target.result;
-        } else {
-            const el = document.getElementById('edit-file-url');
-            if (el) el.value = ev.target.result;
-        }
-    };
-    reader.readAsDataURL(file);
+    const el = document.getElementById(kind === 'img' ? 'edit-img-url' : 'edit-file-url');
+    if (el) el.value = 'Mengupload ke Storage... 0%';
+    try {
+        const dlUrl = await uploadBinaryToFirebaseStorage(
+            file,
+            kind === 'img' ? 'previews' : 'items',
+            file.name,
+            (pct) => { if (el) el.value = `Mengupload ke Storage... ${pct}%`; }
+        );
+        if (el) el.value = dlUrl;
+    } catch (err) {
+        if (el) el.value = '';
+        window.showModalAlert('Gagal upload file ke Firebase Storage: ' + (err?.message || err));
+    }
 }
 
 window.handleEditFileSelect = (e, kind) => {
@@ -2505,7 +2727,9 @@ const ALLOWED_MEDIA_HOSTS = new Set([
   'dl.dropboxusercontent.com',
   'www.dropbox.com',
   'flagcdn.com',
-  'via.placeholder.com'
+  'via.placeholder.com',
+  'firebasestorage.googleapis.com',
+  'stetecymasterfire.firebasestorage.app'
 ]);
 
 const clientActionTimestamps = new Map();
