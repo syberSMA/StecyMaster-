@@ -714,7 +714,21 @@ body.light-theme .app-container {
   background-size: 12px 12px;
 }
 
-body.light-theme header,
+body.light-theme header {
+  background-color: #1F2024 !important;
+  background-image: none;
+  color: #FFFFFF !important;
+  border-bottom: 2px solid #111111 !important;
+}
+body.light-theme header .logo {
+  color: #FFFFFF !important;
+}
+body.light-theme header .icon-btn {
+  background-color: #2E3036 !important;
+  color: #FFFFFF !important;
+  border: 2px solid #111111 !important;
+  box-shadow: 2px 2px 0px #111111 !important;
+}
 body.light-theme .search-container,
 body.light-theme .category-container {
   background-color: #FFFFFF;
@@ -787,9 +801,20 @@ body.light-theme .btn-star:active {
 }
 
 body.light-theme .btn-star.voted {
-  background-color: #F59E0B !important;
+  background-color: #FFD43B !important;
   color: #111111 !important;
   border-color: #111111 !important;
+}
+body.light-theme .btn-star.voted svg,
+body.light-theme .badge-star.voted svg {
+  fill: #111111 !important;
+  stroke: #111111 !important;
+}
+body.light-theme .badge-star.voted {
+  background-color: #FFD43B !important;
+  color: #111111 !important;
+  border: 2px solid #111111 !important;
+  box-shadow: var(--manga-shadow-sm) !important;
 }
 
 body.light-theme .input-field,
