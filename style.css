@@ -961,3 +961,72 @@ body.light-theme .article-news-card {
 body.light-theme .article-cover-wrap {
   border-bottom: 2px solid #111111;
 }
+
+/* === STECYMASTER AUTH & SMOOTH TRANSITION ANIMATIONS === */
+@keyframes stecyRedShake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-8px); }
+  36% { transform: translateX(8px); }
+  54% { transform: translateX(-6px); }
+  72% { transform: translateX(6px); }
+  88% { transform: translateX(-3px); }
+}
+
+.auth-anim-card {
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.auth-shake-red {
+  animation: stecyRedShake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35) !important;
+}
+
+.auth-input-shake-red {
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.28) !important;
+}
+
+.auth-verify-box {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auth-verify-box.is-verifying {
+  display: flex;
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+}
+
+.auth-verify-box.is-verified-green {
+  display: flex;
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+  border: 1px solid #10b981;
+}
+
+.auth-verify-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border-color);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: stecyAuthSpin 0.7s linear infinite;
+}
+
+@keyframes stecyAuthSpin {
+  to { transform: rotate(360deg); }
+}
+
+.sidebar-app-info-top {
+  background: var(--bg-elevated);
+  border-radius: 10px;
+}
