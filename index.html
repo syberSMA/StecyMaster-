@@ -333,9 +333,9 @@
                 <h3 class="font-bold text-main" style="font-size: 16px; margin-bottom: 15px;" data-i18n="comments">Komentar</h3>
                 <div id="comment-form-container">
                     <div class="comment-input-area">
-                        <textarea id="new-comment-text" class="comment-textarea text-selectable" data-i18n="comment_placeholder" placeholder="Tulis komentar..." maxlength="200" oninput="window.updateCommentCounter('new-comment-text', 'new-comment-counter')"></textarea>
+                        <textarea id="new-comment-text" class="comment-textarea text-selectable" data-i18n="comment_placeholder" placeholder="Tulis komentar..." maxlength="64" oninput="window.updateCommentCounter('new-comment-text', 'new-comment-counter')"></textarea>
                         <div class="flex justify-between items-center" style="margin-top:8px;">
-                            <span id="new-comment-counter" class="char-counter" style="font-size: 11px; color: var(--text-muted);">0/200</span>
+                            <span id="new-comment-counter" class="char-counter" style="font-size: 11px; color: var(--text-muted);">0/64</span>
                             <button class="btn-send-comment" onclick="window.postComment()" title="Kirim">
                                 <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                             </button>
@@ -359,9 +359,18 @@
       <div class="avatar-container skeleton" style="width:60px; height:60px; border:2px solid var(--primary); margin:0 auto;" id="sidebar-avatar-wrap">
           <img id="sidebar-profile-img" src="https://via.placeholder.com/60" class="lazy-img" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
       </div>
-      <h3 id="sidebar-name" style="margin-top:10px; font-size:16px;">Tamu</h3>
+      <h3 id="sidebar-name" style="margin-top:10px; font-size:16px;">Akun</h3>
       <div id="sidebar-role"></div>
     </div>
+
+    <!-- INFO APLIKASI SIDEBAR (DI ATAS) -->
+    <ul class="sidebar-section sidebar-app-info-top" style="margin-bottom:12px;">
+      <li style="cursor:default; pointer-events:none; flex-direction:column; align-items:flex-start; gap:4px; padding:10px 14px;">
+        <div style="font-size:11px; font-weight:700; color:var(--primary); letter-spacing:0.3px;">Info Aplikasi</div>
+        <div style="font-size:12px; color:var(--text-main);">Versi: <b>3.4.4</b> • Code: <b>3sty4m4</b></div>
+        <div style="font-size:12px; color:var(--text-main);">Developer: <b>@Stecymc</b></div>
+      </li>
+    </ul>
     
     <!-- SECTION 1: ADMIN CONTROLS (HANYA MUNCUL UNTUK ADMIN) -->
     <ul class="sidebar-section">
@@ -396,15 +405,7 @@
       </li>
     </ul>
 
-    <!-- INFO APLIKASI SIDEBAR -->
-    <ul class="sidebar-section" style="margin-top:auto; margin-bottom:14px;">
-      <li style="cursor:default; pointer-events:none; flex-direction:column; align-items:flex-start; gap:5px; padding:12px 16px;">
-        <div style="font-size:11px; font-weight:700; color:var(--primary); letter-spacing:0.3px;">Info Aplikasi</div>
-        <div style="font-size:12px; color:var(--text-main);">Versi: <b>3.4.4</b></div>
-        <div style="font-size:12px; color:var(--text-main);">VersionCode: <b>3sty4m4</b></div>
-        <div style="font-size:12px; color:var(--text-main);">Developer: <b>@Stecymc</b></div>
-      </li>
-    </ul>
+
 
     <!-- AUTH SECTION SIDEBAR -->
     <div id="sidebar-auth-section">
@@ -416,7 +417,7 @@
     <button class="header-btn" style="position:absolute; top:20px; left:20px; padding:10px; background:var(--bg-surface); border-radius:50%; border:1px solid var(--border-color);" onclick="window.switchScreen('screen-home')">
         <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
     </button>
-    <div style="margin: auto; padding: 30px; background: var(--bg-surface); border-radius: 12px; width: 90%; max-width: 400px; text-align: center; margin-top: 15vh; border: 1px solid var(--border-color);">
+    <div id="login-auth-card" class="auth-anim-card" style="margin: auto; padding: 30px; background: var(--bg-surface); border-radius: 12px; width: 90%; max-width: 400px; text-align: center; margin-top: 15vh; border: 1px solid var(--border-color);">
       <h2 class="text-primary font-bold" style="font-size: 24px; margin-bottom: 5px;" data-i18n="login_title">Masuk ke Akun</h2>
       <p style="color:var(--text-muted); font-size:14px; margin-bottom: 25px;">
         <span data-i18n="no_account">Belum punya akun?</span>
@@ -425,6 +426,7 @@
       <input type="email" id="auth-email" class="input-field text-selectable" data-i18n="email_placeholder" placeholder="Alamat Email">
       <input type="password" id="auth-password" class="input-field text-selectable" data-i18n="pass_placeholder" placeholder="Password (Min 6)">
       <button id="auth-submit-btn" class="btn btn-primary" onclick="window.processEmailAuth()" data-i18n="btn_login">Masuk</button>
+      <div id="auth-verify-status" class="auth-verify-box" aria-live="polite"></div>
       <p id="login-error" class="text-danger" style="margin-top: 10px; font-size: 13px;"></p>
       <div class="flex items-center" style="margin: 20px 0; gap: 10px;">
         <hr style="flex:1; border-color:var(--border-color);"><span style="color:var(--text-muted); font-size:12px;" data-i18n="or_via">atau via</span><hr style="flex:1; border-color:var(--border-color);">
