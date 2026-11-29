@@ -534,17 +534,38 @@ window.toggleAccordion = (id) => {
     if (card) card.classList.toggle('open');
 };
 
-// Smooth Splash Screen dismissal (waits for auth + initial data)
+// Smooth Splash Screen dismissal (prevents double splash inside WebView / native APK)
 let splashDismissed = false;
+const isNativeWebViewEnv = (() => {
+    try {
+        const q = new URLSearchParams(window.location.search);
+        if (q.get('webview') === '1' || q.get('nosplash') === '1') return true;
+        const ua = (navigator.userAgent || '').toLowerCase();
+        if (ua.includes('stecymasterwebview') || ua.includes('sketchware') || ua.includes('; wv)')) return true;
+    } catch (e) {}
+    return false;
+})();
+
 function hideSplashScreen() {
     if (splashDismissed) return;
     splashDismissed = true;
     const splash = document.getElementById('screen-splash');
     if (splash) {
-        splash.classList.add('splash-fade-out');
-        setTimeout(() => splash.classList.add('hidden'), 380);
+        if (isNativeWebViewEnv) {
+            splash.classList.add('hidden');
+            splash.classList.add('splash-fade-out');
+        } else {
+            splash.classList.add('splash-fade-out');
+            setTimeout(() => splash.classList.add('hidden'), 380);
+        }
     }
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (isNativeWebViewEnv) {
+        hideSplashScreen();
+    }
+});
 
 window.setTheme = (mode) => {
     isLightMode = (mode === 'light');
