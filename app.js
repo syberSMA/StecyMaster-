@@ -1079,25 +1079,93 @@ window.toggleAuthMode = () => {
     if (submitBtn) submitBtn.innerText = isSignUpMode ? (currentLang==='id'?'Daftar':'Register') : (currentLang==='id'?'Masuk':'Login');
 };
 
+function triggerLoginRedShake(msgText, targetInputId) {
+    const card = document.getElementById('login-auth-card');
+    const errEl = document.getElementById('login-error');
+    const vBox = document.getElementById('auth-verify-status');
+    const emailInput = document.getElementById('auth-email');
+    const passInput = document.getElementById('auth-password');
+
+    if (vBox) {
+        vBox.className = 'auth-verify-box';
+        vBox.innerHTML = '';
+    }
+    if (emailInput) emailInput.classList.remove('auth-input-shake-red');
+    if (passInput) passInput.classList.remove('auth-input-shake-red');
+
+    if (card) {
+        card.classList.remove('auth-shake-red');
+        void card.offsetWidth;
+        card.classList.add('auth-shake-red');
+        setTimeout(() => card.classList.remove('auth-shake-red'), 450);
+    }
+    if (targetInputId) {
+        const inp = document.getElementById(targetInputId);
+        if (inp) {
+            inp.classList.add('auth-input-shake-red');
+            inp.focus();
+        }
+    }
+    if (errEl) errEl.innerText = msgText || (currentLang === 'id' ? 'Email atau password tidak sesuai.' : 'Invalid email or password.');
+}
+
+function showAuthVerifyingAnim() {
+    const errEl = document.getElementById('login-error');
+    const vBox = document.getElementById('auth-verify-status');
+    if (errEl) errEl.innerText = '';
+    if (vBox) {
+        vBox.className = 'auth-verify-box is-verifying';
+        vBox.innerHTML = `<span class="auth-verify-spinner"></span><span>${currentLang === 'id' ? 'Memverifikasi akun...' : 'Verifying account...'}</span>`;
+    }
+}
+
+function showAuthVerifiedGreenAnim() {
+    return new Promise((resolve) => {
+        const vBox = document.getElementById('auth-verify-status');
+        if (vBox) {
+            vBox.className = 'auth-verify-box is-verified-green';
+            vBox.innerHTML = `<svg style="width:18px;height:18px;stroke:#10b981;fill:none;" viewBox="0 0 24 24" stroke-width="2.6"><polyline points="20 6 9 17 4 12"></polyline></svg><span>${currentLang === 'id' ? 'Terverifikasi! Masuk ke dashboard...' : 'Verified! Entering dashboard...'}</span>`;
+        }
+        setTimeout(() => {
+            if (vBox) {
+                vBox.className = 'auth-verify-box';
+                vBox.innerHTML = '';
+            }
+            resolve();
+        }, 650);
+    });
+}
+
 window.processEmailAuth = async () => {
-    const email = document.getElementById('auth-email')?.value.trim();
-    const password = document.getElementById('auth-password')?.value;
-    if (!email || !password) {
-        window.showModalAlert(currentLang === 'id' ? 'Isi form dengan lengkap.' : 'Fill the form completely.');
+    const emailEl = document.getElementById('auth-email');
+    const passEl = document.getElementById('auth-password');
+    const email = emailEl?.value.trim() || '';
+    const password = passEl?.value || '';
+    const btn = document.getElementById('auth-submit-btn');
+
+    if (!email) {
+        triggerLoginRedShake(currentLang === 'id' ? 'Masukkan alamat email terlebih dahulu.' : 'Please enter your email.', 'auth-email');
         return;
     }
-    const btn = document.getElementById('auth-submit-btn');
+    if (!password || password.length < 6) {
+        triggerLoginRedShake(currentLang === 'id' ? 'Password salah atau kurang dari 6 karakter.' : 'Password is wrong or shorter than 6 characters.', 'auth-password');
+        return;
+    }
+
     if (btn) btn.disabled = true;
+    showAuthVerifyingAnim();
+
     try {
         if (isSignUpMode) {
             await createUserWithEmailAndPassword(auth, email, password);
         } else {
             await signInWithEmailAndPassword(auth, email, password);
         }
-    } catch (err) {
-        const errEl = document.getElementById('login-error');
-        if (errEl) errEl.innerText = err.message;
+        await showAuthVerifiedGreenAnim();
         if (btn) btn.disabled = false;
+    } catch (err) {
+        if (btn) btn.disabled = false;
+        triggerLoginRedShake(err.message || (currentLang === 'id' ? 'Autentikasi gagal.' : 'Authentication failed.'), 'auth-password');
     }
 };
 
@@ -1153,7 +1221,7 @@ function updateHeaderAuthUI() {
         if (adminMenu) adminMenu.classList.add('hidden');
         if (adminToggle) adminToggle.classList.add('hidden');
         if (profImg) profImg.src = "https://via.placeholder.com/60"; 
-        if (profName) profName.innerText = currentLang === 'id' ? "Tamu" : "Guest"; 
+        if (profName) profName.innerText = currentLang === 'id' ? "Akun" : "Account"; 
         if (profRole) profRole.innerHTML = "";
     }
 }
@@ -1168,8 +1236,12 @@ window.toggleAdminMode = () => {
 
 let splashTimeout = setTimeout(() => {
     try {
-        window.switchScreen('screen-home');
-        fetchAllItemsAndRender();
+        if (currentUser) {
+            window.switchScreen('screen-home');
+            fetchAllItemsAndRender();
+        } else {
+            window.switchScreen('screen-login');
+        }
         hideSplashScreen();
     } catch (e) { hideSplashScreen(); }
 }, 4000);
@@ -1248,14 +1320,14 @@ setPersistence(auth, browserLocalPersistence).then(() => {
       currentUsername = null;
       isAdmin = false;
       updateHeaderAuthUI();
-      window.switchScreen('screen-home');
-      fetchAllItemsAndRender();
+      window.switchScreen('screen-login');
+      hideSplashScreen();
     }
   });
 }).catch(() => {
     clearTimeout(splashTimeout);
-    window.switchScreen('screen-home');
-    fetchAllItemsAndRender();
+    window.switchScreen('screen-login');
+    hideSplashScreen();
 });
 
 window.saveUsername = async () => {
@@ -1726,12 +1798,31 @@ window.openDetail = async (itemId) => {
         const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
         actionContainer.innerHTML = `
         <div style="display:flex; width:100%; gap:10px;">
-             <button class="btn btn-primary" onclick="if(!currentUser){window.openDialog('dialog-guest-download');return;} window.handleDownload('${item.url_file}', '${item.id}', event)" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>
+             <button id="detail-download-btn" type="button" class="btn btn-primary" data-dl-item-id="${item.id}" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>
              <button class="btn-star ${isVoted ? 'voted' : ''}" onclick="window.toggleVote('${item.id}')" style="padding:10px 16px;">
                  ${starIconSVG} <span>${starsCount}</span>
              </button>
              ${adminActionHTML}
         </div>`;
+    const detailDlBtn = document.getElementById('detail-download-btn');
+    if (detailDlBtn) {
+        detailDlBtn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (!currentUser) {
+                window.openDialog('dialog-guest-download');
+                return;
+            }
+            const targetItem = globalAllItems.find(i => String(i.id) === String(item.id)) || item;
+            const fileUrl = (targetItem && targetItem.url_file) ? String(targetItem.url_file).trim() : '';
+            if (!fileUrl || fileUrl === '#') {
+                window.showModalAlert(currentLang === 'id' ? 'Link file unduhan untuk item ini belum tersedia.' : 'Download URL is not available for this item.');
+                return;
+            }
+            window.handleDownload(fileUrl, targetItem.id, { currentTarget: detailDlBtn });
+        });
+    }
+
     }
     window.applyTranslation();
 
@@ -2681,7 +2772,7 @@ window.saveAdminEdit = async () => {
     } catch (e) { window.showModalAlert('Gagal update: ' + e.message); }
 };
 
-window.updateCommentCounter = (inputId, counterId) => { const inEl = document.getElementById(inputId); const cEl = document.getElementById(counterId); if (inEl && cEl) cEl.innerText = `${inEl.value.length}/200`; };
+window.updateCommentCounter = (inputId, counterId) => { const inEl = document.getElementById(inputId); const cEl = document.getElementById(counterId); if (!inEl || !cEl) return; if (inEl.value.length > 64) inEl.value = inEl.value.slice(0, 64); cEl.innerText = `${inEl.value.length}/64`; };
 const trashIconSVG = `<svg class="icon" style="width:14px; height:14px;" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
 
 let globalProfilesCache = {};
@@ -2739,7 +2830,7 @@ window.postComment = async () => {
     if (!currentUser) return;
     const tEl = document.getElementById('new-comment-text');
     if (!tEl) return;
-    const txt = sanitizePlainText(tEl.value || '', 200);
+    const txt = sanitizePlainText(tEl.value || '', 64);
     if (!txt) return;
     const now = Date.now();
     if (now - lastCommentTime < 30000) {
