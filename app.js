@@ -1002,12 +1002,16 @@ window.handleDownload = async (url, itemId, event) => {
             } catch (errProxy) {
                 clearInterval(simTimer);
                 updateProgress(100);
-                // Unduh langsung tanpa membuka halaman baru (_blank)
-                const directUrl = finalUrl.replace('tmpfiles.org/dl/', 'tmpfiles.org/');
+                // Jika server file memblokir akses langsung CORS (seperti tmpfiles.org/gofile.io untuk file besar),
+                // buka di tab baru agar halaman StecyMaster tidak tertimpa
+                const openUrl = finalUrl.includes('tmpfiles.org/dl/')
+                    ? (finalUrl.endsWith('/' + downloadName) ? finalUrl : finalUrl + '/' + downloadName)
+                    : finalUrl;
                 const a = document.createElement('a');
                 a.style.display = 'none';
-                a.href = directUrl;
-                a.setAttribute('download', downloadName);
+                a.href = openUrl;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
                 document.body.appendChild(a);
                 a.click();
                 setTimeout(() => {
@@ -2187,9 +2191,13 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
       onProgressPct,
       (raw) => {
         const json = JSON.parse(raw);
-        const pageUrl = json && json.data && json.data.url ? String(json.data.url).trim() : '';
+        let pageUrl = json && json.data && json.data.url ? String(json.data.url).trim() : '';
         if (!pageUrl) return '';
-        return pageUrl.replace('http://', 'https://').replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+        pageUrl = pageUrl.replace('http://', 'https://');
+        if (pageUrl.includes('tmpfiles.org/') && !pageUrl.includes('tmpfiles.org/dl/')) {
+          pageUrl = pageUrl.replace('tmpfiles.org/', 'tmpfiles.org/dl/') + '/' + safeName;
+        }
+        return pageUrl;
       }
     );
     if (typeof onProgressPct === 'function') onProgressPct(100);
