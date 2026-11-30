@@ -761,6 +761,22 @@ window.downloadBase64File = (dataUrl, filename) => {
     document.body.removeChild(a);
 };
 
+window.__nativeDownloadCallbacks = window.__nativeDownloadCallbacks || {};
+window.__onNativeDownloadProgress = (cbId, pct, status, infoMsg) => {
+    const cb = window.__nativeDownloadCallbacks[cbId];
+    if (!cb) return;
+    if (status === 'progress') {
+        cb.onProgress(pct);
+    } else if (status === 'done') {
+        cb.onProgress(100);
+        delete window.__nativeDownloadCallbacks[cbId];
+        cb.onDone(infoMsg);
+    } else if (status === 'error') {
+        delete window.__nativeDownloadCallbacks[cbId];
+        cb.onError(infoMsg);
+    }
+};
+
 window.handleDownload = async (url, itemId, event) => {
     if (!currentUser) {
         window.openDialog('dialog-guest-download');
@@ -769,25 +785,24 @@ window.handleDownload = async (url, itemId, event) => {
     if (!url || url === '#') return;
     if (!allowClientAction('download', 1500)) return;
 
-    if (url.startsWith('data:')) {
-        window.downloadBase64File(url, "downloaded_file");
-        return;
+    const matchedItem = globalAllItems.find(i => i.id === itemId || i.url_file === url);
+    let rawExt = (url.split('/').pop().split('?')[0] || '').split('.').pop() || '';
+    rawExt = rawExt.replace(/[^a-zA-Z0-9]/g, '');
+    if (!rawExt || rawExt.length > 6) {
+        if (url.startsWith('data:application/javascript') || url.startsWith('data:text/javascript')) rawExt = 'js';
+        else if (url.startsWith('data:application/vnd.android.package-archive')) rawExt = 'apk';
+        else rawExt = 'zip';
     }
-
-    let finalUrl = url;
-    if (finalUrl.toLowerCase().includes('dropbox.com')) {
-        finalUrl = finalUrl.replace('?dl=0', '?dl=1');
-        if (!finalUrl.includes('?dl=1')) finalUrl += (finalUrl.includes('?') ? '&dl=1' : '?dl=1');
-    }
+    const cleanItemTitle = ((matchedItem && matchedItem.title) ? matchedItem.title : (url.split('/').pop().split('?')[0] || 'download'))
+        .replace(/\.[^/.]+$/, '')
+        .replace(/[^a-zA-Z0-9._ -]/g, '')
+        .trim()
+        .replace(/\s+/g, '_') || 'item';
+    const downloadName = `${cleanItemTitle}.${rawExt}`;
 
     const btn = event?.currentTarget;
     const origHTML = btn ? btn.innerHTML : '';
     const isCompact = btn && btn.classList.contains('btn-download-compact');
-
-    if (btn) {
-        btn.classList.add('dl-btn-downloading');
-        btn.innerHTML = `<div class="dl-progress-fill" style="width: 6%;"></div><span class="dl-progress-label">0%</span>`;
-    }
 
     const updateProgress = (pct) => {
         if (!btn) return;
@@ -798,37 +813,73 @@ window.handleDownload = async (url, itemId, event) => {
         if (lbl) lbl.innerText = isCompact ? `${safePct}%` : `${currentLang === 'id' ? 'Mengunduh' : 'Downloading'} ${safePct}%`;
     };
 
-    const restoreBtn = () => {
+    const restoreBtn = (delayMs = 450) => {
         if (!btn) return;
-        btn.style.transition = 'opacity 0.25s ease';
-        btn.style.opacity = '0.5';
         setTimeout(() => {
-            btn.classList.remove('dl-btn-downloading');
-            btn.innerHTML = origHTML;
-            btn.style.opacity = '1';
-        }, 350);
+            btn.style.transition = 'opacity 0.25s ease';
+            btn.style.opacity = '0.5';
+            setTimeout(() => {
+                btn.classList.remove('dl-btn-downloading');
+                btn.innerHTML = origHTML;
+                btn.style.opacity = '1';
+            }, 250);
+        }, delayMs);
     };
 
-    let currentPct = 5;
-    updateProgress(currentPct);
-    const smoothPctTimer = setInterval(() => {
-        currentPct = Math.min(92, currentPct + 8);
-        updateProgress(currentPct);
-    }, 140);
+    if (url.startsWith('data:')) {
+        if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
+            window.AndroidBridge.saveBase64File(url, downloadName);
+        } else {
+            window.downloadBase64File(url, downloadName);
+        }
+        return;
+    }
 
-    const matchedItem = globalAllItems.find(i => i.id === itemId || i.url_file === url);
-    let rawExt = (url.split('/').pop().split('?')[0] || '').split('.').pop() || '';
-    rawExt = rawExt.replace(/[^a-zA-Z0-9]/g, '');
-    if (!rawExt || rawExt.length > 6) rawExt = 'zip';
-    const cleanItemTitle = ((matchedItem && matchedItem.title) ? matchedItem.title : (url.split('/').pop().split('?')[0] || 'download'))
-        .replace(/\.[^/.]+$/, '')
-        .replace(/[^a-zA-Z0-9._ -]/g, '')
-        .trim()
-        .replace(/\s+/g, '_') || 'item';
-    const downloadName = `${cleanItemTitle}.${rawExt}`;
+    let finalUrl = url.trim();
+    if (finalUrl.toLowerCase().includes('dropbox.com')) {
+        finalUrl = finalUrl.replace('?dl=0', '?dl=1');
+        if (!finalUrl.includes('?dl=1')) finalUrl += (finalUrl.includes('?') ? '&dl=1' : '?dl=1');
+    }
+    if (finalUrl.includes('tmpfiles.org/') && !finalUrl.includes('tmpfiles.org/dl/')) {
+        finalUrl = finalUrl.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+    }
+
+    if (btn) {
+        btn.classList.add('dl-btn-downloading');
+        btn.innerHTML = `<div class="dl-progress-fill" style="width: 4%;"></div><span class="dl-progress-label">0%</span>`;
+    }
+
+    // Jika berjalan di dalam APK WebView, gunakan Native Stream Downloader agar bebas CORS, tidak pakai notifikasi, dan persen tampil di tombol!
+    if (window.AndroidBridge && typeof window.AndroidBridge.startStreamDownload === 'function') {
+        const cbId = 'dl_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        window.__nativeDownloadCallbacks[cbId] = {
+            onProgress: (p) => updateProgress(p),
+            onDone: (savedName) => {
+                if (btn) {
+                    const lbl = btn.querySelector('.dl-progress-label');
+                    if (lbl) lbl.innerText = isCompact ? '100%' : 'Tersimpan!';
+                }
+                restoreBtn(700);
+            },
+            onError: (errMsg) => {
+                restoreBtn(100);
+                window.showModalAlert((currentLang === 'id' ? 'Gagal mengunduh file: ' : 'Download failed: ') + (errMsg || 'File tidak valid atau rusak.'));
+            }
+        };
+        window.AndroidBridge.startStreamDownload(finalUrl, downloadName, cbId);
+        return;
+    }
+
+    let simPct = 6;
+    updateProgress(simPct);
+    const simTimer = setInterval(() => {
+        simPct = Math.min(90, simPct + 8);
+        updateProgress(simPct);
+    }, 150);
+
     const proxyUrl = '/api/download?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName);
 
-    const saveValidChunks = (chunksOrBlob) => {
+    const saveVerifiedBlob = (chunksOrBlob) => {
         const blob = Array.isArray(chunksOrBlob)
             ? new Blob(chunksOrBlob, { type: 'application/octet-stream' })
             : new Blob([chunksOrBlob], { type: 'application/octet-stream' });
@@ -842,14 +893,16 @@ window.handleDownload = async (url, itemId, event) => {
         setTimeout(() => {
             window.URL.revokeObjectURL(blobUrl);
             document.body.removeChild(a);
-            restoreBtn();
-        }, 800);
+            restoreBtn(350);
+        }, 700);
     };
 
-    async function tryFetchAndValidate(targetFetchUrl) {
-        const res = await fetch(targetFetchUrl);
-        if (!res.ok) throw new Error("HTTP " + res.status);
+    async function fetchAndVerifyBinary(targetUrl) {
+        const res = await fetch(targetUrl);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
         const total = parseInt(res.headers.get('content-length') || '0', 10);
+
         if (res.body && res.body.getReader) {
             const reader = res.body.getReader();
             const chunks = [];
@@ -859,50 +912,61 @@ window.handleDownload = async (url, itemId, event) => {
                 if (done) break;
                 chunks.push(value);
                 received += value.length;
-                clearInterval(smoothPctTimer);
+                clearInterval(simTimer);
                 if (total > 0) {
                     const pct = Math.min(99, Math.round((received / total) * 100));
                     updateProgress(pct);
                 } else {
-                    currentPct = Math.min(96, currentPct + 9);
-                    updateProgress(currentPct);
+                    simPct = Math.min(95, simPct + 9);
+                    updateProgress(simPct);
                 }
             }
-            if (received === 0) throw new Error("Empty body");
-            const firstHead = new TextDecoder('utf-8', { fatal: false }).decode(chunks[0].slice(0, 200)).trim().toLowerCase();
-            if ((firstHead.startsWith('<!doctype html') || firstHead.startsWith('<html')) && rawExt.toLowerCase() !== 'html') {
-                throw new Error("HTML error page instead of file");
+            if (received === 0) throw new Error('File kosong (0 byte)');
+            const headText = new TextDecoder('utf-8', { fatal: false }).decode(chunks[0].slice(0, 260)).trim().toLowerCase();
+            const isHtmlOrJsonErr =
+                headText.startsWith('<!doctype html') ||
+                headText.startsWith('<html') ||
+                (contentType.includes('text/html') && rawExt.toLowerCase() !== 'html') ||
+                (headText.startsWith('{"error":') && rawExt.toLowerCase() !== 'json');
+            if (isHtmlOrJsonErr) {
+                throw new Error('Respon bukan file asli');
             }
-            clearInterval(smoothPctTimer);
+            clearInterval(simTimer);
             updateProgress(100);
-            saveValidChunks(chunks);
+            saveVerifiedBlob(chunks);
             return true;
         } else {
-            const b = await res.blob();
-            if (!b || b.size === 0) throw new Error("Empty blob");
-            clearInterval(smoothPctTimer);
+            const blob = await res.blob();
+            if (!blob || blob.size === 0) throw new Error('File kosong');
+            const ab = await blob.slice(0, 260).arrayBuffer();
+            const headText = new TextDecoder('utf-8', { fatal: false }).decode(ab).trim().toLowerCase();
+            if ((headText.startsWith('<!doctype html') || headText.startsWith('<html')) && rawExt.toLowerCase() !== 'html') {
+                throw new Error('Respon bukan file asli');
+            }
+            clearInterval(simTimer);
             updateProgress(100);
-            saveValidChunks(b);
+            saveVerifiedBlob(blob);
             return true;
         }
     }
 
     try {
-        await tryFetchAndValidate(finalUrl);
-    } catch (e1) {
+        await fetchAndVerifyBinary(proxyUrl);
+    } catch (errProxy) {
         try {
-            await tryFetchAndValidate(proxyUrl);
-        } catch (e2) {
-            clearInterval(smoothPctTimer);
+            await fetchAndVerifyBinary(finalUrl);
+        } catch (errDirect) {
+            clearInterval(simTimer);
             updateProgress(100);
-            const link = document.createElement('a');
-            link.href = finalUrl;
-            link.setAttribute('download', downloadName);
-            link.rel = 'noopener noreferrer';
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            setTimeout(() => restoreBtn(), 650);
+            const a = document.createElement('a');
+            a.href = finalUrl;
+            a.setAttribute('download', downloadName);
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            restoreBtn(500);
         }
     }
 };
@@ -1942,98 +2006,184 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([arr], { type: mime });
 }
 
-// Upload binary file/blob with fast hang guard & automatic fallback (Storage -> Litterbox -> Base64)
-async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, onProgressPct) {
-  const safeName = (originalName || 'file.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
-
-  let uploadPct = 8;
-  if (typeof onProgressPct === 'function') onProgressPct(uploadPct);
-  const progressTicker = setInterval(() => {
-    uploadPct = Math.min(89, uploadPct + 9);
-    if (typeof onProgressPct === 'function') onProgressPct(uploadPct);
-  }, 350);
-
-  // 1. Attempt Firebase Storage with 5s hang guard so it never stays stuck at 0%
-  try {
-    const uid = currentUser ? currentUser.uid : 'guest';
-    const path = `${folder}/${uid}/${Date.now()}_${safeName}`;
-    const fileRef = sRef(storage, path);
-    const url = await new Promise((resolve, reject) => {
-      let settled = false;
-      let sawProgress = false;
-      const task = uploadBytesResumable(fileRef, fileOrBlob);
-      const stallGuard = setTimeout(() => {
-        if (!settled && !sawProgress) {
-          settled = true;
-          try { task.cancel(); } catch (e) {}
-          reject(new Error('Storage hang at 0%'));
-        }
-      }, 5000);
-
-      task.on(
-        'state_changed',
-        (snap) => {
-          if (snap.bytesTransferred > 0) sawProgress = true;
-          if (snap.totalBytes > 0 && typeof onProgressPct === 'function') {
-            const pct = Math.min(96, Math.round((snap.bytesTransferred / snap.totalBytes) * 100));
-            uploadPct = Math.max(uploadPct, pct);
-            onProgressPct(uploadPct);
-          }
-        },
-        (err) => {
-          if (!settled) {
-            settled = true;
-            clearTimeout(stallGuard);
-            reject(err);
-          }
-        },
-        async () => {
-          if (!settled) {
-            settled = true;
-            clearTimeout(stallGuard);
-            try {
-              resolve(await getDownloadURL(task.snapshot.ref));
-            } catch (e) {
-              reject(e);
+// Kompres gambar preview secara otomatis agar ringan & cepat diunggah pada paket gratis
+function compressImageForFreeTier(fileOrBlob) {
+  return new Promise((resolve) => {
+    try {
+      if (!fileOrBlob || !fileOrBlob.type || !fileOrBlob.type.startsWith('image/') || fileOrBlob.type === 'image/gif') {
+        resolve(fileOrBlob);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 960;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
             }
           }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          canvas.toBlob(
+            (compressed) => resolve(compressed || fileOrBlob),
+            'image/jpeg',
+            0.82
+          );
+        };
+        img.onerror = () => resolve(fileOrBlob);
+        img.src = ev.target.result;
+      };
+      reader.onerror = () => resolve(fileOrBlob);
+      reader.readAsDataURL(fileOrBlob);
+    } catch (e) {
+      resolve(fileOrBlob);
+    }
+  });
+}
+
+// Upload via XHR dengan progres persen nyata (0% -> 100%)
+function xhrFormUpload(endpointUrl, formData, onProgressPct, parseResponseFn) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', endpointUrl, true);
+    xhr.timeout = 90000;
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && typeof onProgressPct === 'function') {
+        const pct = Math.min(96, Math.max(5, Math.round((ev.loaded / ev.total) * 100)));
+        onProgressPct(pct);
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const parsedUrl = parseResponseFn(xhr.responseText);
+          if (parsedUrl && parsedUrl.startsWith('https://')) {
+            resolve(parsedUrl);
+          } else {
+            reject(new Error('Invalid upload URL response'));
+          }
+        } catch (err) {
+          reject(err);
+        }
+      } else {
+        reject(new Error('HTTP ' + xhr.status));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Network/CORS error'));
+    xhr.ontimeout = () => reject(new Error('Upload timeout'));
+    xhr.send(formData);
+  });
+}
+
+// Upload gratis 100% tanpa perlu Firebase Storage (Blaze):
+// 1) Tmpfiles.org (CORS aktif, support .apk / .zip / .js / gambar hingga 100MB, real progress %)
+// 2) Gofile.io (CORS aktif, support file besar gratis)
+// 3) Serverless /api/upload -> Catbox permanen (untuk file <= 4MB)
+// 4) Inline Data URL untuk gambar terkompresi / skrip .js kecil (<= 1.8MB)
+async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, onProgressPct) {
+  const safeName = (originalName || 'file.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+  let targetBlob = fileOrBlob;
+
+  if (folder === 'previews' && targetBlob && targetBlob.type && targetBlob.type.startsWith('image/')) {
+    targetBlob = await compressImageForFreeTier(targetBlob);
+  }
+
+  // Pastikan file masih bisa dibaca sebelum dikirim
+  try {
+    if (targetBlob && typeof targetBlob.slice === 'function') {
+      await targetBlob.slice(0, Math.min(512, targetBlob.size || 0)).arrayBuffer();
+    }
+  } catch (readErr) {
+    throw new Error('Izin baca file terputus. Pilih ulang file lalu segera tekan Upload Sekarang.');
+  }
+
+  if (typeof onProgressPct === 'function') onProgressPct(5);
+
+  // Jalur 1: Tmpfiles.org (Mendukung CORS langsung dari browser/WebView & file besar hingga 100MB)
+  try {
+    const fdTmp = new FormData();
+    fdTmp.append('file', targetBlob, safeName);
+    const tmpUrl = await xhrFormUpload(
+      'https://tmpfiles.org/api/v1/upload',
+      fdTmp,
+      onProgressPct,
+      (raw) => {
+        const json = JSON.parse(raw);
+        const pageUrl = json && json.data && json.data.url ? String(json.data.url).trim() : '';
+        if (!pageUrl) return '';
+        return pageUrl.replace('http://', 'https://').replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+      }
+    );
+    if (typeof onProgressPct === 'function') onProgressPct(100);
+    return tmpUrl;
+  } catch (tmpErr) {
+    // Jalur 2: Gofile.io (Mendukung CORS langsung & file besar)
+    try {
+      const fdGo = new FormData();
+      fdGo.append('file', targetBlob, safeName);
+      const goUrl = await xhrFormUpload(
+        'https://upload.gofile.io/uploadfile',
+        fdGo,
+        onProgressPct,
+        (raw) => {
+          const json = JSON.parse(raw);
+          return (json && json.data && json.data.downloadPage) ? String(json.data.downloadPage).trim() : '';
         }
       );
-    });
-    clearInterval(progressTicker);
-    if (typeof onProgressPct === 'function') onProgressPct(100);
-    return url;
-  } catch (storageErr) {
-    // 2. Fallback upload via Litterbox
-    try {
-      const fd = new FormData();
-      fd.append('reqtype', 'fileupload');
-      fd.append('time', '72h');
-      fd.append('fileToUpload', fileOrBlob, safeName);
-      const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
-        method: 'POST',
-        body: fd
-      });
-      const txt = (await res.text() || '').trim();
-      if (res.ok && txt.startsWith('https://')) {
-        clearInterval(progressTicker);
-        if (typeof onProgressPct === 'function') onProgressPct(100);
-        return txt;
+      if (typeof onProgressPct === 'function') onProgressPct(100);
+      return goUrl;
+    } catch (goErr) {
+      // Jalur 3: Serverless /api/upload -> Catbox permanen (untuk file <= 4MB)
+      if (targetBlob.size <= 4 * 1024 * 1024) {
+        try {
+          if (typeof onProgressPct === 'function') onProgressPct(40);
+          const b64Payload = await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+            r.readAsDataURL(targetBlob);
+          });
+          if (typeof onProgressPct === 'function') onProgressPct(70);
+          const proxyRes = await fetch('/api/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fileName: safeName, dataUrl: b64Payload })
+          });
+          if (proxyRes.ok) {
+            const pJson = await proxyRes.json();
+            if (pJson && pJson.url && pJson.url.startsWith('https://')) {
+              if (typeof onProgressPct === 'function') onProgressPct(100);
+              return pJson.url;
+            }
+          }
+        } catch (apiErr) {}
       }
-      throw new Error(txt || 'Upload fallback gagal');
-    } catch (hostErr) {
-      clearInterval(progressTicker);
-      if (fileOrBlob.size <= 2.2 * 1024 * 1024) {
-        const b64 = await new Promise((resolve, reject) => {
+
+      // Jalur 4: Fallback Data URL langsung di Realtime Database (untuk gambar <= 1.8MB atau skrip .js <= 1.8MB)
+      if (targetBlob.size <= 1.8 * 1024 * 1024) {
+        if (typeof onProgressPct === 'function') onProgressPct(85);
+        const inlineDataUrl = await new Promise((resolve, reject) => {
           const r = new FileReader();
           r.onload = () => resolve(r.result);
           r.onerror = () => reject(r.error);
-          r.readAsDataURL(fileOrBlob);
+          r.readAsDataURL(targetBlob);
         });
         if (typeof onProgressPct === 'function') onProgressPct(100);
-        return b64;
+        return inlineDataUrl;
       }
-      throw new Error('Upload file .apk/besar gagal atau izin baca file terputus. Pilih ulang file lalu tekan Upload Sekarang, atau masukkan URL file langsung.');
+
+      throw new Error('Gagal mengunggah file besar dari jaringan ini. Silakan unggah APK/ZIP ke MediaFire/Catbox/Gofile lalu tempel linknya di kolom URL File Download.');
     }
   }
 }
@@ -2806,6 +2956,19 @@ window.deleteComment = async (itemId, commentId) => {
 const ALLOWED_MEDIA_HOSTS = new Set([
   'files.catbox.moe',
   'litter.catbox.moe',
+  'tmpfiles.org',
+  'gofile.io',
+  'store1.gofile.io',
+  'store2.gofile.io',
+  'store3.gofile.io',
+  'store4.gofile.io',
+  'store5.gofile.io',
+  'mediafire.com',
+  'www.mediafire.com',
+  'download.mediafire.com',
+  'drive.google.com',
+  'docs.google.com',
+  'pixeldrain.com',
   'i.ibb.co',
   'i.ibb.co.com',
   'github.com',
