@@ -853,24 +853,23 @@ window.handleDownload = async (url, itemId, event) => {
         }, 800);
     };
 
-    try {
-        const response = await fetch(proxyUrl);
-        if (!response.ok) throw new Error("Proxy status " + response.status);
+    const isArchiveOrBinary = ['zip', 'apk', 'mcpack', 'mcworld', 'mcaddon', 'jar', 'phar'].includes(rawExt.toLowerCase());
 
-        const contentLength = parseInt(response.headers.get('content-length') || '0', 10);
+    async function validateAndSaveResponse(res) {
+        if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : 0));
+        const contentLength = parseInt(res.headers.get('content-length') || '0', 10);
 
-        if (response.body && response.body.getReader) {
-            const reader = response.body.getReader();
-            const chunks = [];
-            let received = 0;
+        let chunks = [];
+        let received = 0;
 
+        if (res.body && res.body.getReader) {
+            const reader = res.body.getReader();
             while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
                 chunks.push(value);
                 received += value.length;
                 clearInterval(simTimer);
-
                 if (contentLength > 0) {
                     const pct = Math.min(99, Math.round((received / contentLength) * 100));
                     updateProgress(pct);
@@ -879,39 +878,57 @@ window.handleDownload = async (url, itemId, event) => {
                     updateProgress(simPct);
                 }
             }
-            clearInterval(simTimer);
-            updateProgress(100);
-            triggerOctetBlobDownload(chunks);
         } else {
-            const rawBlob = await response.blob();
-            clearInterval(simTimer);
-            updateProgress(100);
-            triggerOctetBlobDownload(rawBlob);
+            const rawBlob = await res.blob();
+            if (!rawBlob || rawBlob.size === 0) throw new Error("Empty file");
+            const ab = await rawBlob.arrayBuffer();
+            chunks = [new Uint8Array(ab)];
+            received = ab.byteLength;
         }
-    } catch (e) {
+
+        if (received === 0) {
+            throw new Error("File kosong (0 byte)");
+        }
+
+        // Cegah halaman HTML 404/error tersimpan sebagai file .zip / .apk / .js rusak
+        const previewText = new TextDecoder('utf-8', { fatal: false }).decode(chunks[0].slice(0, 256)).trim().toLowerCase();
+        const looksLikeHtml = previewText.startsWith('<!doctype html') || previewText.startsWith('<html') || previewText.includes('<head>');
+        if (looksLikeHtml && rawExt.toLowerCase() !== 'html') {
+            throw new Error("Respon bukan file asli (HTML/404)");
+        }
+
+        clearInterval(simTimer);
+        updateProgress(100);
+        triggerOctetBlobDownload(chunks);
+    }
+
+    try {
+        // Prioritaskan fetch langsung dari URL file agar tidak terpotong/rusak oleh proxy yang tidak ada
+        const directRes = await fetch(finalUrl);
+        await validateAndSaveResponse(directRes);
+    } catch (directErr) {
         try {
-            // Coba fetch langsung dari CDN (Catbox/GitHub CORS) lalu bungkus sebagai application/octet-stream agar .js terunduh, bukan dibuka!
-            const directRes = await fetch(finalUrl);
-            if (!directRes.ok) throw new Error("Direct fetch failed");
-            const directBlob = await directRes.blob();
+            const proxyRes = await fetch(proxyUrl);
+            await validateAndSaveResponse(proxyRes);
+        } catch (proxyErr) {
             clearInterval(simTimer);
-            updateProgress(100);
-            triggerOctetBlobDownload(directBlob);
-        } catch (err2) {
-            clearInterval(simTimer);
-            updateProgress(100);
-            // Fallback terakhir lewat hidden iframe ke /api/download (Content-Disposition: attachment) agar tidak membuka tab baru
-            let iframe = document.getElementById('download-iframe');
-            if (!iframe) {
-                iframe = document.createElement('iframe');
-                iframe.id = 'download-iframe';
-                iframe.style.display = 'none';
-                document.body.appendChild(iframe);
+            // Jika file arsip/binary gagal di-fetch (misal CORS ketat), buka URL asli langsung daripada menyimpan blob kosong/HTML
+            if (isArchiveOrBinary) {
+                updateProgress(100);
+                window.open(finalUrl, '_blank', 'noopener,noreferrer');
+                setTimeout(() => restoreBtn(), 600);
+            } else {
+                updateProgress(100);
+                let iframe = document.getElementById('download-iframe');
+                if (!iframe) {
+                    iframe = document.createElement('iframe');
+                    iframe.id = 'download-iframe';
+                    iframe.style.display = 'none';
+                    document.body.appendChild(iframe);
+                }
+                iframe.src = finalUrl;
+                setTimeout(() => restoreBtn(), 800);
             }
-            iframe.src = proxyUrl + '&t=' + Date.now();
-            setTimeout(() => {
-                restoreBtn();
-            }, 800);
         }
     }
 };
@@ -2040,7 +2057,20 @@ function dataUrlToBlob(dataUrl) {
 
 // Upload binary file/blob with fast timeout & automatic fallback (Storage -> Catbox/Litterbox -> Base64)
 async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, onProgressPct) {
-  const safeName = (originalName || 'file.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+  const realName = originalName || (fileOrBlob && fileOrBlob._origName) || 'file.bin';
+  const safeName = realName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+
+  // Pastikan fileOrBlob dapat dibaca sebelum diupload (cegah error izin file setelah file picker ditutup)
+  let safeBlob = fileOrBlob;
+  try {
+    if (fileOrBlob && typeof fileOrBlob.arrayBuffer === 'function' && !(fileOrBlob instanceof Blob && fileOrBlob._buffered)) {
+      const ab = await fileOrBlob.arrayBuffer();
+      safeBlob = new Blob([ab], { type: fileOrBlob.type || 'application/octet-stream' });
+      safeBlob._buffered = true;
+    }
+  } catch (permErr) {
+    throw new Error('Izin baca file berakhir setelah memilih file. Silakan ketuk tombol "File" lagi lalu langsung tekan "Upload Sekarang" tanpa membuka aplikasi lain di sela-sela.');
+  }
 
   // 1. Attempt Firebase Storage with 4.5s stall guard so it NEVER hangs at 0%
   try {
@@ -2050,7 +2080,7 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
     const url = await new Promise((resolve, reject) => {
       let settled = false;
       let hasProgress = false;
-      const task = uploadBytesResumable(fileRef, fileOrBlob);
+      const task = uploadBytesResumable(fileRef, safeBlob);
       const stallTimer = setTimeout(() => {
         if (!settled && !hasProgress) {
           settled = true;
@@ -2095,7 +2125,7 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
       if (typeof onProgressPct === 'function') onProgressPct(30);
       const fdPerm = new FormData();
       fdPerm.append('reqtype', 'fileupload');
-      fdPerm.append('fileToUpload', fileOrBlob, safeName);
+      fdPerm.append('fileToUpload', safeBlob, safeName);
       const resPerm = await fetch('https://catbox.moe/user/api.php', {
         method: 'POST',
         body: fdPerm
@@ -2113,7 +2143,7 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
         const fd = new FormData();
         fd.append('reqtype', 'fileupload');
         fd.append('time', '72h');
-        fd.append('fileToUpload', fileOrBlob, safeName);
+        fd.append('fileToUpload', safeBlob, safeName);
         const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
           method: 'POST',
           body: fd
@@ -2127,13 +2157,13 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
         throw new Error(txt || 'Free host upload failed');
       } catch (hostErr) {
         // 3. Direct Base64 fallback for files <= 3.5MB (works offline/CORS-free inside WebView)
-        if (fileOrBlob.size <= 3.5 * 1024 * 1024) {
+        if (safeBlob.size <= 3.5 * 1024 * 1024) {
           if (typeof onProgressPct === 'function') onProgressPct(70);
           const b64 = await new Promise((resolve, reject) => {
             const r = new FileReader();
             r.onload = () => resolve(r.result);
             r.onerror = () => reject(r.error);
-            r.readAsDataURL(fileOrBlob);
+            r.readAsDataURL(safeBlob);
           });
           if (typeof onProgressPct === 'function') onProgressPct(100);
           return b64;
@@ -2282,13 +2312,35 @@ window.handleLocalImage = (e) => {
     };
     reader.readAsDataURL(file);
   } else {
-    isReadingLocalImage = false;
-    if (progWrap) progWrap.style.display = 'none';
+    isReadingLocalImage = true;
+    if (progWrap) progWrap.style.display = 'block';
+    if (progBar) progBar.style.width = '20%';
     if (statEl) {
-      statEl.style.color = 'var(--success)';
-      statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
+      statEl.style.color = 'var(--primary)';
+      statEl.innerText = `Menyiapkan gambar: ${file.name}...`;
     }
     const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = "";
+    try {
+      const ibuf = await file.arrayBuffer();
+      const iblob = new Blob([ibuf], { type: file.type || 'image/jpeg' });
+      iblob._origName = file.name;
+      localImageFileObj = iblob;
+      if (progBar) progBar.style.width = '100%';
+      setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 200);
+      if (statEl) {
+        statEl.style.color = 'var(--success)';
+        statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
+      }
+    } catch (ie) {
+      localImageFileObj = file;
+      if (progWrap) progWrap.style.display = 'none';
+      if (statEl) {
+        statEl.style.color = 'var(--success)';
+        statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
+      }
+    } finally {
+      isReadingLocalImage = false;
+    }
   }
 };
 
@@ -2333,15 +2385,44 @@ window.handleLocalFile = (e) => {
 
   localFileBase64 = null;
   localDocFileObj = file;
-  isReadingLocalFile = false;
+  isReadingLocalFile = true;
   const statEl = document.getElementById('file-status');
   const progWrap = document.getElementById('file-progress-wrap');
-  if (progWrap) progWrap.style.display = 'none';
+  const progBar = document.getElementById('file-progress-bar');
+  if (progWrap) progWrap.style.display = 'block';
+  if (progBar) progBar.style.width = '15%';
   if (statEl) {
-    statEl.style.color = 'var(--success)';
-    statEl.innerText = `✓ File terpilih: ${file.name} (${formatFileSizeMB(file.size)})`;
+    statEl.style.color = 'var(--primary)';
+    statEl.innerText = `Menyimpan buffer file: ${file.name} (${formatFileSizeMB(file.size)})...`;
   }
   const addEl = document.getElementById('add-file'); if (addEl) addEl.value = "";
+
+  // Baca langsung ke ArrayBuffer saat file baru dipilih agar tidak gagal baca karena izin URI kedaluwarsa saat submit
+  try {
+    const buf = await file.arrayBuffer();
+    const mimeType = file.type || 'application/octet-stream';
+    localDocFileObj = new Blob([buf], { type: mimeType });
+    localDocFileObj._origName = file.name;
+    localDocFileObj._origSize = file.size;
+    if (progBar) progBar.style.width = '100%';
+    setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 250);
+    if (statEl) {
+      statEl.style.color = 'var(--success)';
+      statEl.innerText = `✓ File siap: ${file.name} (${formatFileSizeMB(file.size)})`;
+    }
+  } catch (readErr) {
+    // Tetap simpan objek file asli jika arrayBuffer gagal, dan beri tahu jika bermasalah
+    localDocFileObj = file;
+    localDocFileObj._origName = file.name;
+    localDocFileObj._origSize = file.size;
+    if (progWrap) progWrap.style.display = 'none';
+    if (statEl) {
+      statEl.style.color = 'var(--primary)';
+      statEl.innerText = `File dipilih: ${file.name} (${formatFileSizeMB(file.size)})`;
+    }
+  } finally {
+    isReadingLocalFile = false;
+  }
 };
 
 window.submitItem = async () => {
