@@ -950,23 +950,71 @@ window.handleDownload = async (url, itemId, event) => {
         }
     }
 
+    function xhrDownloadWithPct(targetUrl) {
+        return new Promise((resolve, reject) => {
+            try {
+                const xhr = new XMLHttpRequest();
+                xhr.open('GET', targetUrl, true);
+                xhr.responseType = 'arraybuffer';
+                xhr.timeout = 60000;
+                xhr.onprogress = (ev) => {
+                    clearInterval(simTimer);
+                    if (ev.lengthComputable && ev.total > 0) {
+                        updateProgress(Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
+                    } else {
+                        simPct = Math.min(95, simPct + 8);
+                        updateProgress(simPct);
+                    }
+                };
+                xhr.onload = () => {
+                    if (xhr.status >= 200 && xhr.status < 300 && xhr.response && xhr.response.byteLength > 0) {
+                        const bytes = new Uint8Array(xhr.response);
+                        const head = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 220)).trim().toLowerCase();
+                        if ((head.startsWith('<!doctype html') || head.startsWith('<html')) && rawExt.toLowerCase() !== 'html') {
+                            reject(new Error('HTML response'));
+                            return;
+                        }
+                        clearInterval(simTimer);
+                        updateProgress(100);
+                        saveVerifiedBlob([bytes]);
+                        resolve(true);
+                    } else {
+                        reject(new Error('XHR status ' + xhr.status));
+                    }
+                };
+                xhr.onerror = () => reject(new Error('XHR error'));
+                xhr.ontimeout = () => reject(new Error('XHR timeout'));
+                xhr.send();
+            } catch (ex) {
+                reject(ex);
+            }
+        });
+    }
+
     try {
-        await fetchAndVerifyBinary(proxyUrl);
-    } catch (errProxy) {
+        await fetchAndVerifyBinary(finalUrl);
+    } catch (errDirect) {
         try {
-            await fetchAndVerifyBinary(finalUrl);
-        } catch (errDirect) {
-            clearInterval(simTimer);
-            updateProgress(100);
-            const a = document.createElement('a');
-            a.href = finalUrl;
-            a.setAttribute('download', downloadName);
-            a.target = '_blank';
-            a.rel = 'noopener noreferrer';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            restoreBtn(500);
+            await xhrDownloadWithPct(finalUrl);
+        } catch (errXhr) {
+            try {
+                await fetchAndVerifyBinary(proxyUrl);
+            } catch (errProxy) {
+                clearInterval(simTimer);
+                updateProgress(100);
+                // Unduh langsung tanpa membuka halaman baru (_blank)
+                const directUrl = finalUrl.replace('tmpfiles.org/dl/', 'tmpfiles.org/');
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = directUrl;
+                a.setAttribute('download', downloadName);
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => {
+                    if (a.parentNode) a.parentNode.removeChild(a);
+                    restoreBtn(450);
+                }, 600);
+            }
         }
     }
 };
@@ -2006,7 +2054,7 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([arr], { type: mime });
 }
 
-// Kompres gambar preview secara otomatis agar ringan & cepat diunggah pada paket gratis
+// Kompres gambar preview secara otomatis agar tampil jelas & cepat di kartu/detail item
 function compressImageForFreeTier(fileOrBlob) {
   return new Promise((resolve) => {
     try {
@@ -2018,7 +2066,7 @@ function compressImageForFreeTier(fileOrBlob) {
       reader.onload = (ev) => {
         const img = new Image();
         img.onload = () => {
-          const maxDim = 960;
+          const maxDim = 640;
           let w = img.width;
           let h = img.height;
           if (w > maxDim || h > maxDim) {
@@ -2036,9 +2084,16 @@ function compressImageForFreeTier(fileOrBlob) {
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
           canvas.toBlob(
-            (compressed) => resolve(compressed || fileOrBlob),
+            (compressed) => {
+              if (compressed) {
+                compressed._origName = fileOrBlob._origName || 'preview.jpg';
+                resolve(compressed);
+              } else {
+                resolve(fileOrBlob);
+              }
+            },
             'image/jpeg',
-            0.82
+            0.72
           );
         };
         img.onerror = () => resolve(fileOrBlob);
@@ -2097,6 +2152,18 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
 
   if (folder === 'previews' && targetBlob && targetBlob.type && targetBlob.type.startsWith('image/')) {
     targetBlob = await compressImageForFreeTier(targetBlob);
+    // Untuk gambar preview, gunakan data URL terkompresi jika ukurannya <= 700KB agar <img> tidak pernah gagal/300x300
+    if (targetBlob.size <= 700 * 1024) {
+      if (typeof onProgressPct === 'function') onProgressPct(65);
+      const previewDataUrl = await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(r.result);
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(targetBlob);
+      });
+      if (typeof onProgressPct === 'function') onProgressPct(100);
+      return previewDataUrl;
+    }
   }
 
   // Pastikan file masih bisa dibaca sebelum dikirim
@@ -2170,7 +2237,7 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
         } catch (apiErr) {}
       }
 
-      // Jalur 4: Fallback Data URL langsung di Realtime Database (untuk gambar <= 1.8MB atau skrip .js <= 1.8MB)
+      // Jalur 4: Fallback Data URL langsung di Realtime Database (agar gambar preview selalu tampil tanpa 300x300)
       if (targetBlob.size <= 1.8 * 1024 * 1024) {
         if (typeof onProgressPct === 'function') onProgressPct(85);
         const inlineDataUrl = await new Promise((resolve, reject) => {
