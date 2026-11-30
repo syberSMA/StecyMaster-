@@ -825,6 +825,14 @@ window.handleDownload = async (url, itemId, event) => {
         .trim()
         .replace(/\s+/g, '_') || 'item';
     const downloadName = `${cleanItemTitle}.${rawExt}`;
+
+    if (window.AndroidBridge && typeof window.AndroidBridge.downloadFile === 'function') {
+        clearInterval(simTimer);
+        updateProgress(100);
+        window.AndroidBridge.downloadFile(finalUrl, downloadName);
+        restoreBtn();
+        return;
+    }
     const proxyUrl = '/api/download?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName);
 
     const triggerOctetBlobDownload = (rawBlobOrChunks) => {
@@ -2030,30 +2038,51 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([arr], { type: mime });
 }
 
-// Upload binary file/blob with Firebase Storage + free-tier automatic fallback (Litterbox/Catbox)
+// Upload binary file/blob with fast timeout & automatic fallback (Storage -> Catbox/Litterbox -> Base64)
 async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, onProgressPct) {
   const safeName = (originalName || 'file.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
 
-  // 1. Attempt Firebase Storage first (works if Storage is enabled)
+  // 1. Attempt Firebase Storage with 4.5s stall guard so it NEVER hangs at 0%
   try {
     const uid = currentUser ? currentUser.uid : 'guest';
     const path = `${folder}/${uid}/${Date.now()}_${safeName}`;
     const fileRef = sRef(storage, path);
     const url = await new Promise((resolve, reject) => {
+      let settled = false;
+      let hasProgress = false;
       const task = uploadBytesResumable(fileRef, fileOrBlob);
+      const stallTimer = setTimeout(() => {
+        if (!settled && !hasProgress) {
+          settled = true;
+          try { task.cancel(); } catch (e) {}
+          reject(new Error('Storage stall timeout'));
+        }
+      }, 4500);
+
       task.on(
         'state_changed',
         (snap) => {
+          if (snap.bytesTransferred > 0) hasProgress = true;
           if (snap.totalBytes > 0 && typeof onProgressPct === 'function') {
             onProgressPct(Math.min(95, Math.round((snap.bytesTransferred / snap.totalBytes) * 100)));
           }
         },
-        (err) => reject(err),
+        (err) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(stallTimer);
+            reject(err);
+          }
+        },
         async () => {
-          try {
-            resolve(await getDownloadURL(task.snapshot.ref));
-          } catch (e) {
-            reject(e);
+          if (!settled) {
+            settled = true;
+            clearTimeout(stallTimer);
+            try {
+              resolve(await getDownloadURL(task.snapshot.ref));
+            } catch (e) {
+              reject(e);
+            }
           }
         }
       );
@@ -2061,37 +2090,56 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
     if (typeof onProgressPct === 'function') onProgressPct(100);
     return url;
   } catch (storageErr) {
-    // 2. Free-plan fallback: upload via Litterbox (free temporary/CDN file host up to 1GB)
+    // 2. Permanent Catbox / Litterbox CDN upload
     try {
-      if (typeof onProgressPct === 'function') onProgressPct(35);
-      const fd = new FormData();
-      fd.append('reqtype', 'fileupload');
-      fd.append('time', '72h');
-      fd.append('fileToUpload', fileOrBlob, safeName);
-      const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
+      if (typeof onProgressPct === 'function') onProgressPct(30);
+      const fdPerm = new FormData();
+      fdPerm.append('reqtype', 'fileupload');
+      fdPerm.append('fileToUpload', fileOrBlob, safeName);
+      const resPerm = await fetch('https://catbox.moe/user/api.php', {
         method: 'POST',
-        body: fd
+        body: fdPerm
       });
-      if (typeof onProgressPct === 'function') onProgressPct(85);
-      const txt = (await res.text() || '').trim();
-      if (res.ok && txt.startsWith('https://')) {
+      if (typeof onProgressPct === 'function') onProgressPct(75);
+      const txtPerm = (await resPerm.text() || '').trim();
+      if (resPerm.ok && txtPerm.startsWith('https://')) {
         if (typeof onProgressPct === 'function') onProgressPct(100);
-        return txt;
+        return txtPerm;
       }
-      throw new Error(txt || 'Free host upload failed');
-    } catch (hostErr) {
-      // 3. Last resort for small files (< 2.2MB): base64 data URL (fits well under RTDB 10MB limit)
-      if (fileOrBlob.size <= 2.2 * 1024 * 1024) {
-        const b64 = await new Promise((resolve, reject) => {
-          const r = new FileReader();
-          r.onload = () => resolve(r.result);
-          r.onerror = () => reject(r.error);
-          r.readAsDataURL(fileOrBlob);
+      throw new Error('Catbox fallback');
+    } catch (catboxErr) {
+      try {
+        if (typeof onProgressPct === 'function') onProgressPct(55);
+        const fd = new FormData();
+        fd.append('reqtype', 'fileupload');
+        fd.append('time', '72h');
+        fd.append('fileToUpload', fileOrBlob, safeName);
+        const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
+          method: 'POST',
+          body: fd
         });
-        if (typeof onProgressPct === 'function') onProgressPct(100);
-        return b64;
+        if (typeof onProgressPct === 'function') onProgressPct(88);
+        const txt = (await res.text() || '').trim();
+        if (res.ok && txt.startsWith('https://')) {
+          if (typeof onProgressPct === 'function') onProgressPct(100);
+          return txt;
+        }
+        throw new Error(txt || 'Free host upload failed');
+      } catch (hostErr) {
+        // 3. Direct Base64 fallback for files <= 3.5MB (works offline/CORS-free inside WebView)
+        if (fileOrBlob.size <= 3.5 * 1024 * 1024) {
+          if (typeof onProgressPct === 'function') onProgressPct(70);
+          const b64 = await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+            r.readAsDataURL(fileOrBlob);
+          });
+          if (typeof onProgressPct === 'function') onProgressPct(100);
+          return b64;
+        }
+        throw new Error('File terlalu besar tanpa Storage aktif. Gunakan link URL langsung (Catbox/Mediafire/GitHub) atau perkecil ukuran file.');
       }
-      throw new Error('File terlalu besar untuk paket gratis tanpa Storage aktif. Gunakan link URL langsung (Catbox/Mediafire/GitHub) atau aktifkan Firebase Storage.');
     }
   }
 }
