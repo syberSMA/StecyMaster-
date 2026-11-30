@@ -786,14 +786,18 @@ window.handleDownload = async (url, itemId, event) => {
     if (!allowClientAction('download', 1500)) return;
 
     const matchedItem = globalAllItems.find(i => i.id === itemId || i.url_file === url);
-    let rawExt = (url.split('/').pop().split('?')[0] || '').split('.').pop() || '';
+    const sourceForExt = (finalUrl && !finalUrl.toLowerCase().includes('mediafire.com/file/')) ? finalUrl : url;
+    const cleanPathPart = decodeURIComponent((sourceForExt.split('/').pop() || '').split('?')[0] || '');
+    let rawExt = (cleanPathPart.includes('.') && !cleanPathPart.toLowerCase().endsWith('/file'))
+        ? (cleanPathPart.split('.').pop() || '')
+        : '';
     rawExt = rawExt.replace(/[^a-zA-Z0-9]/g, '');
     if (!rawExt || rawExt.length > 6) {
         if (url.startsWith('data:application/javascript') || url.startsWith('data:text/javascript')) rawExt = 'js';
-        else if (url.startsWith('data:application/vnd.android.package-archive')) rawExt = 'apk';
+        else if (url.startsWith('data:application/vnd.android.package-archive') || (matchedItem && (matchedItem.category || '').toLowerCase() === 'mcpe and craftman')) rawExt = 'apk';
         else rawExt = 'zip';
     }
-    const cleanItemTitle = ((matchedItem && matchedItem.title) ? matchedItem.title : (url.split('/').pop().split('?')[0] || 'download'))
+    const cleanItemTitle = ((matchedItem && matchedItem.title) ? matchedItem.title : (cleanPathPart || 'download'))
         .replace(/\.[^/.]+$/, '')
         .replace(/[^a-zA-Z0-9._ -]/g, '')
         .trim()
@@ -843,6 +847,30 @@ window.handleDownload = async (url, itemId, event) => {
     if (finalUrl.includes('tmpfiles.org/') && !finalUrl.includes('tmpfiles.org/dl/')) {
         finalUrl = finalUrl.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
     }
+
+    // Ekstrak link download langsung dari halaman MediaFire agar tidak membuka halaman web MediaFire
+    async function resolveDirectDownloadUrl(rawTarget) {
+        if (!rawTarget || !rawTarget.toLowerCase().includes('mediafire.com')) {
+            return rawTarget;
+        }
+        // Jika sudah berupa link download langsung (download*.mediafire.com)
+        if (/^https?:\/\/download[^/]*\.mediafire\.com\//i.test(rawTarget)) {
+            return rawTarget;
+        }
+        try {
+            const pageResp = await fetch(rawTarget);
+            if (pageResp.ok) {
+                const htmlText = await pageResp.text();
+                const match = htmlText.match(/https?:\/\/download\d*\.mediafire\.com\/[^"'\s<>)]+/i);
+                if (match && match[0]) {
+                    return match[0].replace(/&amp;/g, '&');
+                }
+            }
+        } catch (mfErr) {}
+        return rawTarget;
+    }
+
+    finalUrl = await resolveDirectDownloadUrl(finalUrl);
 
     if (btn) {
         btn.classList.add('dl-btn-downloading');
@@ -2327,8 +2355,8 @@ window.openHalfFilePicker = (mode) => {
     const maxMB = (mode === 'upload_file' && currentCat === 'MCPE and Craftman') ? 90 : 5;
     if (titleEl) titleEl.innerText = 'Pilih File Download / Mod';
     if (ruleEl) ruleEl.innerText = (mode === 'upload_file' && currentCat === 'MCPE and Craftman')
-      ? 'Khusus kategori MCPE and Craftman: maksimal 90MB (format .apk / arsip).'
-      : `Maksimal ${maxMB}MB. File akan diupload ke Firebase Storage (bukan base64 database).`;
+      ? 'Drop file untuk file .apk masih tahap pengembangan. Untuk file .apk gunakan link URL (Catbox / MediaFire).'
+      : `Maksimal ${maxMB}MB. Atau tempel link URL langsung (Catbox / MediaFire).`;
   }
   if (selNameEl) selNameEl.innerText = 'Data form Anda tetap tersimpan aman di latar belakang';
   if (overlay) overlay.classList.add('active');
@@ -2434,19 +2462,30 @@ window.cancelCrop = () => {
 };
 
 window.handleLocalFile = (e) => {
-  const file = e.target.files[0]; if (!file) return;
-  saveAddFormDraft();
+  const file = e.target.files && e.target.files[0];
+  if (e && e.target) e.target.value = '';
+  if (!file) return;
+
   const cw = document.getElementById('selected-category-text-wrap')?.querySelector('span');
   const currentCat = cw ? cw.innerText.trim() : 'Mod';
-  const maxMB = (currentCat === 'MCPE and Craftman') ? 90 : 5;
-  if (file.size > maxMB * 1024 * 1024) {
-    window.showModalAlert(`Ukuran file terlalu besar! Maksimal untuk kategori ${currentCat} adalah ${maxMB}MB.`);
-    e.target.value = '';
+  const isApkFile = file.name.toLowerCase().endsWith('.apk');
+
+  if (currentCat === 'MCPE and Craftman' || isApkFile) {
+    localFileBase64 = null;
+    localDocFileObj = null;
+    const statEl = document.getElementById('file-status');
+    if (statEl) {
+      statEl.style.color = 'var(--primary)';
+      statEl.innerText = 'Drop file untuk file .apk masih tahap pengembangan — gunakan URL Catbox/MediaFire.';
+    }
+    window.showModalAlert('Drop file untuk file .apk masih tahap pengembangan. Silakan tempel link URL (Catbox / MediaFire) di kolom URL File Download.');
     return;
   }
-  if (currentCat === 'MCPE and Craftman' && !file.name.toLowerCase().endsWith('.apk') && !file.name.toLowerCase().endsWith('.zip')) {
-    window.showModalAlert('Untuk kategori MCPE and Craftman, gunakan file format .apk (atau .zip) maksimal 90MB.');
-    e.target.value = '';
+
+  saveAddFormDraft();
+  const maxMB = 5;
+  if (file.size > maxMB * 1024 * 1024) {
+    window.showModalAlert(`Ukuran file terlalu besar! Maksimal untuk kategori ${currentCat} adalah ${maxMB}MB.`);
     return;
   }
 
@@ -2460,7 +2499,8 @@ window.handleLocalFile = (e) => {
     statEl.style.color = 'var(--success)';
     statEl.innerText = `✓ File terpilih: ${file.name} (${formatFileSizeMB(file.size)})`;
   }
-  const addEl = document.getElementById('add-file'); if (addEl) addEl.value = "";
+  const addEl = document.getElementById('add-file');
+  if (addEl) addEl.value = '';
 };
 
 window.submitItem = async () => {
