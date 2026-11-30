@@ -786,33 +786,34 @@ window.handleDownload = async (url, itemId, event) => {
 
     if (btn) {
         btn.classList.add('dl-btn-downloading');
-        btn.innerHTML = `<div class="dl-progress-fill" style="width: 8%;"></div><span class="dl-progress-label">0%</span>`;
+        btn.innerHTML = `<div class="dl-progress-fill" style="width: 6%;"></div><span class="dl-progress-label">0%</span>`;
     }
 
     const updateProgress = (pct) => {
         if (!btn) return;
+        const safePct = Math.max(0, Math.min(100, pct));
         const fill = btn.querySelector('.dl-progress-fill');
         const lbl = btn.querySelector('.dl-progress-label');
-        if (fill) fill.style.width = `${pct}%`;
-        if (lbl) lbl.innerText = isCompact ? `${pct}%` : `${currentLang === 'id' ? 'Mengunduh' : 'Downloading'} ${pct}%`;
+        if (fill) fill.style.width = `${safePct}%`;
+        if (lbl) lbl.innerText = isCompact ? `${safePct}%` : `${currentLang === 'id' ? 'Mengunduh' : 'Downloading'} ${safePct}%`;
     };
 
     const restoreBtn = () => {
         if (!btn) return;
         btn.style.transition = 'opacity 0.25s ease';
-        btn.style.opacity = '0.4';
+        btn.style.opacity = '0.5';
         setTimeout(() => {
             btn.classList.remove('dl-btn-downloading');
             btn.innerHTML = origHTML;
             btn.style.opacity = '1';
-        }, 250);
+        }, 350);
     };
 
-    let simPct = 12;
-    updateProgress(simPct);
-    const simTimer = setInterval(() => {
-        simPct = Math.min(88, simPct + 14);
-        updateProgress(simPct);
+    let currentPct = 5;
+    updateProgress(currentPct);
+    const smoothPctTimer = setInterval(() => {
+        currentPct = Math.min(92, currentPct + 8);
+        updateProgress(currentPct);
     }, 140);
 
     const matchedItem = globalAllItems.find(i => i.id === itemId || i.url_file === url);
@@ -825,21 +826,13 @@ window.handleDownload = async (url, itemId, event) => {
         .trim()
         .replace(/\s+/g, '_') || 'item';
     const downloadName = `${cleanItemTitle}.${rawExt}`;
-
-    if (window.AndroidBridge && typeof window.AndroidBridge.downloadFile === 'function') {
-        clearInterval(simTimer);
-        updateProgress(100);
-        window.AndroidBridge.downloadFile(finalUrl, downloadName);
-        restoreBtn();
-        return;
-    }
     const proxyUrl = '/api/download?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName);
 
-    const triggerOctetBlobDownload = (rawBlobOrChunks) => {
-        const octetBlob = Array.isArray(rawBlobOrChunks)
-            ? new Blob(rawBlobOrChunks, { type: 'application/octet-stream' })
-            : new Blob([rawBlobOrChunks], { type: 'application/octet-stream' });
-        const blobUrl = window.URL.createObjectURL(octetBlob);
+    const saveValidChunks = (chunksOrBlob) => {
+        const blob = Array.isArray(chunksOrBlob)
+            ? new Blob(chunksOrBlob, { type: 'application/octet-stream' })
+            : new Blob([chunksOrBlob], { type: 'application/octet-stream' });
+        const blobUrl = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.style.display = 'none';
         a.href = blobUrl;
@@ -853,82 +846,63 @@ window.handleDownload = async (url, itemId, event) => {
         }, 800);
     };
 
-    const isArchiveOrBinary = ['zip', 'apk', 'mcpack', 'mcworld', 'mcaddon', 'jar', 'phar'].includes(rawExt.toLowerCase());
-
-    async function validateAndSaveResponse(res) {
-        if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : 0));
-        const contentLength = parseInt(res.headers.get('content-length') || '0', 10);
-
-        let chunks = [];
-        let received = 0;
-
+    async function tryFetchAndValidate(targetFetchUrl) {
+        const res = await fetch(targetFetchUrl);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const total = parseInt(res.headers.get('content-length') || '0', 10);
         if (res.body && res.body.getReader) {
             const reader = res.body.getReader();
+            const chunks = [];
+            let received = 0;
             while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
                 chunks.push(value);
                 received += value.length;
-                clearInterval(simTimer);
-                if (contentLength > 0) {
-                    const pct = Math.min(99, Math.round((received / contentLength) * 100));
+                clearInterval(smoothPctTimer);
+                if (total > 0) {
+                    const pct = Math.min(99, Math.round((received / total) * 100));
                     updateProgress(pct);
                 } else {
-                    simPct = Math.min(95, simPct + 15);
-                    updateProgress(simPct);
+                    currentPct = Math.min(96, currentPct + 9);
+                    updateProgress(currentPct);
                 }
             }
+            if (received === 0) throw new Error("Empty body");
+            const firstHead = new TextDecoder('utf-8', { fatal: false }).decode(chunks[0].slice(0, 200)).trim().toLowerCase();
+            if ((firstHead.startsWith('<!doctype html') || firstHead.startsWith('<html')) && rawExt.toLowerCase() !== 'html') {
+                throw new Error("HTML error page instead of file");
+            }
+            clearInterval(smoothPctTimer);
+            updateProgress(100);
+            saveValidChunks(chunks);
+            return true;
         } else {
-            const rawBlob = await res.blob();
-            if (!rawBlob || rawBlob.size === 0) throw new Error("Empty file");
-            const ab = await rawBlob.arrayBuffer();
-            chunks = [new Uint8Array(ab)];
-            received = ab.byteLength;
+            const b = await res.blob();
+            if (!b || b.size === 0) throw new Error("Empty blob");
+            clearInterval(smoothPctTimer);
+            updateProgress(100);
+            saveValidChunks(b);
+            return true;
         }
-
-        if (received === 0) {
-            throw new Error("File kosong (0 byte)");
-        }
-
-        // Cegah halaman HTML 404/error tersimpan sebagai file .zip / .apk / .js rusak
-        const previewText = new TextDecoder('utf-8', { fatal: false }).decode(chunks[0].slice(0, 256)).trim().toLowerCase();
-        const looksLikeHtml = previewText.startsWith('<!doctype html') || previewText.startsWith('<html') || previewText.includes('<head>');
-        if (looksLikeHtml && rawExt.toLowerCase() !== 'html') {
-            throw new Error("Respon bukan file asli (HTML/404)");
-        }
-
-        clearInterval(simTimer);
-        updateProgress(100);
-        triggerOctetBlobDownload(chunks);
     }
 
     try {
-        // Prioritaskan fetch langsung dari URL file agar tidak terpotong/rusak oleh proxy yang tidak ada
-        const directRes = await fetch(finalUrl);
-        await validateAndSaveResponse(directRes);
-    } catch (directErr) {
+        await tryFetchAndValidate(finalUrl);
+    } catch (e1) {
         try {
-            const proxyRes = await fetch(proxyUrl);
-            await validateAndSaveResponse(proxyRes);
-        } catch (proxyErr) {
-            clearInterval(simTimer);
-            // Jika file arsip/binary gagal di-fetch (misal CORS ketat), buka URL asli langsung daripada menyimpan blob kosong/HTML
-            if (isArchiveOrBinary) {
-                updateProgress(100);
-                window.open(finalUrl, '_blank', 'noopener,noreferrer');
-                setTimeout(() => restoreBtn(), 600);
-            } else {
-                updateProgress(100);
-                let iframe = document.getElementById('download-iframe');
-                if (!iframe) {
-                    iframe = document.createElement('iframe');
-                    iframe.id = 'download-iframe';
-                    iframe.style.display = 'none';
-                    document.body.appendChild(iframe);
-                }
-                iframe.src = finalUrl;
-                setTimeout(() => restoreBtn(), 800);
-            }
+            await tryFetchAndValidate(proxyUrl);
+        } catch (e2) {
+            clearInterval(smoothPctTimer);
+            updateProgress(100);
+            const link = document.createElement('a');
+            link.href = finalUrl;
+            link.setAttribute('download', downloadName);
+            link.rel = 'noopener noreferrer';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => restoreBtn(), 650);
         }
     }
 };
@@ -1104,93 +1078,25 @@ window.toggleAuthMode = () => {
     if (submitBtn) submitBtn.innerText = isSignUpMode ? (currentLang==='id'?'Daftar':'Register') : (currentLang==='id'?'Masuk':'Login');
 };
 
-function triggerLoginRedShake(msgText, targetInputId) {
-    const card = document.getElementById('login-auth-card');
-    const errEl = document.getElementById('login-error');
-    const vBox = document.getElementById('auth-verify-status');
-    const emailInput = document.getElementById('auth-email');
-    const passInput = document.getElementById('auth-password');
-
-    if (vBox) {
-        vBox.className = 'auth-verify-box';
-        vBox.innerHTML = '';
-    }
-    if (emailInput) emailInput.classList.remove('auth-input-shake-red');
-    if (passInput) passInput.classList.remove('auth-input-shake-red');
-
-    if (card) {
-        card.classList.remove('auth-shake-red');
-        void card.offsetWidth;
-        card.classList.add('auth-shake-red');
-        setTimeout(() => card.classList.remove('auth-shake-red'), 450);
-    }
-    if (targetInputId) {
-        const inp = document.getElementById(targetInputId);
-        if (inp) {
-            inp.classList.add('auth-input-shake-red');
-            inp.focus();
-        }
-    }
-    if (errEl) errEl.innerText = msgText || (currentLang === 'id' ? 'Email atau password tidak sesuai.' : 'Invalid email or password.');
-}
-
-function showAuthVerifyingAnim() {
-    const errEl = document.getElementById('login-error');
-    const vBox = document.getElementById('auth-verify-status');
-    if (errEl) errEl.innerText = '';
-    if (vBox) {
-        vBox.className = 'auth-verify-box is-verifying';
-        vBox.innerHTML = `<span class="auth-verify-spinner"></span><span>${currentLang === 'id' ? 'Memverifikasi akun...' : 'Verifying account...'}</span>`;
-    }
-}
-
-function showAuthVerifiedGreenAnim() {
-    return new Promise((resolve) => {
-        const vBox = document.getElementById('auth-verify-status');
-        if (vBox) {
-            vBox.className = 'auth-verify-box is-verified-green';
-            vBox.innerHTML = `<svg style="width:18px;height:18px;stroke:#10b981;fill:none;" viewBox="0 0 24 24" stroke-width="2.6"><polyline points="20 6 9 17 4 12"></polyline></svg><span>${currentLang === 'id' ? 'Terverifikasi! Masuk ke dashboard...' : 'Verified! Entering dashboard...'}</span>`;
-        }
-        setTimeout(() => {
-            if (vBox) {
-                vBox.className = 'auth-verify-box';
-                vBox.innerHTML = '';
-            }
-            resolve();
-        }, 650);
-    });
-}
-
 window.processEmailAuth = async () => {
-    const emailEl = document.getElementById('auth-email');
-    const passEl = document.getElementById('auth-password');
-    const email = emailEl?.value.trim() || '';
-    const password = passEl?.value || '';
+    const email = document.getElementById('auth-email')?.value.trim();
+    const password = document.getElementById('auth-password')?.value;
+    if (!email || !password) {
+        window.showModalAlert(currentLang === 'id' ? 'Isi form dengan lengkap.' : 'Fill the form completely.');
+        return;
+    }
     const btn = document.getElementById('auth-submit-btn');
-
-    if (!email) {
-        triggerLoginRedShake(currentLang === 'id' ? 'Masukkan alamat email terlebih dahulu.' : 'Please enter your email.', 'auth-email');
-        return;
-    }
-    if (!password || password.length < 6) {
-        triggerLoginRedShake(currentLang === 'id' ? 'Password salah atau kurang dari 6 karakter.' : 'Password is wrong or shorter than 6 characters.', 'auth-password');
-        return;
-    }
-
     if (btn) btn.disabled = true;
-    showAuthVerifyingAnim();
-
     try {
         if (isSignUpMode) {
             await createUserWithEmailAndPassword(auth, email, password);
         } else {
             await signInWithEmailAndPassword(auth, email, password);
         }
-        await showAuthVerifiedGreenAnim();
-        if (btn) btn.disabled = false;
     } catch (err) {
+        const errEl = document.getElementById('login-error');
+        if (errEl) errEl.innerText = err.message;
         if (btn) btn.disabled = false;
-        triggerLoginRedShake(err.message || (currentLang === 'id' ? 'Autentikasi gagal.' : 'Authentication failed.'), 'auth-password');
     }
 };
 
@@ -1269,7 +1175,7 @@ let splashTimeout = setTimeout(() => {
         }
         hideSplashScreen();
     } catch (e) { hideSplashScreen(); }
-}, 4000);
+}, 3000);
 
 async function proceedToHome(user, pData) {
      try {
@@ -1823,31 +1729,12 @@ window.openDetail = async (itemId) => {
         const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
         actionContainer.innerHTML = `
         <div style="display:flex; width:100%; gap:10px;">
-             <button id="detail-download-btn" type="button" class="btn btn-primary" data-dl-item-id="${item.id}" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>
+             <button class="btn btn-primary" onclick="if(!currentUser){window.openDialog('dialog-guest-download');return;} window.handleDownload('${item.url_file}', '${item.id}', event)" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>
              <button class="btn-star ${isVoted ? 'voted' : ''}" onclick="window.toggleVote('${item.id}')" style="padding:10px 16px;">
                  ${starIconSVG} <span>${starsCount}</span>
              </button>
              ${adminActionHTML}
         </div>`;
-    const detailDlBtn = document.getElementById('detail-download-btn');
-    if (detailDlBtn) {
-        detailDlBtn.addEventListener('click', (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            if (!currentUser) {
-                window.openDialog('dialog-guest-download');
-                return;
-            }
-            const targetItem = globalAllItems.find(i => String(i.id) === String(item.id)) || item;
-            const fileUrl = (targetItem && targetItem.url_file) ? String(targetItem.url_file).trim() : '';
-            if (!fileUrl || fileUrl === '#') {
-                window.showModalAlert(currentLang === 'id' ? 'Link file unduhan untuk item ini belum tersedia.' : 'Download URL is not available for this item.');
-                return;
-            }
-            window.handleDownload(fileUrl, targetItem.id, { currentTarget: detailDlBtn });
-        });
-    }
-
     }
     window.applyTranslation();
 
@@ -2055,59 +1942,55 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([arr], { type: mime });
 }
 
-// Upload binary file/blob with fast timeout & automatic fallback (Storage -> Catbox/Litterbox -> Base64)
+// Upload binary file/blob with fast hang guard & automatic fallback (Storage -> Litterbox -> Base64)
 async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, onProgressPct) {
-  const realName = originalName || (fileOrBlob && fileOrBlob._origName) || 'file.bin';
-  const safeName = realName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+  const safeName = (originalName || 'file.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
 
-  // Pastikan fileOrBlob dapat dibaca sebelum diupload (cegah error izin file setelah file picker ditutup)
-  let safeBlob = fileOrBlob;
-  try {
-    if (fileOrBlob && typeof fileOrBlob.arrayBuffer === 'function' && !(fileOrBlob instanceof Blob && fileOrBlob._buffered)) {
-      const ab = await fileOrBlob.arrayBuffer();
-      safeBlob = new Blob([ab], { type: fileOrBlob.type || 'application/octet-stream' });
-      safeBlob._buffered = true;
-    }
-  } catch (permErr) {
-    throw new Error('Izin baca file berakhir setelah memilih file. Silakan ketuk tombol "File" lagi lalu langsung tekan "Upload Sekarang" tanpa membuka aplikasi lain di sela-sela.');
-  }
+  let uploadPct = 8;
+  if (typeof onProgressPct === 'function') onProgressPct(uploadPct);
+  const progressTicker = setInterval(() => {
+    uploadPct = Math.min(89, uploadPct + 9);
+    if (typeof onProgressPct === 'function') onProgressPct(uploadPct);
+  }, 350);
 
-  // 1. Attempt Firebase Storage with 4.5s stall guard so it NEVER hangs at 0%
+  // 1. Attempt Firebase Storage with 5s hang guard so it never stays stuck at 0%
   try {
     const uid = currentUser ? currentUser.uid : 'guest';
     const path = `${folder}/${uid}/${Date.now()}_${safeName}`;
     const fileRef = sRef(storage, path);
     const url = await new Promise((resolve, reject) => {
       let settled = false;
-      let hasProgress = false;
-      const task = uploadBytesResumable(fileRef, safeBlob);
-      const stallTimer = setTimeout(() => {
-        if (!settled && !hasProgress) {
+      let sawProgress = false;
+      const task = uploadBytesResumable(fileRef, fileOrBlob);
+      const stallGuard = setTimeout(() => {
+        if (!settled && !sawProgress) {
           settled = true;
           try { task.cancel(); } catch (e) {}
-          reject(new Error('Storage stall timeout'));
+          reject(new Error('Storage hang at 0%'));
         }
-      }, 4500);
+      }, 5000);
 
       task.on(
         'state_changed',
         (snap) => {
-          if (snap.bytesTransferred > 0) hasProgress = true;
+          if (snap.bytesTransferred > 0) sawProgress = true;
           if (snap.totalBytes > 0 && typeof onProgressPct === 'function') {
-            onProgressPct(Math.min(95, Math.round((snap.bytesTransferred / snap.totalBytes) * 100)));
+            const pct = Math.min(96, Math.round((snap.bytesTransferred / snap.totalBytes) * 100));
+            uploadPct = Math.max(uploadPct, pct);
+            onProgressPct(uploadPct);
           }
         },
         (err) => {
           if (!settled) {
             settled = true;
-            clearTimeout(stallTimer);
+            clearTimeout(stallGuard);
             reject(err);
           }
         },
         async () => {
           if (!settled) {
             settled = true;
-            clearTimeout(stallTimer);
+            clearTimeout(stallGuard);
             try {
               resolve(await getDownloadURL(task.snapshot.ref));
             } catch (e) {
@@ -2117,59 +2000,40 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
         }
       );
     });
+    clearInterval(progressTicker);
     if (typeof onProgressPct === 'function') onProgressPct(100);
     return url;
   } catch (storageErr) {
-    // 2. Permanent Catbox / Litterbox CDN upload
+    // 2. Fallback upload via Litterbox
     try {
-      if (typeof onProgressPct === 'function') onProgressPct(30);
-      const fdPerm = new FormData();
-      fdPerm.append('reqtype', 'fileupload');
-      fdPerm.append('fileToUpload', safeBlob, safeName);
-      const resPerm = await fetch('https://catbox.moe/user/api.php', {
+      const fd = new FormData();
+      fd.append('reqtype', 'fileupload');
+      fd.append('time', '72h');
+      fd.append('fileToUpload', fileOrBlob, safeName);
+      const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
         method: 'POST',
-        body: fdPerm
+        body: fd
       });
-      if (typeof onProgressPct === 'function') onProgressPct(75);
-      const txtPerm = (await resPerm.text() || '').trim();
-      if (resPerm.ok && txtPerm.startsWith('https://')) {
+      const txt = (await res.text() || '').trim();
+      if (res.ok && txt.startsWith('https://')) {
+        clearInterval(progressTicker);
         if (typeof onProgressPct === 'function') onProgressPct(100);
-        return txtPerm;
+        return txt;
       }
-      throw new Error('Catbox fallback');
-    } catch (catboxErr) {
-      try {
-        if (typeof onProgressPct === 'function') onProgressPct(55);
-        const fd = new FormData();
-        fd.append('reqtype', 'fileupload');
-        fd.append('time', '72h');
-        fd.append('fileToUpload', safeBlob, safeName);
-        const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
-          method: 'POST',
-          body: fd
+      throw new Error(txt || 'Upload fallback gagal');
+    } catch (hostErr) {
+      clearInterval(progressTicker);
+      if (fileOrBlob.size <= 2.2 * 1024 * 1024) {
+        const b64 = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = () => reject(r.error);
+          r.readAsDataURL(fileOrBlob);
         });
-        if (typeof onProgressPct === 'function') onProgressPct(88);
-        const txt = (await res.text() || '').trim();
-        if (res.ok && txt.startsWith('https://')) {
-          if (typeof onProgressPct === 'function') onProgressPct(100);
-          return txt;
-        }
-        throw new Error(txt || 'Free host upload failed');
-      } catch (hostErr) {
-        // 3. Direct Base64 fallback for files <= 3.5MB (works offline/CORS-free inside WebView)
-        if (safeBlob.size <= 3.5 * 1024 * 1024) {
-          if (typeof onProgressPct === 'function') onProgressPct(70);
-          const b64 = await new Promise((resolve, reject) => {
-            const r = new FileReader();
-            r.onload = () => resolve(r.result);
-            r.onerror = () => reject(r.error);
-            r.readAsDataURL(safeBlob);
-          });
-          if (typeof onProgressPct === 'function') onProgressPct(100);
-          return b64;
-        }
-        throw new Error('File terlalu besar tanpa Storage aktif. Gunakan link URL langsung (Catbox/Mediafire/GitHub) atau perkecil ukuran file.');
+        if (typeof onProgressPct === 'function') onProgressPct(100);
+        return b64;
       }
+      throw new Error('Upload file .apk/besar gagal atau izin baca file terputus. Pilih ulang file lalu tekan Upload Sekarang, atau masukkan URL file langsung.');
     }
   }
 }
@@ -2312,35 +2176,13 @@ window.handleLocalImage = (e) => {
     };
     reader.readAsDataURL(file);
   } else {
-    isReadingLocalImage = true;
-    if (progWrap) progWrap.style.display = 'block';
-    if (progBar) progBar.style.width = '20%';
+    isReadingLocalImage = false;
+    if (progWrap) progWrap.style.display = 'none';
     if (statEl) {
-      statEl.style.color = 'var(--primary)';
-      statEl.innerText = `Menyiapkan gambar: ${file.name}...`;
+      statEl.style.color = 'var(--success)';
+      statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
     }
     const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = "";
-    try {
-      const ibuf = await file.arrayBuffer();
-      const iblob = new Blob([ibuf], { type: file.type || 'image/jpeg' });
-      iblob._origName = file.name;
-      localImageFileObj = iblob;
-      if (progBar) progBar.style.width = '100%';
-      setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 200);
-      if (statEl) {
-        statEl.style.color = 'var(--success)';
-        statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
-      }
-    } catch (ie) {
-      localImageFileObj = file;
-      if (progWrap) progWrap.style.display = 'none';
-      if (statEl) {
-        statEl.style.color = 'var(--success)';
-        statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
-      }
-    } finally {
-      isReadingLocalImage = false;
-    }
   }
 };
 
@@ -2385,44 +2227,15 @@ window.handleLocalFile = (e) => {
 
   localFileBase64 = null;
   localDocFileObj = file;
-  isReadingLocalFile = true;
+  isReadingLocalFile = false;
   const statEl = document.getElementById('file-status');
   const progWrap = document.getElementById('file-progress-wrap');
-  const progBar = document.getElementById('file-progress-bar');
-  if (progWrap) progWrap.style.display = 'block';
-  if (progBar) progBar.style.width = '15%';
+  if (progWrap) progWrap.style.display = 'none';
   if (statEl) {
-    statEl.style.color = 'var(--primary)';
-    statEl.innerText = `Menyimpan buffer file: ${file.name} (${formatFileSizeMB(file.size)})...`;
+    statEl.style.color = 'var(--success)';
+    statEl.innerText = `✓ File terpilih: ${file.name} (${formatFileSizeMB(file.size)})`;
   }
   const addEl = document.getElementById('add-file'); if (addEl) addEl.value = "";
-
-  // Baca langsung ke ArrayBuffer saat file baru dipilih agar tidak gagal baca karena izin URI kedaluwarsa saat submit
-  try {
-    const buf = await file.arrayBuffer();
-    const mimeType = file.type || 'application/octet-stream';
-    localDocFileObj = new Blob([buf], { type: mimeType });
-    localDocFileObj._origName = file.name;
-    localDocFileObj._origSize = file.size;
-    if (progBar) progBar.style.width = '100%';
-    setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 250);
-    if (statEl) {
-      statEl.style.color = 'var(--success)';
-      statEl.innerText = `✓ File siap: ${file.name} (${formatFileSizeMB(file.size)})`;
-    }
-  } catch (readErr) {
-    // Tetap simpan objek file asli jika arrayBuffer gagal, dan beri tahu jika bermasalah
-    localDocFileObj = file;
-    localDocFileObj._origName = file.name;
-    localDocFileObj._origSize = file.size;
-    if (progWrap) progWrap.style.display = 'none';
-    if (statEl) {
-      statEl.style.color = 'var(--primary)';
-      statEl.innerText = `File dipilih: ${file.name} (${formatFileSizeMB(file.size)})`;
-    }
-  } finally {
-    isReadingLocalFile = false;
-  }
 };
 
 window.submitItem = async () => {
