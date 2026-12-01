@@ -385,19 +385,160 @@ window.saveArticleCoverEdit = async () => {
   window.showModalAlert("Gambar sampul artikel berhasil diperbarui!");
 };
 
+let dynamicArticlesList = [];
+let adminArticleCoverFileObj = null;
+
+function applyAdminArticleCoverFile(file) {
+  if (!file || !file.type || !file.type.startsWith('image/')) {
+    window.showModalAlert('Pilih file gambar yang valid (JPG, PNG, WEBP).');
+    return;
+  }
+  if (file.size > 6 * 1024 * 1024) {
+    window.showModalAlert('Ukuran gambar maksimal 6MB.');
+    return;
+  }
+  adminArticleCoverFileObj = file;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const prevImg = document.getElementById('art-upload-img-preview');
+    const ph = document.getElementById('art-upload-img-placeholder');
+    if (prevImg) {
+      prevImg.src = ev.target.result;
+      prevImg.style.display = 'block';
+    }
+    if (ph) {
+      ph.innerHTML = `<strong style="color:var(--success);">✓ Gambar dipilih:</strong> ${escapeHtml(file.name)}`;
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+window.handleAdminArticleCoverSelect = (e) => {
+  const f = e.target && e.target.files && e.target.files[0];
+  if (f) applyAdminArticleCoverFile(f);
+  if (e && e.target) e.target.value = '';
+};
+
+window.handleAdminArticleCoverDrop = (e) => {
+  e.preventDefault();
+  if (e.currentTarget) e.currentTarget.style.borderColor = 'var(--border-color)';
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) applyAdminArticleCoverFile(f);
+};
+
+window.submitAdminArticle = async () => {
+  if (!currentUser || !isAdmin || !adminModeActive) {
+    window.showModalAlert('Akses ditolak: fitur ini khusus untuk Admin / Dev.');
+    return;
+  }
+  if (!allowClientAction('submit_admin_article', 1500)) return;
+
+  const title = sanitizePlainText(document.getElementById('art-upload-title')?.value || '', 160);
+  const description = (document.getElementById('art-upload-desc')?.value || '')
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .trim()
+    .slice(0, 12000);
+  const source = sanitizePlainText(document.getElementById('art-upload-source')?.value || '', 300);
+
+  if (!adminArticleCoverFileObj) {
+    window.showModalAlert('Gambar Preview wajib diunggah!');
+    return;
+  }
+  if (!title) {
+    window.showModalAlert('Judul Artikel wajib diisi!');
+    return;
+  }
+  if (!description) {
+    window.showModalAlert('Deskripsi / Isi Artikel wajib diisi!');
+    return;
+  }
+
+  const btn = document.getElementById('btn-submit-admin-article');
+  const origTxt = btn ? btn.innerText : 'Publikasikan Artikel';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerText = 'Mengupload Gambar... 0%';
+  }
+
+  try {
+    const coverImageUrl = await uploadBinaryToFirebaseStorage(
+      adminArticleCoverFileObj,
+      'previews',
+      adminArticleCoverFileObj.name || 'article_cover.jpg',
+      (pct) => {
+        if (btn) btn.innerText = `Mengupload Gambar... ${pct}%`;
+      }
+    );
+
+    if (btn) btn.innerText = 'Menyimpan Artikel...';
+
+    const payload = {
+      title: title,
+      description: description,
+      coverImageUrl: coverImageUrl,
+      source: source || '',
+      authorUid: currentUser.uid,
+      authorName: currentUsername || 'Admin',
+      createdAt: serverTimestamp()
+    };
+
+    await push(ref(db, 'articles'), payload);
+
+    // Reset form
+    adminArticleCoverFileObj = null;
+    const tEl = document.getElementById('art-upload-title'); if (tEl) tEl.value = '';
+    const dEl = document.getElementById('art-upload-desc'); if (dEl) dEl.value = '';
+    const sEl = document.getElementById('art-upload-source'); if (sEl) sEl.value = '';
+    const pImg = document.getElementById('art-upload-img-preview');
+    const ph = document.getElementById('art-upload-img-placeholder');
+    if (pImg) { pImg.src = ''; pImg.style.display = 'none'; }
+    if (ph) ph.innerHTML = '<strong style="color:var(--primary);">Ketuk untuk pilih gambar</strong> atau drop gambar di sini (JPG/PNG/WEBP)';
+
+    window.showModalAlert('Artikel berhasil dipublikasikan!');
+  } catch (err) {
+    window.showModalAlert('Gagal mempublikasikan artikel: ' + (err && err.message ? err.message : 'Terjadi kesalahan'));
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerText = origTxt;
+    }
+  }
+};
+
+window.deleteAdminArticle = (articleId, title, event) => {
+  if (event) event.stopPropagation();
+  if (!isAdmin || !adminModeActive) return;
+  window.showModalConfirm(`Hapus artikel "${title}"?`, async () => {
+    try {
+      await remove(ref(db, `articles/${articleId}`));
+      window.showModalAlert('Artikel berhasil dihapus.');
+    } catch (e) {
+      window.showModalAlert('Gagal menghapus artikel: ' + e.message);
+    }
+  });
+};
+
 window.openArticleReader = (articleId) => {
-  const art = mcpeArticlesData.find(a => a.id === articleId);
+  const allArticles = [...dynamicArticlesList, ...mcpeArticlesData];
+  const art = allArticles.find(a => a.id === articleId);
   if (!art) return;
   const modal = document.getElementById('screen-article-container');
   const imgEl = document.getElementById('article-reader-img');
   const titleEl = document.getElementById('article-reader-title');
   const bodyEl = document.getElementById('article-reader-body');
+  const srcWrap = document.getElementById('article-reader-source-wrap');
   const srcLink = document.getElementById('article-reader-source-link');
 
-  if (imgEl) imgEl.src = getArticleCover(art);
+  if (imgEl) imgEl.src = art.isDynamic ? art.coverImageUrl : getArticleCover(art);
   if (titleEl) titleEl.innerText = art.title;
 
-  let bodyHtml = (art.paragraphs || []).map(p => `<p style="margin-bottom:12px;">${escapeHtml(p)}</p>`).join('');
+  let bodyHtml = '';
+  if (art.isDynamic) {
+    const paras = String(art.description || '').split(/\n+/).filter(Boolean);
+    bodyHtml = paras.map(p => `<p style="margin-bottom:12px;">${escapeHtml(p)}</p>`).join('');
+  } else {
+    bodyHtml = (art.paragraphs || []).map(p => `<p style="margin-bottom:12px;">${escapeHtml(p)}</p>`).join('');
+  }
 
   if (Array.isArray(art.creators) && art.creators.length > 0) {
     bodyHtml += `<div style="display:flex; flex-direction:column; gap:10px; margin-top:12px; margin-bottom:16px;">`;
@@ -417,9 +558,33 @@ window.openArticleReader = (articleId) => {
   }
 
   if (bodyEl) bodyEl.innerHTML = bodyHtml;
-  if (srcLink) {
-    srcLink.href = art.sourceUrl;
-    srcLink.innerText = `${art.sourceLabel} (${art.sourceUrl})`;
+
+  // Tampilkan baris "Sumber: ..." HANYA kalau field sumber diisi
+  if (srcWrap && srcLink) {
+    if (art.isDynamic) {
+      const srcVal = (art.source || '').trim();
+      if (srcVal) {
+        srcWrap.style.display = 'block';
+        if (/^https?:\/\//i.test(srcVal)) {
+          srcLink.href = srcVal;
+          srcLink.style.pointerEvents = 'auto';
+          srcLink.innerText = srcVal;
+        } else {
+          srcLink.removeAttribute('href');
+          srcLink.style.pointerEvents = 'none';
+          srcLink.innerText = srcVal;
+        }
+      } else {
+        srcWrap.style.display = 'none';
+      }
+    } else if (art.sourceUrl) {
+      srcWrap.style.display = 'block';
+      srcLink.href = art.sourceUrl;
+      srcLink.style.pointerEvents = 'auto';
+      srcLink.innerText = `${art.sourceLabel} (${art.sourceUrl})`;
+    } else {
+      srcWrap.style.display = 'none';
+    }
   }
 
   if (modal) {
@@ -437,12 +602,12 @@ window.closeArticleReader = () => {
 function renderArticlesTab(container) {
   container.classList.remove('grid-mode');
   container.classList.add('articles-grid-layout');
-  let list = mcpeArticlesData;
+  let list = [...dynamicArticlesList, ...mcpeArticlesData];
   if (currentSearchQuery && currentSearchQuery.trim() !== '') {
     const q = currentSearchQuery.trim().toLowerCase();
     list = list.filter(a =>
-      a.title.toLowerCase().includes(q) ||
-      a.summary.toLowerCase().includes(q)
+      (a.title || '').toLowerCase().includes(q) ||
+      (a.summary || a.description || '').toLowerCase().includes(q)
     );
   }
   if (list.length === 0) {
@@ -451,12 +616,23 @@ function renderArticlesTab(container) {
   }
   let html = '';
   list.forEach(art => {
-    const coverSrc = getArticleCover(art);
+    const coverSrc = art.isDynamic ? art.coverImageUrl : getArticleCover(art);
+    const descText = art.isDynamic ? (art.description || '') : (art.summary || '');
     const miniCreatorsHtml = Array.isArray(art.creators)
       ? `<div class="article-creator-chip-row">${art.creators.map(c => `<img src="${c.avatar}" alt="${escapeHtml(c.name)}" class="article-creator-mini-avatar">`).join('')}</div>`
       : '';
-    const adminEditCoverBtn = (isAdmin && adminModeActive)
-      ? `<button type="button" class="btn btn-secondary" style="width:auto; padding:4px 8px; font-size:10px;" onclick="window.openEditArticleCover('${art.id}', event)">Edit Foto</button>`
+
+    let adminBtnHtml = '';
+    if (isAdmin && adminModeActive) {
+      if (art.isDynamic) {
+        adminBtnHtml = `<button type="button" class="btn btn-danger" style="width:auto; padding:4px 8px; font-size:10px;" onclick="window.deleteAdminArticle('${art.id}', '${escapeHtml(art.title)}', event)">Hapus</button>`;
+      } else {
+        adminBtnHtml = `<button type="button" class="btn btn-secondary" style="width:auto; padding:4px 8px; font-size:10px;" onclick="window.openEditArticleCover('${art.id}', event)">Edit Foto</button>`;
+      }
+    }
+
+    const sourceLineHtml = (art.isDynamic && art.source && art.source.trim() !== '')
+      ? `<div style="font-size:10px; color:var(--text-muted); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Sumber: ${escapeHtml(art.source.trim())}</div>`
       : '';
 
     html += `
@@ -467,11 +643,12 @@ function renderArticlesTab(container) {
         <div class="article-news-body">
           <div style="font-size:10px; color:var(--primary); font-weight:700;">${escapeHtml(art.badge || 'Artikel')}</div>
           <h3 class="article-news-title">${escapeHtml(art.title)}</h3>
-          <p class="article-news-summary">${escapeHtml(art.summary)}</p>
+          <p class="article-news-summary">${escapeHtml(descText)}</p>
           ${miniCreatorsHtml}
+          ${sourceLineHtml}
           <div class="article-news-footer">
             <span>Baca →</span>
-            ${adminEditCoverBtn}
+            ${adminBtnHtml}
           </div>
         </div>
       </article>`;
@@ -840,28 +1017,7 @@ window.handleDownload = async (url, itemId, event) => {
         finalUrl = finalUrl.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
     }
 
-    // Ekstrak link download langsung dari halaman MediaFire agar tidak membuka halaman web MediaFire
-    async function resolveDirectDownloadUrl(rawTarget) {
-        if (!rawTarget || !rawTarget.toLowerCase().includes('mediafire.com')) {
-            return rawTarget;
-        }
-        if (/^https?:\/\/download[^/]*\.mediafire\.com\//i.test(rawTarget)) {
-            return rawTarget;
-        }
-        try {
-            const pageResp = await fetch(rawTarget);
-            if (pageResp.ok) {
-                const htmlText = await pageResp.text();
-                const match = htmlText.match(/https?:\/\/download\d*\.mediafire\.com\/[^"'\s<>)]+/i);
-                if (match && match[0]) {
-                    return match[0].replace(/&amp;/g, '&');
-                }
-            }
-        } catch (mfErr) {}
-        return rawTarget;
-    }
-
-    finalUrl = await resolveDirectDownloadUrl(finalUrl);
+    const isMediaFireUrl = /https?:\/\/([^/]+\.)?mediafire\.com\//i.test(finalUrl);
 
     const matchedItem = globalAllItems.find(i => i.id === itemId || i.url_file === url);
     const sourceForExt = (finalUrl && !finalUrl.toLowerCase().includes('mediafire.com/file/')) ? finalUrl : url;
@@ -1028,6 +1184,30 @@ window.handleDownload = async (url, itemId, event) => {
         });
     }
 
+    if (isMediaFireUrl) {
+        // MediaFire tidak mengizinkan CORS dari browser -> wajib lewat proxy server /api/download agar langsung terunduh dengan progress %
+        try {
+            await fetchAndVerifyBinary(proxyUrl);
+        } catch (mfProxyErr) {
+            try {
+                await xhrDownloadWithPct(proxyUrl);
+            } catch (mfXhrErr) {
+                clearInterval(simTimer);
+                restoreBtn(150);
+                // Hanya buka tab baru jika proxy server benar-benar gagal total (MediaFire down / link invalid)
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = finalUrl;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => { if (a.parentNode) a.parentNode.removeChild(a); }, 500);
+            }
+        }
+        return;
+    }
+
     try {
         await fetchAndVerifyBinary(finalUrl);
     } catch (errDirect) {
@@ -1039,8 +1219,7 @@ window.handleDownload = async (url, itemId, event) => {
             } catch (errProxy) {
                 clearInterval(simTimer);
                 updateProgress(100);
-                // Jika server file memblokir akses langsung CORS (seperti tmpfiles.org/gofile.io untuk file besar),
-                // buka di tab baru agar halaman StecyMaster tidak tertimpa
+                // Hanya buka tab baru jika semua metode stream & proxy gagal total
                 const openUrl = finalUrl.includes('tmpfiles.org/dl/')
                     ? (finalUrl.endsWith('/' + downloadName) ? finalUrl : finalUrl + '/' + downloadName)
                     : finalUrl;
@@ -1701,6 +1880,32 @@ function rebuildAllItems() {
 }
 
 function fetchAllItemsAndRender() {
+  onValue(ref(db, 'articles'), (artSnap) => {
+    const list = [];
+    if (artSnap.exists()) {
+      artSnap.forEach(child => {
+        const val = child.val() || {};
+        list.push({
+          id: child.key,
+          isDynamic: true,
+          badge: 'Artikel',
+          title: val.title || 'Tanpa Judul',
+          description: val.description || '',
+          coverImageUrl: val.coverImageUrl || '',
+          source: val.source || '',
+          authorUid: val.authorUid || '',
+          authorName: val.authorName || 'Admin',
+          createdAt: val.createdAt || 0
+        });
+      });
+    }
+    list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    dynamicArticlesList = list;
+    if ((currentCategoryFilter || '').toLowerCase() === 'artikel') {
+      renderItemsToUI();
+    }
+  });
+
   onValue(ref(db, 'article_covers'), (aSnap) => {
     if (aSnap.exists()) {
       customArticleCovers = { ...customArticleCovers, ...aSnap.val() };
@@ -2739,20 +2944,36 @@ window.submitFeedback = async () => {
 };
 
 window.switchAdminTab = (tab) => {
+    if (!isAdmin || !adminModeActive) {
+        window.showModalAlert('Akses khusus Admin / Dev.');
+        window.switchScreen('screen-home');
+        return;
+    }
     const queueSection = document.getElementById('admin-queue-section');
+    const articleSection = document.getElementById('admin-article-section');
     const feedbackSection = document.getElementById('admin-feedback-section');
     const tabQueueBtn = document.getElementById('tab-admin-queue');
+    const tabArticleBtn = document.getElementById('tab-admin-article');
     const tabFeedbackBtn = document.getElementById('tab-admin-feedback');
+
+    [queueSection, articleSection, feedbackSection].forEach(sec => {
+        if (sec) sec.classList.add('hidden');
+    });
+    [tabQueueBtn, tabArticleBtn, tabFeedbackBtn].forEach(btn => {
+        if (btn) {
+            btn.classList.remove('btn-primary');
+            btn.classList.add('btn-secondary');
+        }
+    });
 
     if (tab === 'queue') {
         if (queueSection) queueSection.classList.remove('hidden');
-        if (feedbackSection) feedbackSection.classList.add('hidden');
         if (tabQueueBtn) { tabQueueBtn.classList.add('btn-primary'); tabQueueBtn.classList.remove('btn-secondary'); }
-        if (tabFeedbackBtn) { tabFeedbackBtn.classList.add('btn-secondary'); tabFeedbackBtn.classList.remove('btn-primary'); }
+    } else if (tab === 'article') {
+        if (articleSection) articleSection.classList.remove('hidden');
+        if (tabArticleBtn) { tabArticleBtn.classList.add('btn-primary'); tabArticleBtn.classList.remove('btn-secondary'); }
     } else {
-        if (queueSection) queueSection.classList.add('hidden');
         if (feedbackSection) feedbackSection.classList.remove('hidden');
-        if (tabQueueBtn) { tabQueueBtn.classList.add('btn-secondary'); tabQueueBtn.classList.remove('btn-primary'); }
         if (tabFeedbackBtn) { tabFeedbackBtn.classList.add('btn-primary'); tabFeedbackBtn.classList.remove('btn-secondary'); }
         loadAdminFeedback();
     }
