@@ -10,9 +10,12 @@
   <meta name="author" content="StecyMaster Forum">
   <meta name="google-site-verification" content="stecymaster-verification-placeholder">
   <link rel="canonical" href="https://stecy-master.web.id/">
-    <link rel="icon" type="image/png" href="/icons/icon.png">
-  <link rel="shortcut icon" type="image/png" href="/icons/icon.png">
-  <link rel="apple-touch-icon" href="/icons/icon.png">
+  <link rel="icon" href="/icons/icon.png" sizes="48x48" type="image/png">
+  <link rel="icon" href="/icons/icon.png" sizes="96x96" type="image/png">
+  <link rel="icon" href="/icons/icon.png" sizes="192x192" type="image/png">
+  <link rel="icon" href="/icons/icon.png" sizes="512x512" type="image/png">
+  <link rel="shortcut icon" href="/icons/icon.png" type="image/png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon.png">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#ff8c00">
   <meta name="application-name" content="StecyMaster">
@@ -48,7 +51,7 @@
           "name": "Stecymc",
           "alternateName": ["Saybatul Hamdi", "Hamdi", "@stecymc"],
           "sameAs": [
-            "https://www.youtube.com/@stecymc",
+            "https://www.youtube.com/@stecymc"
           ]
         },
         "sameAs": [
@@ -81,6 +84,27 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
 </head>
 <body>
+  <!-- WEB OFFLINE / CAPTIVE PORTAL SKELETON OVERLAY -->
+  <div id="web-offline-skeleton" class="web-offline-overlay hidden" role="status" aria-live="polite">
+    <div class="web-offline-topbar">
+      <div class="sk-box" style="width:34px; height:34px; border-radius:8px;"></div>
+      <div class="sk-box" style="width:130px; height:18px; border-radius:6px;"></div>
+    </div>
+    <div class="web-offline-banner">Tidak ada koneksi internet • Memeriksa jaringan...</div>
+    <div class="web-offline-body">
+      <div class="sk-box" style="width:100%; height:42px; border-radius:10px; margin-bottom:12px;"></div>
+      <div style="display:flex; gap:8px; margin-bottom:16px; overflow:hidden;">
+        <div class="sk-box" style="width:74px; height:28px; border-radius:14px; flex-shrink:0;"></div>
+        <div class="sk-box" style="width:74px; height:28px; border-radius:14px; flex-shrink:0;"></div>
+        <div class="sk-box" style="width:74px; height:28px; border-radius:14px; flex-shrink:0;"></div>
+        <div class="sk-box" style="width:74px; height:28px; border-radius:14px; flex-shrink:0;"></div>
+      </div>
+      <div class="sk-card"><div class="sk-box" style="width:64px; height:64px; border-radius:10px;"></div><div style="flex:1;"><div class="sk-box" style="width:80%; height:14px; border-radius:6px; margin-bottom:8px;"></div><div class="sk-box" style="width:45%; height:11px; border-radius:5px;"></div></div><div class="sk-box" style="width:44px; height:36px; border-radius:8px;"></div></div>
+      <div class="sk-card"><div class="sk-box" style="width:64px; height:64px; border-radius:10px;"></div><div style="flex:1;"><div class="sk-box" style="width:75%; height:14px; border-radius:6px; margin-bottom:8px;"></div><div class="sk-box" style="width:50%; height:11px; border-radius:5px;"></div></div><div class="sk-box" style="width:44px; height:36px; border-radius:8px;"></div></div>
+      <div class="sk-card"><div class="sk-box" style="width:64px; height:64px; border-radius:10px;"></div><div style="flex:1;"><div class="sk-box" style="width:85%; height:14px; border-radius:6px; margin-bottom:8px;"></div><div class="sk-box" style="width:40%; height:11px; border-radius:5px;"></div></div><div class="sk-box" style="width:44px; height:36px; border-radius:8px;"></div></div>
+    </div>
+  </div>
+
 
   <!-- Fallback iFrame untuk Download -->
   <iframe id="download-iframe" style="display:none;"></iframe>
