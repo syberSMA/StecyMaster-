@@ -2,6 +2,13 @@
 const ALLOWED_HOSTS = new Set([
   'files.catbox.moe',
   'litter.catbox.moe',
+  'tmpfiles.org',
+  'gofile.io',
+  'store1.gofile.io',
+  'store2.gofile.io',
+  'store3.gofile.io',
+  'store4.gofile.io',
+  'store5.gofile.io',
   'i.ibb.co',
   'i.ibb.co.com',
   'github.com',
@@ -11,8 +18,19 @@ const ALLOWED_HOSTS = new Set([
   'media.githubusercontent.com',
   'dropbox.com',
   'dl.dropboxusercontent.com',
-  'www.dropbox.com'
+  'www.dropbox.com',
+  'mediafire.com',
+  'www.mediafire.com'
 ]);
+
+const MEDIAFIRE_DOWNLOAD_SUBDOMAIN_RE = /^download\d*\.mediafire\.com$/i;
+
+function isAllowedDownloadHost(hostname) {
+  const h = (hostname || '').toLowerCase();
+  if (ALLOWED_HOSTS.has(h)) return true;
+  if (MEDIAFIRE_DOWNLOAD_SUBDOMAIN_RE.test(h)) return true;
+  return false;
+}
 
 const RATE_LIMIT_MAP = new Map();
 const WINDOW_MS = 60 * 1000;
@@ -54,6 +72,52 @@ function sanitizeFilename(rawName) {
   return clean;
 }
 
+const BROWSER_UA = 'Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+
+async function resolveMediaFireDirectUrl(pageUrl, signal) {
+  const pageRes = await fetch(pageUrl, {
+    signal,
+    redirect: 'follow',
+    headers: {
+      'User-Agent': BROWSER_UA,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'en-US,en;q=0.9'
+    }
+  });
+
+  if (!pageRes.ok) {
+    throw new Error('Gagal membuka halaman MediaFire (HTTP ' + pageRes.status + ')');
+  }
+
+  // Jika MediaFire langsung redirect ke binary file
+  const finalLandedUrl = pageRes.url || '';
+  if (finalLandedUrl) {
+    try {
+      const landedHost = new URL(finalLandedUrl).hostname;
+      if (MEDIAFIRE_DOWNLOAD_SUBDOMAIN_RE.test(landedHost)) {
+        return finalLandedUrl;
+      }
+    } catch {}
+  }
+
+  const html = await pageRes.text();
+
+  // Cari link download langsung MediaFire (download*.mediafire.com/...)
+  const directMatch = html.match(/https?:\/\/download\d*\.mediafire\.com\/[^"'\s<>)]+/i);
+  if (directMatch && directMatch[0]) {
+    return directMatch[0].replace(/&amp;/g, '&');
+  }
+
+  // Fallback pola href pada tombol downloadButton MediaFire
+  const btnHrefMatch = html.match(/id=["']downloadButton["'][^>]*href=["']([^"']+)["']/i) ||
+                       html.match(/href=["']([^"']+)["'][^>]*id=["']downloadButton["']/i);
+  if (btnHrefMatch && btnHrefMatch[1] && btnHrefMatch[1].startsWith('http')) {
+    return btnHrefMatch[1].replace(/&amp;/g, '&');
+  }
+
+  throw new Error('Link file asli MediaFire tidak ditemukan (file mungkin dihapus atau butuh verifikasi manual).');
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -78,36 +142,86 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Hanya URL HTTPS yang diizinkan" });
   }
 
-  if (isBlockedHostname(parsedUrl.hostname) || !ALLOWED_HOSTS.has(parsedUrl.hostname.toLowerCase())) {
+  const hostname = parsedUrl.hostname.toLowerCase();
+  if (isBlockedHostname(hostname) || !isAllowedDownloadHost(hostname)) {
     return res.status(403).json({ error: "Sumber URL tidak diizinkan oleh kebijakan keamanan" });
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 55000);
+
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20000);
-    const response = await fetch(parsedUrl.toString(), {
+    let targetFileUrl = parsedUrl.toString();
+
+    // Jika URL mengarah ke halaman MediaFire (www.mediafire.com / mediafire.com), scrape direct file URL di server
+    if (hostname === 'www.mediafire.com' || hostname === 'mediafire.com') {
+      targetFileUrl = await resolveMediaFireDirectUrl(targetFileUrl, controller.signal);
+      const resolvedParsed = new URL(targetFileUrl);
+      if (resolvedParsed.protocol !== 'https:' || isBlockedHostname(resolvedParsed.hostname) || !isAllowedDownloadHost(resolvedParsed.hostname)) {
+        clearTimeout(timeoutId);
+        return res.status(403).json({ error: "Host hasil ekstrak MediaFire tidak diizinkan" });
+      }
+    }
+
+    const response = await fetch(targetFileUrl, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; StecyMasterProxy/1.0)' }
+      redirect: 'follow',
+      headers: {
+        'User-Agent': BROWSER_UA,
+        'Accept': '*/*'
+      }
     });
-    clearTimeout(timeoutId);
 
     if (!response.ok) {
+      clearTimeout(timeoutId);
       return res.status(502).json({ error: 'Gagal mengambil file dari sumber: ' + response.status });
     }
 
-    const rawSegment = (typeof name === 'string' && name.trim()) ? name.trim() : (parsedUrl.pathname.split('/').pop() || 'download_stecymaster.zip');
-    const filename = sanitizeFilename(decodeURIComponent(rawSegment));
+    const upstreamContentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (upstreamContentType.includes('text/html') && !(name && String(name).toLowerCase().endsWith('.html'))) {
+      clearTimeout(timeoutId);
+      return res.status(502).json({ error: 'Sumber mengembalikan halaman HTML, bukan file binary.' });
+    }
 
-    const arrayBuf = await response.arrayBuffer();
-    const fileBuffer = Buffer.from(arrayBuf);
+    const resolvedPathname = (() => {
+      try { return new URL(targetFileUrl).pathname; } catch { return parsedUrl.pathname; }
+    })();
+    const rawSegment = (typeof name === 'string' && name.trim())
+      ? name.trim()
+      : (decodeURIComponent(resolvedPathname.split('/').pop() || '') || 'download_stecymaster.zip');
+    const filename = sanitizeFilename(rawSegment);
 
+    const upstreamLength = response.headers.get('content-length');
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
     res.setHeader('Content-Type', 'application/octet-stream');
-    res.setHeader('Content-Length', String(fileBuffer.length));
+    if (upstreamLength) {
+      res.setHeader('Content-Length', String(upstreamLength));
+    }
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Disposition');
+    res.status(200);
 
-    return res.status(200).send(fileBuffer);
-  } catch (error) {
-    return res.status(500).json({ error: "Terjadi kesalahan saat memproses unduhan." });
-  }
+    if (response.body && typeof response.body.getReader === 'function') {
+      const reader = response.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value && value.length > 0) {
+          res.write(Buffer.from(value));
+        }
       }
+      clearTimeout(timeoutId);
+      return res.end();
+    } else {
+      const arrayBuf = await response.arrayBuffer();
+      const fileBuffer = Buffer.from(arrayBuf);
+      if (!upstreamLength) {
+        res.setHeader('Content-Length', String(fileBuffer.length));
+      }
+      clearTimeout(timeoutId);
+      return res.send(fileBuffer);
+    }
+  } catch (error) {
+    clearTimeout(timeoutId);
+    return res.status(500).json({ error: error.message || "Terjadi kesalahan saat memproses unduhan." });
+  }
+}
