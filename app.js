@@ -959,12 +959,20 @@ window.handleDownload = async (url, itemId, event) => {
         window.openDialog('dialog-guest-download');
         return;
     }
-    if (!url || url === '#') return;
-    if (!allowClientAction('download', 1500)) return;
+    if (!url || url === '#') {
+        window.showModalAlert(currentLang === 'id' ? 'Link file unduhan tidak tersedia.' : 'Download link is not available.');
+        return;
+    }
+    if (!allowClientAction('download', 1200)) return;
 
-    const btn = event?.currentTarget || (typeof window !== 'undefined' && window.event ? window.event.currentTarget : null);
+    // Tangkap elemen tombol secara sinkron sebelum await apapun agar referensi tidak hilang
+    const rawTarget = (event && event.currentTarget)
+        || (event && event.target && event.target.closest ? event.target.closest('button') : null)
+        || (typeof window !== 'undefined' && window.event && window.event.currentTarget)
+        || document.getElementById('detail-download-btn');
+    const btn = rawTarget || null;
     const origHTML = btn ? btn.innerHTML : '';
-    const isCompact = btn && btn.classList.contains('btn-download-compact');
+    const isCompact = btn && btn.classList && btn.classList.contains('btn-download-compact');
 
     const updateProgress = (pct) => {
         if (!btn) return;
@@ -988,12 +996,34 @@ window.handleDownload = async (url, itemId, event) => {
         }, delayMs);
     };
 
+    const openTabWithPopupGuard = (targetUrl) => {
+        try {
+            const win = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+            if (!win || win.closed || typeof win.closed === 'undefined') {
+                window.showModalAlert(
+                    currentLang === 'id'
+                        ? 'Browser memblokir pop-up, silakan izinkan pop-up untuk situs ini atau tap tombol download sekali lagi.'
+                        : 'Browser blocked the pop-up, please allow pop-ups for this site or tap the download button again.'
+                );
+                return false;
+            }
+            return true;
+        } catch (popErr) {
+            window.showModalAlert(
+                currentLang === 'id'
+                    ? 'Browser memblokir pop-up, silakan izinkan pop-up untuk situs ini atau tap tombol download sekali lagi.'
+                    : 'Browser blocked the pop-up, please allow pop-ups for this site or tap the download button again.'
+            );
+            return false;
+        }
+    };
+
     if (url.startsWith('data:')) {
         let dataExt = 'bin';
         if (url.startsWith('data:application/javascript') || url.startsWith('data:text/javascript')) dataExt = 'js';
         else if (url.startsWith('data:application/zip') || url.startsWith('data:application/x-zip-compressed')) dataExt = 'zip';
         else if (url.startsWith('data:application/vnd.android.package-archive')) dataExt = 'apk';
-        const mItem = globalAllItems.find(i => i.id === itemId || i.url_file === url);
+        const mItem = globalAllItems.find(i => String(i.id) === String(itemId) || i.url_file === url);
         const baseTitle = ((mItem && mItem.title) ? mItem.title : 'downloaded_file')
             .replace(/\.[^/.]+$/, '')
             .replace(/[^a-zA-Z0-9._ -]/g, '')
@@ -1019,7 +1049,7 @@ window.handleDownload = async (url, itemId, event) => {
 
     const isMediaFireUrl = /https?:\/\/([^/]+\.)?mediafire\.com\//i.test(finalUrl);
 
-    const matchedItem = globalAllItems.find(i => i.id === itemId || i.url_file === url);
+    const matchedItem = globalAllItems.find(i => String(i.id) === String(itemId) || i.url_file === url);
     const sourceForExt = (finalUrl && !finalUrl.toLowerCase().includes('mediafire.com/file/')) ? finalUrl : url;
     const cleanPathPart = decodeURIComponent((sourceForExt.split('/').pop() || '').split('?')[0] || '');
     let rawExt = (cleanPathPart.includes('.') && !cleanPathPart.toLowerCase().endsWith('/file'))
@@ -1070,7 +1100,9 @@ window.handleDownload = async (url, itemId, event) => {
         updateProgress(simPct);
     }, 150);
 
-    const proxyUrl = '/api/download?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName);
+    const proxyQuery = '?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName);
+    const localProxyUrl = '/api/download' + proxyQuery;
+    const remoteVercelProxyUrl = 'https://stecymaster.vercel.app/api/download' + proxyQuery;
 
     const saveVerifiedBlob = (chunksOrBlob) => {
         const blob = Array.isArray(chunksOrBlob)
@@ -1185,24 +1217,20 @@ window.handleDownload = async (url, itemId, event) => {
     }
 
     if (isMediaFireUrl) {
-        // MediaFire tidak mengizinkan CORS dari browser -> wajib lewat proxy server /api/download agar langsung terunduh dengan progress %
+        // MediaFire wajib lewat proxy server /api/download agar langsung terunduh dengan progress % tanpa membuka halaman MediaFire
         try {
-            await fetchAndVerifyBinary(proxyUrl);
-        } catch (mfProxyErr) {
+            await fetchAndVerifyBinary(localProxyUrl);
+        } catch (localMfErr) {
             try {
-                await xhrDownloadWithPct(proxyUrl);
-            } catch (mfXhrErr) {
-                clearInterval(simTimer);
-                restoreBtn(150);
-                // Hanya buka tab baru jika proxy server benar-benar gagal total (MediaFire down / link invalid)
-                const a = document.createElement('a');
-                a.style.display = 'none';
-                a.href = finalUrl;
-                a.target = '_blank';
-                a.rel = 'noopener noreferrer';
-                document.body.appendChild(a);
-                a.click();
-                setTimeout(() => { if (a.parentNode) a.parentNode.removeChild(a); }, 500);
+                await fetchAndVerifyBinary(remoteVercelProxyUrl);
+            } catch (remoteMfErr) {
+                try {
+                    await xhrDownloadWithPct(localProxyUrl);
+                } catch (xhrMfErr) {
+                    clearInterval(simTimer);
+                    restoreBtn(150);
+                    openTabWithPopupGuard(finalUrl);
+                }
             }
         }
         return;
@@ -1215,25 +1243,18 @@ window.handleDownload = async (url, itemId, event) => {
             await xhrDownloadWithPct(finalUrl);
         } catch (errXhr) {
             try {
-                await fetchAndVerifyBinary(proxyUrl);
-            } catch (errProxy) {
-                clearInterval(simTimer);
-                updateProgress(100);
-                // Hanya buka tab baru jika semua metode stream & proxy gagal total
-                const openUrl = finalUrl.includes('tmpfiles.org/dl/')
-                    ? (finalUrl.endsWith('/' + downloadName) ? finalUrl : finalUrl + '/' + downloadName)
-                    : finalUrl;
-                const a = document.createElement('a');
-                a.style.display = 'none';
-                a.href = openUrl;
-                a.target = '_blank';
-                a.rel = 'noopener noreferrer';
-                document.body.appendChild(a);
-                a.click();
-                setTimeout(() => {
-                    if (a.parentNode) a.parentNode.removeChild(a);
-                    restoreBtn(450);
-                }, 600);
+                await fetchAndVerifyBinary(localProxyUrl);
+            } catch (errLocalProxy) {
+                try {
+                    await fetchAndVerifyBinary(remoteVercelProxyUrl);
+                } catch (errRemoteProxy) {
+                    clearInterval(simTimer);
+                    restoreBtn(150);
+                    const openUrl = finalUrl.includes('tmpfiles.org/dl/')
+                        ? (finalUrl.endsWith('/' + downloadName) ? finalUrl : finalUrl + '/' + downloadName)
+                        : finalUrl;
+                    openTabWithPopupGuard(openUrl);
+                }
             }
         }
     }
@@ -2087,12 +2108,31 @@ window.openDetail = async (itemId) => {
         const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
         actionContainer.innerHTML = `
         <div style="display:flex; width:100%; gap:10px;">
-             <button class="btn btn-primary" onclick="if(!currentUser){window.openDialog('dialog-guest-download');return;} window.handleDownload('${item.url_file}', '${item.id}', event)" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>
-             <button class="btn-star ${isVoted ? 'voted' : ''}" onclick="window.toggleVote('${item.id}')" style="padding:10px 16px;">
+             <button type="button" id="detail-download-btn" class="btn btn-primary" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>
+             <button type="button" class="btn-star ${isVoted ? 'voted' : ''}" onclick="window.toggleVote('${item.id}')" style="padding:10px 16px;">
                  ${starIconSVG} <span>${starsCount}</span>
              </button>
              ${adminActionHTML}
         </div>`;
+
+        const detailDlBtn = document.getElementById('detail-download-btn');
+        if (detailDlBtn) {
+            detailDlBtn.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                if (!currentUser) {
+                    window.openDialog('dialog-guest-download');
+                    return;
+                }
+                const latestItem = globalAllItems.find(i => String(i.id) === String(item.id)) || item;
+                const fileUrl = latestItem && latestItem.url_file ? String(latestItem.url_file).trim() : '';
+                if (!fileUrl || fileUrl === '#') {
+                    window.showModalAlert(currentLang === 'id' ? 'Link file unduhan untuk item ini belum tersedia.' : 'Download link is not available for this item.');
+                    return;
+                }
+                window.handleDownload(fileUrl, latestItem.id, { currentTarget: detailDlBtn });
+            });
+        }
     }
     window.applyTranslation();
 
