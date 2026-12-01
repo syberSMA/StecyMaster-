@@ -32,13 +32,13 @@
     "items_pending": {
       ".read": true,
       "$itemId": {
-        ".write": "auth != null && (!data.exists() ? (newData.child('uid').val() === auth.uid && newData.child('title').isString() && newData.child('title').val().length >= 2 && newData.child('title').val().length <= 120) : (data.child('uid').val() === auth.uid || root.child('admins/' + auth.uid).val() === true))"
+        ".write": "auth != null && (!data.exists() ? (newData.child('uid').val() === auth.uid && newData.child('title').isString() && newData.child('title').val().length >= 1 && newData.child('title').val().length <= 120) : (data.child('uid').val() === auth.uid || root.child('admins/' + auth.uid).val() === true))"
       }
     },
     "items_public": {
       ".read": true,
       "$itemId": {
-        ".write": "auth != null && (!data.exists() ? (root.child('admins/' + auth.uid).val() === true && newData.child('title').isString() && newData.child('title').val().length >= 2 && newData.child('title').val().length <= 120) : (data.child('uid').val() === auth.uid || root.child('admins/' + auth.uid).val() === true))",
+        ".write": "auth != null && (!data.exists() ? (root.child('admins/' + auth.uid).val() === true && newData.child('title').isString() && newData.child('title').val().length >= 1 && newData.child('title').val().length <= 120) : (data.child('uid').val() === auth.uid || root.child('admins/' + auth.uid).val() === true))",
         "votes": {
           "$voterUid": {
             ".write": "auth != null && auth.uid === $voterUid"
@@ -46,6 +46,11 @@
         },
         "stars": {
           ".write": "auth != null"
+        },
+        "downloadsData": {
+          "$voterUid": {
+            ".write": "auth != null && auth.uid === $voterUid"
+          }
         }
       }
     },
@@ -56,17 +61,29 @@
         }
       }
     },
+    "articles": {
+      ".read": true,
+      "$articleId": {
+        ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || root.child('profiles/' + auth.uid + '/role').val() === 'admin' || root.child('profiles/' + auth.uid + '/role').val() === 'dev')"
+      }
+    },
+    "article_covers": {
+      ".read": true,
+      "$articleId": {
+        ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || root.child('profiles/' + auth.uid + '/role').val() === 'admin' || root.child('profiles/' + auth.uid + '/role').val() === 'dev')"
+      }
+    },
     "comments": {
       "$itemId": {
         "$commentId": {
-          ".write": "auth != null && (!data.exists() ? (newData.child('uid').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 200) : (data.child('uid').val() === auth.uid || root.child('admins/' + auth.uid).val() === true))"
+          ".write": "auth != null && (!data.exists() ? (newData.child('uid').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 64) : (data.child('uid').val() === auth.uid || root.child('admins/' + auth.uid).val() === true))"
         }
       }
     },
     "feedback": {
       ".read": true,
       "$fbId": {
-        ".write": "auth != null && (!data.exists() ? (newData.child('uid').val() === auth.uid && newData.child('title').isString() && newData.child('title').val().length >= 2 && newData.child('title').val().length <= 140 && newData.child('desc').isString() && newData.child('desc').val().length >= 4 && newData.child('desc').val().length <= 2000) : (root.child('admins/' + auth.uid).val() === true))"
+        ".write": "auth != null && (!data.exists() ? (newData.child('uid').val() === auth.uid && newData.child('title').isString() && newData.child('title').val().length >= 1 && newData.child('title').val().length <= 140 && newData.child('desc').isString() && newData.child('desc').val().length >= 1 && newData.child('desc').val().length <= 2000) : (root.child('admins/' + auth.uid).val() === true))"
       }
     },
     "notifications": {
