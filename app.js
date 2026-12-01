@@ -1217,47 +1217,19 @@ window.handleDownload = async (url, itemId, event) => {
     }
 
     if (isMediaFireUrl) {
-        // Buka tab secara sinkron saat klik user (user-gesture aktif) sebagai cadangan bila MediaFire memblokir request server/IP datacenter
-        let reservedWin = null;
-        try {
-            reservedWin = window.open('', '_blank');
-        } catch (wErr) {
-            reservedWin = null;
-        }
-
-        const closeReservedWin = () => {
-            if (reservedWin && !reservedWin.closed) {
-                try { reservedWin.close(); } catch (e) {}
-            }
-        };
-
-        const routeReservedOrGuard = (targetLink) => {
-            clearInterval(simTimer);
-            restoreBtn(150);
-            if (reservedWin && !reservedWin.closed) {
-                try {
-                    reservedWin.location.replace(targetLink);
-                    return;
-                } catch (navErr) {
-                    try { reservedWin.close(); } catch (e) {}
-                }
-            }
-            openTabWithPopupGuard(targetLink);
-        };
-
+        // Download langsung di halaman yang sama lewat blob URL tanpa membuka tab about:blank
         try {
             await fetchAndVerifyBinary(localProxyUrl);
-            closeReservedWin();
         } catch (localMfErr) {
             try {
                 await fetchAndVerifyBinary(remoteVercelProxyUrl);
-                closeReservedWin();
             } catch (remoteMfErr) {
                 try {
                     await xhrDownloadWithPct(localProxyUrl);
-                    closeReservedWin();
                 } catch (xhrMfErr) {
-                    routeReservedOrGuard(finalUrl);
+                    clearInterval(simTimer);
+                    restoreBtn(150);
+                    openTabWithPopupGuard(finalUrl);
                 }
             }
         }
