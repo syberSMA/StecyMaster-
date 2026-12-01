@@ -1030,3 +1030,91 @@ body.light-theme .article-cover-wrap {
   background: var(--bg-elevated);
   border-radius: 10px;
 }
+
+/* === FIX KONTRAS TOMBOL HEADER / BACK / KELUAR DI MODE GELAP & TERANG === */
+.header-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 8px 12px !important;
+  border-radius: 10px;
+  background-color: var(--bg-elevated) !important;
+  color: #F3F4F6 !important;
+  border: 1px solid #4B5563 !important;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+.header-btn svg {
+  stroke: #F3F4F6 !important;
+  color: #F3F4F6 !important;
+}
+.header-btn:hover {
+  border-color: var(--primary) !important;
+  color: var(--primary) !important;
+}
+.header-btn:hover svg {
+  stroke: var(--primary) !important;
+}
+.header-btn:active {
+  transform: scale(0.94);
+}
+body.light-theme .header-btn {
+  background-color: #FFFFFF !important;
+  color: #111111 !important;
+  border: 2px solid #111111 !important;
+}
+body.light-theme .header-btn svg {
+  stroke: #111111 !important;
+}
+
+/* === WEB OFFLINE SKELETON OVERLAY (ORANGE ACCENT) === */
+.web-offline-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483600;
+  background: #141416;
+  display: flex;
+  flex-direction: column;
+}
+.web-offline-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: #1E1F24;
+  border-bottom: 1px solid #2E313A;
+}
+.web-offline-banner {
+  padding: 10px 14px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #FF8C00;
+  background: rgba(255, 140, 0, 0.12);
+  border-bottom: 1px solid rgba(255, 140, 0, 0.35);
+}
+.web-offline-body {
+  padding: 14px 16px;
+  flex: 1;
+  overflow: hidden;
+}
+.sk-box {
+  background: linear-gradient(90deg, #24262E 25%, #30333E 50%, #24262E 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+.sk-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: #1C1E24;
+  border: 1px solid #2E313A;
+}
