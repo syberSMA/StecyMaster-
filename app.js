@@ -785,26 +785,7 @@ window.handleDownload = async (url, itemId, event) => {
     if (!url || url === '#') return;
     if (!allowClientAction('download', 1500)) return;
 
-    const matchedItem = globalAllItems.find(i => i.id === itemId || i.url_file === url);
-    const sourceForExt = (finalUrl && !finalUrl.toLowerCase().includes('mediafire.com/file/')) ? finalUrl : url;
-    const cleanPathPart = decodeURIComponent((sourceForExt.split('/').pop() || '').split('?')[0] || '');
-    let rawExt = (cleanPathPart.includes('.') && !cleanPathPart.toLowerCase().endsWith('/file'))
-        ? (cleanPathPart.split('.').pop() || '')
-        : '';
-    rawExt = rawExt.replace(/[^a-zA-Z0-9]/g, '');
-    if (!rawExt || rawExt.length > 6) {
-        if (url.startsWith('data:application/javascript') || url.startsWith('data:text/javascript')) rawExt = 'js';
-        else if (url.startsWith('data:application/vnd.android.package-archive') || (matchedItem && (matchedItem.category || '').toLowerCase() === 'mcpe and craftman')) rawExt = 'apk';
-        else rawExt = 'zip';
-    }
-    const cleanItemTitle = ((matchedItem && matchedItem.title) ? matchedItem.title : (cleanPathPart || 'download'))
-        .replace(/\.[^/.]+$/, '')
-        .replace(/[^a-zA-Z0-9._ -]/g, '')
-        .trim()
-        .replace(/\s+/g, '_') || 'item';
-    const downloadName = `${cleanItemTitle}.${rawExt}`;
-
-    const btn = event?.currentTarget;
+    const btn = event?.currentTarget || (typeof window !== 'undefined' && window.event ? window.event.currentTarget : null);
     const origHTML = btn ? btn.innerHTML : '';
     const isCompact = btn && btn.classList.contains('btn-download-compact');
 
@@ -831,15 +812,26 @@ window.handleDownload = async (url, itemId, event) => {
     };
 
     if (url.startsWith('data:')) {
+        let dataExt = 'bin';
+        if (url.startsWith('data:application/javascript') || url.startsWith('data:text/javascript')) dataExt = 'js';
+        else if (url.startsWith('data:application/zip') || url.startsWith('data:application/x-zip-compressed')) dataExt = 'zip';
+        else if (url.startsWith('data:application/vnd.android.package-archive')) dataExt = 'apk';
+        const mItem = globalAllItems.find(i => i.id === itemId || i.url_file === url);
+        const baseTitle = ((mItem && mItem.title) ? mItem.title : 'downloaded_file')
+            .replace(/\.[^/.]+$/, '')
+            .replace(/[^a-zA-Z0-9._ -]/g, '')
+            .trim()
+            .replace(/\s+/g, '_') || 'downloaded_file';
+        const dataFileName = `${baseTitle}.${dataExt}`;
         if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
-            window.AndroidBridge.saveBase64File(url, downloadName);
+            window.AndroidBridge.saveBase64File(url, dataFileName);
         } else {
-            window.downloadBase64File(url, downloadName);
+            window.downloadBase64File(url, dataFileName);
         }
         return;
     }
 
-    let finalUrl = url.trim();
+    let finalUrl = String(url).trim();
     if (finalUrl.toLowerCase().includes('dropbox.com')) {
         finalUrl = finalUrl.replace('?dl=0', '?dl=1');
         if (!finalUrl.includes('?dl=1')) finalUrl += (finalUrl.includes('?') ? '&dl=1' : '?dl=1');
@@ -853,7 +845,6 @@ window.handleDownload = async (url, itemId, event) => {
         if (!rawTarget || !rawTarget.toLowerCase().includes('mediafire.com')) {
             return rawTarget;
         }
-        // Jika sudah berupa link download langsung (download*.mediafire.com)
         if (/^https?:\/\/download[^/]*\.mediafire\.com\//i.test(rawTarget)) {
             return rawTarget;
         }
@@ -871,6 +862,24 @@ window.handleDownload = async (url, itemId, event) => {
     }
 
     finalUrl = await resolveDirectDownloadUrl(finalUrl);
+
+    const matchedItem = globalAllItems.find(i => i.id === itemId || i.url_file === url);
+    const sourceForExt = (finalUrl && !finalUrl.toLowerCase().includes('mediafire.com/file/')) ? finalUrl : url;
+    const cleanPathPart = decodeURIComponent((sourceForExt.split('/').pop() || '').split('?')[0] || '');
+    let rawExt = (cleanPathPart.includes('.') && !cleanPathPart.toLowerCase().endsWith('/file'))
+        ? (cleanPathPart.split('.').pop() || '')
+        : '';
+    rawExt = rawExt.replace(/[^a-zA-Z0-9]/g, '');
+    if (!rawExt || rawExt.length > 6) {
+        if (matchedItem && (matchedItem.category || '').toLowerCase() === 'mcpe and craftman') rawExt = 'apk';
+        else rawExt = 'zip';
+    }
+    const cleanItemTitle = ((matchedItem && matchedItem.title) ? matchedItem.title : (cleanPathPart || 'download'))
+        .replace(/\.[^/.]+$/, '')
+        .replace(/[^a-zA-Z0-9._ -]/g, '')
+        .trim()
+        .replace(/\s+/g, '_') || 'item';
+    const downloadName = `${cleanItemTitle}.${rawExt}`;
 
     if (btn) {
         btn.classList.add('dl-btn-downloading');
@@ -3173,3 +3182,47 @@ window.translateDesc = async () => {
         }
     }
 };
+
+
+// ==========================================================
+// DETEKSI KONEKSI INTERNET NYATA (TERMASUK WIFI TANPA INTERNET)
+// ==========================================================
+(function initWebConnectivityGuard() {
+  const overlayEl = () => document.getElementById('web-offline-skeleton');
+  function setWebOfflineState(offline) {
+    const el = overlayEl();
+    if (!el) return;
+    if (offline) {
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+    }
+  }
+
+  async function verifyActualInternet() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setWebOfflineState(true);
+      return false;
+    }
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 4500);
+      await fetch('https://stetecymasterfire-default-rtdb.asia-southeast1.firebasedatabase.app/.json?shallow=true&t=' + Date.now(), {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ctrl.signal
+      });
+      clearTimeout(tid);
+      setWebOfflineState(false);
+      return true;
+    } catch (e) {
+      setWebOfflineState(true);
+      return false;
+    }
+  }
+
+  window.addEventListener('offline', () => setWebOfflineState(true));
+  window.addEventListener('online', () => { verifyActualInternet(); });
+  document.addEventListener('DOMContentLoaded', () => { verifyActualInternet(); });
+  setInterval(verifyActualInternet, 12000);
+})();
