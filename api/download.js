@@ -72,18 +72,25 @@ function sanitizeFilename(rawName) {
   return clean;
 }
 
-const BROWSER_UA = 'Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
+const MEDIAFIRE_HEADERS = {
+  'User-Agent': BROWSER_UA,
+  'Referer': 'https://www.mediafire.com/',
+  'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9,id;q=0.8'
+};
 
 async function resolveMediaFireDirectUrl(pageUrl, signal) {
+  console.log('[MediaFire Debug] Fetching page:', pageUrl);
   const pageRes = await fetch(pageUrl, {
     signal,
     redirect: 'follow',
-    headers: {
-      'User-Agent': BROWSER_UA,
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'Accept-Language': 'en-US,en;q=0.9'
-    }
+    headers: MEDIAFIRE_HEADERS
   });
+
+  const html = await pageRes.text();
+  const preview200 = html.slice(0, 200).replace(/\s+/g, ' ');
+  console.log('[MediaFire Debug] Status:', pageRes.status, '| Final URL:', pageRes.url, '| HTML[0..200]:', preview200);
 
   if (!pageRes.ok) {
     throw new Error('Gagal membuka halaman MediaFire (HTTP ' + pageRes.status + ')');
@@ -95,12 +102,11 @@ async function resolveMediaFireDirectUrl(pageUrl, signal) {
     try {
       const landedHost = new URL(finalLandedUrl).hostname;
       if (MEDIAFIRE_DOWNLOAD_SUBDOMAIN_RE.test(landedHost)) {
+        console.log('[MediaFire Debug] Resolved via redirect:', finalLandedUrl);
         return finalLandedUrl;
       }
     } catch {}
   }
-
-  const html = await pageRes.text();
 
   const normalizedHtml = html.replace(/\\\//g, '/');
 
