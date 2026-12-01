@@ -784,12 +784,15 @@
       <div style="width:24px;"></div>
     </header>
     
-    <div style="display:flex; gap:10px; padding:15px; background:var(--bg-surface); border-bottom: 1px solid var(--border-color);">
-        <button class="btn btn-primary" style="flex:1; padding:10px; font-size:12px;" onclick="window.switchAdminTab('queue')" id="tab-admin-queue">
+    <div style="display:flex; gap:8px; padding:14px 15px; background:var(--bg-surface); border-bottom: 1px solid var(--border-color);">
+        <button class="btn btn-primary" style="flex:1; padding:10px 8px; font-size:11px;" onclick="window.switchAdminTab('queue')" id="tab-admin-queue">
             <span data-i18n="review_queue">Antrean Review</span> (<span id="pending-count">0</span>)
         </button>
-        <button class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.switchAdminTab('feedback')" id="tab-admin-feedback">
-            Laporan Bug / Feedback
+        <button class="btn btn-secondary" style="flex:1; padding:10px 8px; font-size:11px;" onclick="window.switchAdminTab('article')" id="tab-admin-article">
+            Tulis Artikel
+        </button>
+        <button class="btn btn-secondary" style="flex:1; padding:10px 8px; font-size:11px;" onclick="window.switchAdminTab('feedback')" id="tab-admin-feedback">
+            Bug / Feedback
         </button>
     </div>
     
@@ -797,6 +800,34 @@
     <div id="admin-queue-section">
       <div id="pending-items-container" class="content-list" style="padding-top: 20px;">
         <p style="text-align:center; color: var(--text-muted);" data-i18n="no_queue">Tidak ada antrean.</p>
+      </div>
+    </div>
+
+    <!-- Tab Admin-Only: Tulis / Upload Artikel -->
+    <div id="admin-article-section" class="hidden" style="padding: 18px 18px 110px;">
+      <div style="background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px;">
+        <h3 class="font-bold text-primary" style="font-size: 16px; margin-bottom: 4px;">Tulis Artikel Baru</h3>
+        <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Publikasikan artikel atau berita komunitas MCPE langsung ke tab Artikel.</p>
+
+        <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Gambar Preview (Cover)*</label>
+        <div id="art-cover-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleAdminArticleCoverDrop(event)" style="border: 1.5px dashed var(--border-color); border-radius: 10px; padding: 14px; text-align: center; background: var(--bg-elevated); margin-bottom: 14px; cursor: pointer;" onclick="document.getElementById('art-upload-img-file').click()">
+          <img id="art-upload-img-preview" src="" alt="Preview Cover" style="display:none; width:100%; max-height:190px; object-fit:cover; border-radius:8px; margin-bottom:10px; border:1px solid var(--border-color);">
+          <div id="art-upload-img-placeholder" style="font-size:12px; color:var(--text-muted);">
+            <strong style="color:var(--primary);">Ketuk untuk pilih gambar</strong> atau drop gambar di sini (JPG/PNG/WEBP)
+          </div>
+          <input type="file" id="art-upload-img-file" accept="image/jpeg, image/png, image/webp" class="hidden" onchange="window.handleAdminArticleCoverSelect(event)">
+        </div>
+
+        <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Judul Artikel*</label>
+        <input type="text" id="art-upload-title" class="input-field text-selectable" placeholder="Masukkan judul artikel..." maxlength="160">
+
+        <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Deskripsi / Isi Artikel*</label>
+        <textarea id="art-upload-desc" rows="6" class="input-field text-selectable" placeholder="Tulis isi lengkap artikel atau berita di sini..."></textarea>
+
+        <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Sumber <span style="font-weight:normal; color:var(--text-muted);">(Opsional — kosongkan jika tidak ada)</span></label>
+        <input type="text" id="art-upload-source" class="input-field text-selectable" placeholder="Contoh: https://... atau nama sumber">
+
+        <button type="button" id="btn-submit-admin-article" class="btn btn-primary" onclick="window.submitAdminArticle()">Publikasikan Artikel</button>
       </div>
     </div>
 
