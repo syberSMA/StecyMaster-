@@ -102,17 +102,30 @@ async function resolveMediaFireDirectUrl(pageUrl, signal) {
 
   const html = await pageRes.text();
 
-  // Cari link download langsung MediaFire (download*.mediafire.com/...)
-  const directMatch = html.match(/https?:\/\/download\d*\.mediafire\.com\/[^"'\s<>)]+/i);
+  const normalizedHtml = html.replace(/\\\//g, '/');
+
+  // 1. Cari link download langsung MediaFire (download*.mediafire.com/...)
+  const directMatch = normalizedHtml.match(/https?:\/\/download\d*\.mediafire\.com\/[^"'\s<>)]+/i);
   if (directMatch && directMatch[0]) {
-    return directMatch[0].replace(/&amp;/g, '&');
+    return directMatch[0].replace(/^http:\/\//i, 'https://').replace(/&amp;/g, '&');
   }
 
-  // Fallback pola href pada tombol downloadButton MediaFire
-  const btnHrefMatch = html.match(/id=["']downloadButton["'][^>]*href=["']([^"']+)["']/i) ||
-                       html.match(/href=["']([^"']+)["'][^>]*id=["']downloadButton["']/i);
+  // 2. Cek atribut data-scrambled-url (Base64) pada tombol download MediaFire
+  const scrambledMatch = normalizedHtml.match(/data-scrambled-url=["']([A-Za-z0-9+/=]+)["']/i);
+  if (scrambledMatch && scrambledMatch[1]) {
+    try {
+      const decodedUrl = Buffer.from(scrambledMatch[1], 'base64').toString('utf8').trim();
+      if (/^https?:\/\/download\d*\.mediafire\.com\//i.test(decodedUrl)) {
+        return decodedUrl.replace(/^http:\/\//i, 'https://');
+      }
+    } catch {}
+  }
+
+  // 3. Fallback pola href pada tombol downloadButton MediaFire
+  const btnHrefMatch = normalizedHtml.match(/id=["']downloadButton["'][^>]*href=["']([^"']+)["']/i) ||
+                       normalizedHtml.match(/href=["']([^"']+)["'][^>]*id=["']downloadButton["']/i);
   if (btnHrefMatch && btnHrefMatch[1] && btnHrefMatch[1].startsWith('http')) {
-    return btnHrefMatch[1].replace(/&amp;/g, '&');
+    return btnHrefMatch[1].replace(/^http:\/\//i, 'https://').replace(/&amp;/g, '&');
   }
 
   throw new Error('Link file asli MediaFire tidak ditemukan (file mungkin dihapus atau butuh verifikasi manual).');
