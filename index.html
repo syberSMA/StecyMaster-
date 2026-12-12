@@ -853,7 +853,13 @@
     
     <!-- Tab Antrean Item Review -->
     <div id="admin-queue-section">
-      <div id="pending-items-container" class="content-list" style="padding-top: 20px;">
+      <div style="padding: 14px 15px 0;">
+        <button type="button" id="btn-admin-clean-broken" class="btn btn-secondary" style="padding: 10px 12px; font-size: 12px; border-color: var(--danger); color: var(--danger);" onclick="window.auditAndCleanBrokenItems()">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span>Audit &amp; Bersihkan Item Rusak ("Tanpa Judul")</span>
+        </button>
+      </div>
+      <div id="pending-items-container" class="content-list" style="padding-top: 14px;">
         <p style="text-align:center; color: var(--text-muted);" data-i18n="no_queue">Tidak ada antrean.</p>
       </div>
     </div>
