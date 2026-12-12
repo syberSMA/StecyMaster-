@@ -58,7 +58,7 @@
         },
         "sameAs": [
           "https://www.youtube.com/@stecymc",
-          "https://whatsapp.com/channel/0029VbDz79vFcow0kZYpNW3V",
+          "https://whatsapp.com/channel/0029VbBIniLGZNCsBjso3a35",
           "https://github.com/syberSMA/StecyMaster-"
         ]
       }
@@ -251,6 +251,10 @@
         <button class="btn btn-secondary" style="flex:1;" onclick="window.closeDialog('dialog-feedback')" data-i18n="cancel">Batal</button>
         <button class="btn btn-primary" style="flex:1;" id="btn-submit-feedback" onclick="window.submitFeedback()">Kirim Laporan</button>
       </div>
+      <div class="feedback-email-fallback">
+        Atau kirim langsung ke email:
+        <a href="mailto:cs.stecymaster@gmail.com">cs.stecymaster@gmail.com</a>
+      </div>
     </div>
   </div>
 
@@ -328,7 +332,7 @@
   <!-- MODAL DETAIL ITEM -->
   <div id="screen-detail-container">
         <div class="detail-header-img-wrapper skeleton">
-             <button class="detail-close-btn" onclick="document.getElementById('screen-detail-container').classList.remove('active'); document.body.classList.remove('modal-open');">
+             <button class="detail-close-btn" onclick="window.closeDetail()">
                  <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
              </button>
              <img id="detail-img" src="" class="lazy-img" alt="Preview" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
@@ -456,12 +460,8 @@
         <span data-i18n="nav_help">Lapor Bug / Feedback</span>
       </li>
 
-      <li onclick="window.open('https://whatsapp.com/channel/0029VbDz79vFcow0kZYpNW3V', '_blank')">
-        <!-- LOGO RESMI WHATSAPP BERWARNA (SVG VEKTOR) -->
-        <svg class="sidebar-brand-icon" viewBox="0 0 32 32" aria-hidden="true">
-          <circle cx="16" cy="16" r="15" fill="#25D366"/>
-          <path fill="#FFFFFF" d="M23.5 19.6c-.3-.2-2-.98-2.3-1.1-.3-.12-.52-.18-.75.17-.22.34-.86 1.09-1.06 1.31-.2.22-.4.25-.74.08-.34-.17-1.44-.53-2.74-1.7-1.01-.9-1.7-2.02-1.9-2.36-.2-.34-.02-.52.15-.7.15-.15.34-.4.51-.6.17-.2.23-.34.34-.57.11-.22.06-.42-.03-.6-.08-.17-.75-1.8-1.03-2.46-.27-.65-.55-.56-.75-.57h-.64c-.22 0-.58.08-.89.42-.31.34-1.17 1.14-1.17 2.78s1.2 3.22 1.37 3.45c.17.22 2.36 3.6 5.71 5.05.8.34 1.42.55 1.9.7.8.25 1.53.22 2.11.13.64-.1 1.98-.81 2.26-1.59.28-.78.28-1.45.2-1.59-.08-.14-.3-.22-.64-.4z"/>
-        </svg>
+      <li onclick="window.open('https://whatsapp.com/channel/0029VbBIniLGZNCsBjso3a35', '_blank')">
+        <img src="assets/icon/wa.png" alt="WhatsApp" class="sidebar-brand-icon" style="border-radius:5px; object-fit:cover;">
         <span data-i18n="wa_channel">Channel WhatsApp</span>
       </li>
     </ul>
@@ -694,7 +694,7 @@
                 <svg class="icon icon-sm acc-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
             <div class="settings-accordion-body">
-                <label class="form-label" style="display:block; text-align:left; font-size:11px; color:var(--text-muted); margin-bottom:6px;" data-i18n="change_user">Ganti Username (Batas 1x / 30 Hari):</label>
+                <label id="label-change-username" class="form-label" style="display:block; text-align:left; font-size:11px; color:var(--text-muted); margin-bottom:6px;" data-i18n="change_user">Ganti Username (Batas 1x / 30 Hari):</label>
                 <div class="flex" style="gap:8px; margin-bottom:6px;">
                    <input type="text" id="input-self-username" class="input-field text-selectable" style="padding:10px; font-size:12px; margin:0; flex:1;">
                    <button class="btn btn-secondary" style="padding:10px 14px; font-size:12px; width:auto;" onclick="window.changeUsernameSettings()" data-i18n="btn_change">Ubah</button>
@@ -840,7 +840,7 @@
             Tulis Artikel
         </button>
         <button class="btn btn-secondary" style="padding:9px 8px; font-size:11px;" onclick="window.switchAdminTab('feedback')" id="tab-admin-feedback">
-            Bug / Feedback
+            Bug / Feedback (<span id="feedback-count">0</span>)
         </button>
     </div>
     
