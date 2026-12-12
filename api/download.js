@@ -167,7 +167,7 @@ export default async function handler(req, res) {
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 55000);
+  const timeoutId = setTimeout(() => controller.abort(), 180000);
 
   try {
     let targetFileUrl = parsedUrl.toString();
@@ -219,14 +219,26 @@ export default async function handler(req, res) {
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Disposition');
     res.status(200);
 
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') {
+      res.flushHeaders();
+    }
+
     if (response.body && typeof response.body.getReader === 'function') {
       const reader = response.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value && value.length > 0) {
-          res.write(Buffer.from(value));
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.length > 0) {
+            const ok = res.write(Buffer.from(value));
+            if (!ok) {
+              await new Promise((resolve) => res.once('drain', resolve));
+            }
+          }
         }
+      } finally {
+        try { reader.releaseLock(); } catch {}
       }
       clearTimeout(timeoutId);
       return res.end();
