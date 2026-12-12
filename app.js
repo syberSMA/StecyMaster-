@@ -862,17 +862,68 @@ function formatDate(timestamp) {
 // ==========================================================
 const ScrollLock = (() => {
     const activeKeys = new Set();
-    let savedScrollY = 0;
+    let touchStartY = 0;
+
+    const SCROLLABLE_MODAL_SEL = '.side-drawer.active, .bottom-sheet-overlay.active .bottom-sheet, .dialog-box.active, #screen-detail-container.active, #screen-article-container';
+
+    function findAllowedScrollContainer(target) {
+        if (!target || typeof target.closest !== 'function') return null;
+        const container = target.closest(SCROLLABLE_MODAL_SEL);
+        if (!container) return null;
+        // Untuk #screen-article-container, pastikan sedang tampil
+        if (container.id === 'screen-article-container' && container.style.display !== 'flex') return null;
+        return container;
+    }
+
+    function onTouchStart(e) {
+        if (activeKeys.size === 0) return;
+        if (e.touches && e.touches.length > 0) {
+            touchStartY = e.touches[0].clientY;
+        }
+    }
+
+    function onTouchMove(e) {
+        if (activeKeys.size === 0) return;
+        const container = findAllowedScrollContainer(e.target);
+        if (!container) {
+            e.preventDefault();
+            return;
+        }
+        const scrollable = container.scrollHeight > container.clientHeight + 1;
+        if (!scrollable) {
+            e.preventDefault();
+            return;
+        }
+        if (e.touches && e.touches.length > 0) {
+            const curY = e.touches[0].clientY;
+            const dy = curY - touchStartY;
+            const atTop = container.scrollTop <= 0 && dy > 0;
+            const atBottom = (container.scrollTop + container.clientHeight >= container.scrollHeight - 1) && dy < 0;
+            if (atTop || atBottom) {
+                e.preventDefault();
+            }
+        }
+    }
+
+    function onWheel(e) {
+        if (activeKeys.size === 0) return;
+        const container = findAllowedScrollContainer(e.target);
+        if (!container || container.scrollHeight <= container.clientHeight + 1) {
+            e.preventDefault();
+        }
+    }
+
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('wheel', onWheel, { passive: false });
 
     function lock(key) {
         if (!key) return;
         const wasEmpty = activeKeys.size === 0;
         activeKeys.add(key);
         if (wasEmpty) {
-            savedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
             document.documentElement.classList.add('scroll-locked');
             document.body.classList.add('scroll-locked', 'modal-open');
-            document.body.style.top = `-${savedScrollY}px`;
         }
     }
 
@@ -884,33 +935,9 @@ const ScrollLock = (() => {
             document.documentElement.classList.remove('scroll-locked', 'drawer-open');
             document.body.classList.remove('scroll-locked', 'modal-open', 'drawer-open');
             document.body.style.top = '';
-            window.scrollTo(0, savedScrollY);
         }
     }
 
-    function bindBackdropGuards() {
-        const overlayIds = ['drawer-overlay', 'bottom-sheet-overlay', 'file-picker-sheet-overlay'];
-        overlayIds.forEach(oid => {
-            const ov = document.getElementById(oid);
-            if (!ov || ov.dataset.lockGuardBound) return;
-            ov.dataset.lockGuardBound = '1';
-            ov.addEventListener('touchmove', (e) => {
-                // Izinkan scroll hanya jika jari berada di dalam panel konten yang bisa di-scroll
-                if (e.target === ov) {
-                    e.preventDefault();
-                }
-            }, { passive: false });
-        });
-        const dlgOverlay = document.querySelector('#dialogLayer .dialog-overlay');
-        if (dlgOverlay && !dlgOverlay.dataset.lockGuardBound) {
-            dlgOverlay.dataset.lockGuardBound = '1';
-            dlgOverlay.addEventListener('touchmove', (e) => {
-                e.preventDefault();
-            }, { passive: false });
-        }
-    }
-
-    document.addEventListener('DOMContentLoaded', bindBackdropGuards);
     return { lock, unlock, isLocked: () => activeKeys.size > 0 };
 })();
 window.ScrollLock = ScrollLock;
@@ -1779,7 +1806,7 @@ function getVerifiedBadge(isVerified) {
     return `<span class="badge-verified-svg" title="Verified" aria-label="Verified"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L14.6 4.1L17.9 3.8L19.1 6.9L21.9 8.7L21.1 12L21.9 15.3L19.1 17.1L17.9 20.2L14.6 19.9L12 22L9.4 19.9L6.1 20.2L4.9 17.1L2.1 15.3L2.9 12L2.1 8.7L4.9 6.9L6.1 3.8L9.4 4.1L12 2Z" fill="#1D9BF0"/><path d="M8.6 12.2L10.9 14.5L15.6 9.8" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
 }
 
-function getRoleBadge(role) {
+function getRoleBadge(role, isVerified = false) {
     const r = String(role || '').toLowerCase();
     if (r === 'official' || r === 'system') {
         return `<span class="badge-role badge-official"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg> Official</span>`;
@@ -1787,17 +1814,26 @@ function getRoleBadge(role) {
     if ((r === 'admin' || r === 'dev') && adminModeActive) {
         return `<span class="badge-role badge-dev"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg> Dev</span>`;
     }
+    if (isVerified) {
+        return `<span class="badge-role badge-official"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg> Official</span>`;
+    }
     return `<span class="badge-role badge-user"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg> User</span>`;
 }
 
 function updateCurrentUserProfileDisplay(pData) {
     if (!pData) return;
-    const verifiedSvg = getVerifiedBadge(!!pData.verified);
+    const isVer = !!pData.verified;
+    const verifiedSvg = getVerifiedBadge(isVer);
     const unameHtml = `${escapeHtml(pData.username || currentUsername || 'User')}${verifiedSvg}`;
     const profNameEl = document.getElementById('profile-name');
     const sideNameEl = document.getElementById('sidebar-name');
     if (profNameEl) profNameEl.innerHTML = unameHtml;
     if (sideNameEl) sideNameEl.innerHTML = unameHtml;
+    const roleHtml = getRoleBadge(pData.role, isVer);
+    const profRoleBadge = document.getElementById('profile-role-badge');
+    const sideRoleBadge = document.getElementById('sidebar-role');
+    if (profRoleBadge) profRoleBadge.innerHTML = roleHtml;
+    if (sideRoleBadge) sideRoleBadge.innerHTML = roleHtml;
 }
 
 function updateAdminStatsUI() {
@@ -1855,7 +1891,7 @@ function renderAdminUsersList() {
                     <div style="font-size:13.5px; font-weight:700; color:var(--text-main); display:flex; align-items:center; flex-wrap:wrap;">
                         <span>${escapeHtml(u.username)}</span>${vBadge}
                     </div>
-                    <div style="font-size:11px; color:var(--text-muted);">${escapeHtml(u.role)}</div>
+                    <div style="margin-top:3px;">${getRoleBadge(u.role, u.verified)}</div>
                 </div>
             </div>
             <button type="button" class="${btnCls}" onclick="window.toggleUserVerified('${u.uid}', ${u.verified ? 'false' : 'true'})">
@@ -1985,8 +2021,14 @@ window.toggleAdminMode = () => {
     adminModeActive = !adminModeActive;
     sessionStorage.setItem('adminMode', adminModeActive);
     updateHeaderAuthUI();
+    if (currentUser && allProfilesMap[currentUser.uid]) {
+        updateCurrentUserProfileDisplay(allProfilesMap[currentUser.uid]);
+    }
     renderItemsToUI();
-    if (adminModeActive && isAdmin) loadPendingItems();
+    if (adminModeActive && isAdmin) {
+        loadPendingItems();
+        loadAdminFeedback();
+    }
 };
 
 let splashTimeout = setTimeout(() => {
@@ -2026,7 +2068,7 @@ async function proceedToHome(user, pData) {
          if (profImgEl) profImgEl.src = dp; 
          if (sideImgEl) sideImgEl.src = dp;
          
-         const roleB = getRoleBadge(pData.role);
+         const roleB = getRoleBadge(pData.role, !!pData.verified);
          if (profRoleBadge) profRoleBadge.innerHTML = roleB; 
          if (sideRoleBadge) sideRoleBadge.innerHTML = roleB;
          
@@ -2469,11 +2511,18 @@ function startProfilesRealtimeListener() {
       if (detailOpen) {
         const it = globalAllItems.find(i => i.id === currentDetailItemId);
         if (it && it.uid && allProfilesMap[it.uid]) {
+          const prof = allProfilesMap[it.uid];
+          const isVer = !!prof.verified;
           const nameEl = document.getElementById('detail-uploader-name');
+          const badgeEl = document.getElementById('detail-uploader-badge');
           if (nameEl) {
-            nameEl.innerHTML = `${escapeHtml(it.username || allProfilesMap[it.uid].username || 'System')}${getVerifiedBadge(!!allProfilesMap[it.uid].verified)}`;
+            nameEl.innerHTML = `${escapeHtml(prof.username || it.username || 'StecyMaster Official')}${getVerifiedBadge(isVer)}`;
+          }
+          if (badgeEl) {
+            badgeEl.innerHTML = getRoleBadge(prof.role, isVer);
           }
         }
+        loadComments(currentDetailItemId);
       }
     }
   });
@@ -2751,7 +2800,7 @@ window.openDetail = async (itemId) => {
          }
     }
 
-    const badgeEl = document.getElementById('detail-uploader-badge'); if (badgeEl) badgeEl.innerHTML = getRoleBadge(uploaderRole);
+    const badgeEl = document.getElementById('detail-uploader-badge'); if (badgeEl) badgeEl.innerHTML = getRoleBadge(uploaderRole, uploaderVerified);
     const avatarEl = document.getElementById('detail-uploader-avatar'); if (avatarEl) avatarEl.src = avatarUrl;
     if (nameEl) nameEl.innerHTML = `${escapeHtml(displayUploaderName)}${getVerifiedBadge(uploaderVerified)}`;
     
@@ -2768,7 +2817,7 @@ window.openDetail = async (itemId) => {
 
     let adminActionHTML = '';
     if (isAdmin && adminModeActive) {
-        adminActionHTML = `<button class="btn btn-danger" onclick="window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', 'Approved'); window.document.getElementById('screen-detail-container').classList.remove('active'); document.body.style.overflow='';" style="flex:1;">Hapus</button>`;
+        adminActionHTML = `<button class="btn btn-danger" onclick="window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', 'Approved'); window.closeDetail();" style="flex:1;">Hapus</button>`;
     }
 
     if (actionContainer) {
@@ -4045,8 +4094,8 @@ function loadComments(itemId) {
             const cachedProfile = allProfilesMap[comment.uid] || globalProfilesCache[comment.uid];
             if (cachedProfile) {
                 avatarUrl = cachedProfile.avatar || avatarUrl;
-                roleBadge = getRoleBadge(cachedProfile.role);
                 isVerifiedUser = !!cachedProfile.verified;
+                roleBadge = getRoleBadge(cachedProfile.role, isVerifiedUser);
             } else {
                 try {
                     const pSnap = await get(ref(db, `profiles/${comment.uid}`));
@@ -4055,8 +4104,8 @@ function loadComments(itemId) {
                         globalProfilesCache[comment.uid] = p;
                         allProfilesMap[comment.uid] = p;
                         avatarUrl = p.avatar || avatarUrl;
-                        roleBadge = getRoleBadge(p.role);
                         isVerifiedUser = !!p.verified;
+                        roleBadge = getRoleBadge(p.role, isVerifiedUser);
                     }
                 } catch (e) {}
             }
