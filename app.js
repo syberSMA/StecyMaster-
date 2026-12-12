@@ -1346,6 +1346,10 @@ const DownloadManager = (() => {
     }
 
     async function start(url, itemId, triggerBtn) {
+        if (!isValidDownloadUrl(url)) {
+            window.showModalAlert(currentLang === 'id' ? 'File tidak tersedia.' : 'File is not available.');
+            return;
+        }
         const existingActive = Array.from(tasks.values()).find(
             t => t.status === 'downloading' && (String(t.itemId) === String(itemId) || t.rawUrl === url)
         );
@@ -1437,7 +1441,7 @@ const DownloadManager = (() => {
             return;
         }
 
-        const proxyQuery = '?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName);
+        const proxyQuery = '?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName) + '&itemId=' + encodeURIComponent(String(task.itemId || ''));
         const localProxyUrl = '/api/download' + proxyQuery;
         const remoteVercelProxyUrl = 'https://stecymaster.vercel.app/api/download' + proxyQuery;
 
@@ -1557,8 +1561,8 @@ window.handleDownload = async (url, itemId, event) => {
         window.openDialog('dialog-guest-download');
         return;
     }
-    if (!url || url === '#') {
-        window.showModalAlert(currentLang === 'id' ? 'Link file unduhan tidak tersedia.' : 'Download link is not available.');
+    if (!isValidDownloadUrl(url)) {
+        window.showModalAlert(currentLang === 'id' ? 'File tidak tersedia.' : 'File is not available.');
         return;
     }
     if (!allowClientAction('download_' + (itemId || url), 900)) return;
@@ -2477,17 +2481,97 @@ window.setCategoryFilter = (category, btnElement) => {
 let latestDynamicItems = [];
 let latestStaticVotes = {};
 
+const OFFICIAL_ITEM_CATEGORIES_LOWER = new Set([
+    'mod',
+    'texture',
+    'map',
+    'launcher',
+    'plugin server',
+    'mcpe and craftman',
+    'server'
+]);
+
+function isValidDownloadUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return false;
+    const s = rawUrl.trim();
+    if (!s || s === '#' || s.toLowerCase() === 'undefined' || s.toLowerCase() === 'null') return false;
+    if (s.startsWith('data:') && s.includes(';base64,') && s.length > 32) return true;
+    try {
+        const u = new URL(s);
+        return (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname && u.hostname.includes('.');
+    } catch {
+        return false;
+    }
+}
+
+function isValidPreviewUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return false;
+    const s = rawUrl.trim();
+    if (!s || s === '#' || s.toLowerCase() === 'undefined' || s.toLowerCase() === 'null') return false;
+    if (s.toLowerCase().includes('via.placeholder.com')) return false;
+    if (s.startsWith('data:image/') || s.startsWith('data:video/')) return s.includes(';base64,') && s.length > 32;
+    if (s.startsWith('assets/') || s.startsWith('icons/') || s.startsWith('./') || s.startsWith('/')) return true;
+    try {
+        const u = new URL(s);
+        return (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname;
+    } catch {
+        return false;
+    }
+}
+
+function getItemValidationErrors(item) {
+    const reasons = [];
+    if (!item || typeof item !== 'object') {
+        return ['Objek item kosong/tidak valid'];
+    }
+    const title = typeof item.title === 'string' ? item.title.trim() : '';
+    const titleLower = title.toLowerCase();
+    if (!title || titleLower === 'tanpa judul' || titleLower === 'undefined' || titleLower === 'null') {
+        reasons.push('Judul kosong/tidak valid');
+    }
+
+    const cat = typeof item.category === 'string' ? item.category.trim() : '';
+    const catLower = cat.toLowerCase();
+    if (!cat || !OFFICIAL_ITEM_CATEGORIES_LOWER.has(catLower)) {
+        reasons.push(`Kategori tidak resmi ("${cat || 'kosong'}")`);
+    }
+
+    if (!isValidPreviewUrl(item.url_img)) {
+        reasons.push('Gambar preview kosong/placeholder');
+    }
+
+    if (catLower === 'server') {
+        const hasIp = (typeof item.server_ip === 'string' && item.server_ip.trim().length > 0)
+            || (typeof item.version === 'string' && /[.:]/.test(item.version.trim()));
+        if (!hasIp) {
+            reasons.push('IP Server kosong');
+        }
+    } else {
+        if (!isValidDownloadUrl(item.url_file)) {
+            reasons.push('url_file kosong/tidak valid');
+        }
+    }
+    return reasons;
+}
+
+function isValidCatalogItem(item) {
+    return getItemValidationErrors(item).length === 0;
+}
+
 function rebuildAllItems() {
-    const mergedStatic = staticItems.map(st => {
-        const vMap = latestStaticVotes[st.id] || {};
-        const vCount = Object.keys(vMap).length;
-        return {
-            ...st,
-            votes: vMap,
-            stars: Math.max(st.stars || 0, vCount)
-        };
-    });
-    globalAllItems = [...mergedStatic, ...latestDynamicItems];
+    const mergedStatic = staticItems
+        .map(st => {
+            const vMap = latestStaticVotes[st.id] || {};
+            const vCount = Object.keys(vMap).length;
+            return {
+                ...st,
+                votes: vMap,
+                stars: Math.max(st.stars || 0, vCount)
+            };
+        })
+        .filter(isValidCatalogItem);
+    const cleanDynamic = latestDynamicItems.filter(isValidCatalogItem);
+    globalAllItems = [...mergedStatic, ...cleanDynamic];
     renderItemsToUI();
     hideSplashScreen();
 }
@@ -2581,15 +2665,17 @@ function fetchAllItemsAndRender() {
     if (snapshot.exists()) {
         snapshot.forEach(child => {
             const val = child.val();
-            const vMap = val.votes || {};
-            const vCount = Object.keys(vMap).length;
-            dynamicItems.push({
+            if (!val || typeof val !== 'object') return;
+            const candidate = {
                 id: child.key,
                 source: 'firebase',
                 ...val,
-                votes: vMap,
-                stars: typeof val.stars === 'number' ? val.stars : vCount
-            });
+                votes: val.votes || {},
+                stars: typeof val.stars === 'number' ? val.stars : Object.keys(val.votes || {}).length
+            };
+            // Abaikan data rusak/ghost node (misal hanya berisi votes/stars tanpa title/category/url_file)
+            if (!isValidCatalogItem(candidate)) return;
+            dynamicItems.push(candidate);
         });
     }
     latestDynamicItems = dynamicItems;
@@ -2706,7 +2792,7 @@ window.toggleVote = async (itemId) => {
         return;
     }
     const item = globalAllItems.find(i => i.id === itemId);
-    if (!item) return;
+    if (!item || !isValidCatalogItem(item)) return;
 
     const isStatic = item.source === 'github' || String(itemId).startsWith('git_');
 
@@ -2763,7 +2849,7 @@ window.toggleVote = async (itemId) => {
 
 
 window.openDetail = async (itemId) => {
-    const item = globalAllItems.find(i => i.id === itemId); if (!item) return;
+    const item = globalAllItems.find(i => i.id === itemId); if (!item || !isValidCatalogItem(item)) return;
     currentDetailItemId = itemId;
     if ((item.category || '').toLowerCase() === 'server') return;
 
@@ -2821,10 +2907,17 @@ window.openDetail = async (itemId) => {
     }
 
     if (actionContainer) {
-        const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
+        const hasValidFile = isValidDownloadUrl(item.url_file);
+        const textDl = hasValidFile
+            ? (currentLang === 'id' ? 'Unduh' : 'Download')
+            : (currentLang === 'id' ? 'File tidak tersedia' : 'File unavailable');
+        const dlBtnHtml = hasValidFile
+            ? `<button type="button" id="detail-download-btn" data-dl-item-id="${item.id}" class="btn btn-primary" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>`
+            : `<button type="button" id="detail-download-btn" class="btn btn-secondary" disabled style="flex:2; opacity:0.55; cursor:not-allowed;"><span>${textDl}</span></button>`;
+
         actionContainer.innerHTML = `
         <div style="display:flex; width:100%; gap:10px;">
-             <button type="button" id="detail-download-btn" data-dl-item-id="${item.id}" class="btn btn-primary" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>
+             ${dlBtnHtml}
              <button type="button" class="btn-star ${isVoted ? 'voted' : ''}" onclick="window.toggleVote('${item.id}')" style="padding:10px 16px;">
                  ${starIconSVG} <span>${starsCount}</span>
              </button>
@@ -2832,7 +2925,7 @@ window.openDetail = async (itemId) => {
         </div>`;
 
         const detailDlBtn = document.getElementById('detail-download-btn');
-        if (detailDlBtn) {
+        if (detailDlBtn && hasValidFile) {
             detailDlBtn.addEventListener('click', (ev) => {
                 ev.preventDefault();
                 ev.stopPropagation();
@@ -2842,8 +2935,8 @@ window.openDetail = async (itemId) => {
                 }
                 const latestItem = globalAllItems.find(i => String(i.id) === String(item.id)) || item;
                 const fileUrl = latestItem && latestItem.url_file ? String(latestItem.url_file).trim() : '';
-                if (!fileUrl || fileUrl === '#') {
-                    window.showModalAlert(currentLang === 'id' ? 'Link file unduhan untuk item ini belum tersedia.' : 'Download link is not available for this item.');
+                if (!isValidDownloadUrl(fileUrl)) {
+                    window.showModalAlert(currentLang === 'id' ? 'File tidak tersedia.' : 'File is not available.');
                     return;
                 }
                 window.handleDownload(fileUrl, latestItem.id, { currentTarget: detailDlBtn });
@@ -2892,7 +2985,7 @@ function renderItemsToUI() {
     return;
   }
 
-  let displayItems = globalAllItems;
+  let displayItems = globalAllItems.filter(isValidCatalogItem);
   const isSemua = currentCategoryFilter === 'Semua';
   if (!isSemua && currentCategoryFilter !== 'Server') {
       container.classList.add('grid-mode');
@@ -2988,38 +3081,44 @@ function renderItemsToUI() {
 
         const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
 
+        const hasValidDl = isValidDownloadUrl(item.url_file);
+        const safeFileArg = hasValidDl ? String(item.url_file).replace(/'/g, "\\'") : '';
+        const compactDlBtn = hasValidDl
+            ? `<button type="button" class="btn-download-compact" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${safeFileArg}', '${item.id}', event)"><svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button>`
+            : `<button type="button" class="btn-download-compact" disabled title="File tidak tersedia" style="opacity:0.45; cursor:not-allowed; background:var(--bg-elevated); color:var(--text-muted);"><svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`;
+
         if (isSemua) {
             htmlBuf += `
-            <div class="card-compact-all">
-                <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='https://via.placeholder.com/150'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
+            <div class="card-compact-all" onclick="window.openDetail('${item.id}')" style="cursor:pointer;">
+                <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
                 <div class="card-body">
-                    <h3 class="text-main">${item.title || 'Tanpa Judul'}</h3>
+                    <h3 class="text-main">${escapeHtml(item.title)}</h3>
                     <div class="card-meta-container">
-                        <span class="card-meta">${item.category || 'Lainnya'}</span>
-                        ${item.version ? `<span class="card-meta" style="background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${item.version}</span>` : ''}
+                        <span class="card-meta">${escapeHtml(item.category)}</span>
+                        ${item.version ? `<span class="card-meta" style="background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
                     </div>
                 </div>
                 ${likeBtnHTML}
                 ${adminEditBtn}
                 ${adminDeleteBtn}
-                <button class="btn-download-compact" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${item.url_file}', '${item.id}', event)">
-                    <svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                </button>
+                ${compactDlBtn}
             </div>`;
         } else {
-            let actionBtnHTML = `<button class="btn btn-primary" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${item.url_file}', '${item.id}', event)" style="flex:1;">${dlIconSVG} <span>${textDl}</span></button>`;
+            let actionBtnHTML = hasValidDl
+                ? `<button type="button" class="btn btn-primary" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${safeFileArg}', '${item.id}', event)" style="flex:1;">${dlIconSVG} <span>${textDl}</span></button>`
+                : `<button type="button" class="btn btn-secondary" disabled style="flex:1; opacity:0.55; cursor:not-allowed;"><span>File tidak tersedia</span></button>`;
             htmlBuf += `
             <div class="card-vertical" onclick="window.openDetail('${item.id}')">
-              <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='https://via.placeholder.com/300'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
+              <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
               <div class="card-body">
-                <h3 class="font-bold text-main" style="margin-bottom:4px;">${item.title || 'Tanpa Judul'}</h3>
+                <h3 class="font-bold text-main" style="margin-bottom:4px;">${escapeHtml(item.title)}</h3>
                 <div class="card-meta-container" style="margin-bottom:8px;">
-                   <span class="card-meta">${item.category || 'Lainnya'}</span> 
-                   ${item.version ? `<span class="card-meta" style="background:none; border:1px solid var(--border-color); color:var(--text-muted);">${item.version}</span>` : ''}
+                   <span class="card-meta">${escapeHtml(item.category)}</span> 
+                   ${item.version ? `<span class="card-meta" style="background:none; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
                    ${adminEditBtn}
                    ${adminDeleteBtn}
                 </div>
-                <p class="card-desc">${item.desc_id || item.desc || ''}</p>
+                <p class="card-desc">${escapeHtml(item.desc_id || item.desc || '')}</p>
                 <div class="flex" style="gap:10px; margin-top:12px;">
                     ${actionBtnHTML}
                     ${likeBtnHTML}
@@ -3500,26 +3599,36 @@ window.submitItem = async () => {
     return;
   }
 
+  if (!categoryOptions.includes(cat)) {
+    window.showModalAlert(currentLang==='id'?"Kategori tidak valid. Pilih dari daftar kategori resmi!":"Invalid category. Please choose from the official category list!");
+    return;
+  }
+
   const desc_id = sanitizePlainText(document.getElementById('add-desc')?.value || '', 1500);
   const manualImgUrl = (document.getElementById('add-img')?.value || '').trim();
   const manualFileUrl = (document.getElementById('add-file')?.value || '').trim();
-  const version = document.getElementById('selected-version-text')?.innerText;
+  const version = (document.getElementById('selected-version-text')?.innerText || '').trim();
   const countryWrap = document.getElementById('selected-country-text-wrap')?.querySelector('span');
   const country = countryWrap ? countryWrap.innerText.trim() : 'Indonesia';
+
+  if (!version) {
+    window.showModalAlert(currentLang==='id'?"Versi MCPE wajib dipilih!":"MCPE version is required!");
+    return;
+  }
 
   let title, serverIp, serverPort;
   if (cat === 'Server') {
     title = sanitizePlainText(document.getElementById('add-server-name')?.value || '', 100);
-    serverIp = document.getElementById('add-server-ip')?.value.trim();
-    serverPort = document.getElementById('add-server-port')?.value.trim() || "19132";
-    if (!title || !serverIp || !desc_id || (!localImageFileObj && !isSafeMediaOrFileUrl(manualImgUrl))) {
-      window.showModalAlert(currentLang==='id'?"Form tidak lengkap atau URL gambar tidak valid!":"Incomplete form or invalid image URL!");
+    serverIp = (document.getElementById('add-server-ip')?.value || '').trim();
+    serverPort = (document.getElementById('add-server-port')?.value || '19132').trim() || "19132";
+    if (!title || title.toLowerCase() === 'tanpa judul' || !serverIp || !desc_id || (!localImageFileObj && !isSafeMediaOrFileUrl(manualImgUrl))) {
+      window.showModalAlert(currentLang==='id'?"Form Server tidak lengkap atau URL gambar tidak valid!":"Incomplete Server form or invalid image URL!");
       return;
     }
   } else {
     title = sanitizePlainText(document.getElementById('add-title')?.value || '', 120);
-    if (!title || !desc_id || (!localImageFileObj && !isSafeMediaOrFileUrl(manualImgUrl)) || (!localDocFileObj && !isSafeMediaOrFileUrl(manualFileUrl))) {
-      window.showModalAlert(currentLang==='id'?"Form tidak lengkap atau URL tidak valid!":"Incomplete form or invalid URL!");
+    if (!title || title.toLowerCase() === 'tanpa judul' || !desc_id || (!localImageFileObj && !isSafeMediaOrFileUrl(manualImgUrl)) || (!localDocFileObj && (!isSafeMediaOrFileUrl(manualFileUrl) || !isValidDownloadUrl(manualFileUrl)))) {
+      window.showModalAlert(currentLang==='id'?"Form tidak lengkap atau URL gambar/file tidak valid!":"Incomplete form or invalid image/file URL!");
       return;
     }
   }
@@ -3602,13 +3711,26 @@ window.submitItem = async () => {
       data.country = country;
     }
 
-    if (isAdmin && adminModeActive) {
-      await push(ref(db, 'items_public'), data);
-      window.showModalAlert(currentLang==='id'?"Dipublikasikan!":"Published!");
-    } else {
-      await push(ref(db, 'items_pending'), data);
-      window.showModalAlert(currentLang==='id'?"Terkirim ke antrean!":"Sent to queue!");
+    // Validasi akhir atomik sebelum menulis ke Firebase agar tidak pernah menyimpan item setengah jadi
+    const preWriteErrors = getItemValidationErrors(data);
+    if (preWriteErrors.length > 0) {
+      throw new Error('Data item belum valid: ' + preWriteErrors.join(', '));
     }
+
+    const targetNode = (isAdmin && adminModeActive) ? 'items_public' : 'items_pending';
+    const newItemRef = push(ref(db, targetNode));
+    try {
+      await set(newItemRef, data);
+    } catch (writeErr) {
+      // Hapus bila terjadi tulis parsial yang gagal
+      try { await remove(newItemRef); } catch {}
+      throw writeErr;
+    }
+    window.showModalAlert(
+      targetNode === 'items_public'
+        ? (currentLang==='id'?"Dipublikasikan!":"Published!")
+        : (currentLang==='id'?"Terkirim ke antrean!":"Sent to queue!")
+    );
 
     sessionStorage.removeItem('stecy_upload_draft');
     window.switchScreen('screen-home');
@@ -4384,3 +4506,90 @@ window.translateDesc = async () => {
   setInterval(() => runSafeCleanup(false), CLEAN_INTERVAL_MS);
   window.runSafeCacheCleanup = () => runSafeCleanup(true);
 })();
+
+
+// ==========================================================
+// ADMIN ONE-TIME CLEANUP: AUDIT & HAPUS DATA ITEM RUSAK SAJA
+// ==========================================================
+window.auditAndCleanBrokenItems = async () => {
+    if (!currentUser || !isAdmin || !adminModeActive) {
+        window.showModalAlert('Akses ditolak: hanya Admin aktif yang dapat menjalankan pembersihan database.');
+        return;
+    }
+
+    const btn = document.getElementById('btn-admin-clean-broken');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerText = 'Mengaudit database...';
+    }
+
+    try {
+        const [pubSnap, pendSnap] = await Promise.all([
+            get(ref(db, 'items_public')),
+            get(ref(db, 'items_pending'))
+        ]);
+
+        const broken = [];
+        let validPublic = 0;
+        let validPending = 0;
+
+        const inspectNode = (snap, nodeName) => {
+            if (!snap.exists()) return;
+            snap.forEach(child => {
+                const val = child.val();
+                const errs = getItemValidationErrors(val);
+                if (errs.length > 0) {
+                    broken.push({
+                        node: nodeName,
+                        id: child.key,
+                        path: `${nodeName}/${child.key}`,
+                        reasons: errs
+                    });
+                } else {
+                    if (nodeName === 'items_public') validPublic++;
+                    else validPending++;
+                }
+            });
+        };
+
+        inspectNode(pubSnap, 'items_public');
+        inspectNode(pendSnap, 'items_pending');
+
+        const brokenPubCount = broken.filter(b => b.node === 'items_public').length;
+        const brokenPendCount = broken.filter(b => b.node === 'items_pending').length;
+
+        if (broken.length === 0) {
+            window.showModalAlert(`Audit selesai: Tidak ada item rusak ditemukan. Semua ${validPublic} item publik & ${validPending} antrean sudah valid.`);
+            return;
+        }
+
+        const sampleList = broken.slice(0, 5).map(b => `- ${b.path}: ${b.reasons.join('; ')}`).join('\n');
+        const confirmMsg =
+            `Ditemukan ${broken.length} data item rusak/kosong:\n` +
+            `• items_public: ${brokenPubCount} rusak (aman dipertahankan: ${validPublic} item lengkap)\n` +
+            `• items_pending: ${brokenPendCount} rusak (aman dipertahankan: ${validPending} item lengkap)\n\n` +
+            `Contoh temuan:\n${sampleList}${broken.length > 5 ? `\n...dan ${broken.length - 5} lainnya` : ''}\n\n` +
+            `Hapus HANYA ${broken.length} dokumen rusak tersebut secara permanen? Item yang datanya lengkap TIDAK akan disentuh.`;
+
+        window.showModalConfirm(confirmMsg, async () => {
+            try {
+                const deletePatch = {};
+                broken.forEach(b => {
+                    deletePatch[b.path] = null;
+                });
+                await update(ref(db), deletePatch);
+                window.showModalAlert(`Pembersihan selesai! ${broken.length} dokumen rusak berhasil dihapus. ${validPublic + validPending} item valid tetap aman.`);
+            } catch (delErr) {
+                window.showModalAlert('Gagal menghapus data rusak: ' + (delErr && delErr.message ? delErr.message : 'Periksa Database Rules.'));
+            }
+        });
+    } catch (err) {
+        window.showModalAlert('Gagal mengaudit database: ' + (err && err.message ? err.message : 'Terjadi kesalahan.'));
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    }
+};
