@@ -10,11 +10,13 @@
   <meta name="author" content="StecyMaster Forum">
   <meta name="google-site-verification" content="stecymaster-verification-placeholder">
   <link rel="canonical" href="https://stecy-master.web.id/">
+  <link rel="icon" href="https://stecy-master.web.id/favicon.ico" sizes="any">
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <link rel="icon" href="/icons/icon.png" sizes="48x48" type="image/png">
   <link rel="icon" href="/icons/icon.png" sizes="96x96" type="image/png">
   <link rel="icon" href="/icons/icon.png" sizes="192x192" type="image/png">
   <link rel="icon" href="/icons/icon.png" sizes="512x512" type="image/png">
-  <link rel="shortcut icon" href="/icons/icon.png" type="image/png">
+  <link rel="shortcut icon" href="/favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon.png">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#ff8c00">
@@ -247,7 +249,7 @@
       
       <div class="flex" style="gap:10px;">
         <button class="btn btn-secondary" style="flex:1;" onclick="window.closeDialog('dialog-feedback')" data-i18n="cancel">Batal</button>
-        <button class="btn btn-primary" style="flex:1;" id="btn-submit-feedback" onclick="window.submitFeedback()" data-i18n="btn_upload">Kirim Laporan</button>
+        <button class="btn btn-primary" style="flex:1;" id="btn-submit-feedback" onclick="window.submitFeedback()">Kirim Laporan</button>
       </div>
     </div>
   </div>
@@ -260,7 +262,7 @@
       <img src="https://files.catbox.moe/afblza.png" alt="Teks Logo StecyMaster Forum" class="logo-img-header" width="180" height="32" style="height:32px; width:auto; object-fit:contain; filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.4));">
     </div>
     <div class="loader"></div>
-    <p id="splash-status-text" style="color: var(--text-muted); margin-top: 18px; font-size: 13px; font-weight: 600;" data-i18n="loading_sys">Memuat sistem...</p>
+    <p id="splash-status-text" style="color: var(--text-muted); margin-top: 18px; font-size: 13px; font-weight: 600;">Memeriksa sesi akun...</p>
   </div>
 
   <div id="screen-error" class="app-container screen hidden" style="justify-content: center; padding: 20px; text-align: center;">
@@ -387,12 +389,36 @@
       <div id="sidebar-role"></div>
     </div>
 
-    <!-- INFO APLIKASI SIDEBAR (DI ATAS) -->
-    <ul class="sidebar-section sidebar-app-info-top" style="margin-bottom:12px;">
-      <li style="cursor:default; pointer-events:none; flex-direction:column; align-items:flex-start; gap:4px; padding:10px 14px;">
-        <div style="font-size:11px; font-weight:700; color:var(--primary); letter-spacing:0.3px;">Info Aplikasi</div>
-        <div style="font-size:12px; color:var(--text-main);">Versi: <b>3.4.4</b> • Code: <b>3sty4m4</b></div>
-        <div style="font-size:12px; color:var(--text-main);">Developer: <b>@Stecymc</b></div>
+    <!-- INFO APLIKASI SIDEBAR (REDESIGN RAPI DENGAN HIERARKI TIPOGRAFI) -->
+    <div class="sidebar-app-info-card">
+      <div class="sidebar-app-info-header">
+        <svg class="icon icon-sm" style="width:15px !important; height:15px !important; color:var(--primary);" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <span>Info Aplikasi</span>
+      </div>
+      <div class="sidebar-app-info-grid">
+        <div class="sidebar-info-row">
+          <span class="sidebar-info-label">Versi</span>
+          <span class="sidebar-info-value">3.4.4</span>
+        </div>
+        <div class="sidebar-info-row">
+          <span class="sidebar-info-label">Code</span>
+          <span class="sidebar-info-value sidebar-info-code">3sty4m4</span>
+        </div>
+        <div class="sidebar-info-row">
+          <span class="sidebar-info-label">Developer</span>
+          <span class="sidebar-info-value sidebar-info-dev">@Stecymc</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION 0: UNDUHAN BACKGROUND -->
+    <ul class="sidebar-section">
+      <li onclick="window.openDownloadsScreen(); window.closeAllDrawers();" style="justify-content: space-between;">
+        <div class="flex items-center" style="gap:12px;">
+          <svg class="icon icon-sm" style="color:var(--primary);" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Unduhan</span>
+        </div>
+        <span id="sidebar-dl-badge" class="sidebar-dl-badge hidden">0</span>
       </li>
     </ul>
     
@@ -415,16 +441,27 @@
       </li>
     </ul>
 
-    <!-- SECTION 2: BANTUAN & KOMUNITAS -->
+    <!-- SECTION 2: BANTUAN & KOMUNITAS (IKON SVG RESMI) -->
     <ul class="sidebar-section">
       <li onclick="window.openFeedbackForm()">
-        <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
+        <!-- IKON BUG REPORT VEKTOR ASLI -->
+        <svg class="sidebar-brand-icon" viewBox="0 0 24 24" fill="none" stroke="#ff8c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 2l1.88 1.88"/><path d="M14.12 3.88L16 2"/>
+          <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/>
+          <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/>
+          <path d="M12 20v-9"/>
+          <path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/>
+          <path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/>
+        </svg>
         <span data-i18n="nav_help">Lapor Bug / Feedback</span>
       </li>
 
       <li onclick="window.open('https://whatsapp.com/channel/0029VbDz79vFcow0kZYpNW3V', '_blank')">
-        <!-- IKON WHATSAPP VEKTOR -->
-        <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M17.47 16c-.23-.12-1.38-.68-1.59-.76-.21-.08-.36-.12-.52.12-.15.23-.6 1-.74 1.21-.13.21-.27.23-.5.12-1.07-.5-2.07-1.12-2.9-1.88a9.42 9.42 0 0 1-2-2.58c-.12-.22 0-.32.1-.44.1-.1.21-.24.32-.37a1.64 1.64 0 0 0 .21-.36c.07-.15.03-.27-.03-.38s-.52-1.25-.7-1.7c-.19-.46-.38-.4-.52-.41-.13-.01-.27-.01-.42-.01s-.41.06-.63.29c-.21.23-.82.8-.82 1.95s.85 2.27.96 2.43 1.65 2.5 3.96 3.51c.55.24.98.38 1.32.49.56.18 1.07.15 1.47.09.45-.06 1.38-.56 1.57-1.1.2-.55.2-.1.14-.11z"/><path d="M12 2C6.48 2 2 6.48 2 12c0 1.9.49 3.69 1.36 5.23L2 22l4.89-1.28A9.96 9.96 0 0 0 12 22c5.52 0 10-4.48 10-10S17.52 2 12 2zm0 18.23c-1.55 0-3.04-.39-4.36-1.07l-.31-.16-3.25.85.87-3.17-.18-.29A8.25 8.25 0 0 1 3.77 12c0-4.54 3.7-8.23 8.23-8.23 4.54 0 8.23 3.7 8.23 8.23s-3.69 8.23-8.23 8.23z"/></svg>
+        <!-- LOGO RESMI WHATSAPP BERWARNA (SVG VEKTOR) -->
+        <svg class="sidebar-brand-icon" viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="15" fill="#25D366"/>
+          <path fill="#FFFFFF" d="M23.5 19.6c-.3-.2-2-.98-2.3-1.1-.3-.12-.52-.18-.75.17-.22.34-.86 1.09-1.06 1.31-.2.22-.4.25-.74.08-.34-.17-1.44-.53-2.74-1.7-1.01-.9-1.7-2.02-1.9-2.36-.2-.34-.02-.52.15-.7.15-.15.34-.4.51-.6.17-.2.23-.34.34-.57.11-.22.06-.42-.03-.6-.08-.17-.75-1.8-1.03-2.46-.27-.65-.55-.56-.75-.57h-.64c-.22 0-.58.08-.89.42-.31.34-1.17 1.14-1.17 2.78s1.2 3.22 1.37 3.45c.17.22 2.36 3.6 5.71 5.05.8.34 1.42.55 1.9.7.8.25 1.53.22 2.11.13.64-.1 1.98-.81 2.26-1.59.28-.78.28-1.45.2-1.59-.08-.14-.3-.22-.64-.4z"/>
+        </svg>
         <span data-i18n="wa_channel">Channel WhatsApp</span>
       </li>
     </ul>
@@ -488,7 +525,11 @@
         <img src="https://files.catbox.moe/afblza.png" alt="Teks Logo StecyMaster Forum" class="logo-img-header" style="height:20px; max-width: 125px; object-fit: contain; margin-top:2px;">
       </div>
       
-      <div style="display: flex; justify-content: flex-end; align-items: center; flex-shrink: 0;">
+      <div style="display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-shrink: 0;">
+        <button id="header-dl-pill" type="button" class="header-dl-pill hidden" onclick="window.openDownloadsScreen()" title="Lihat Unduhan">
+          <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span id="header-dl-pill-text">0%</span>
+        </button>
         <button id="btn-login-header" class="btn btn-primary" style="padding: 7px 11px; font-size: 11px; width: auto; white-space: nowrap; flex-shrink: 0; border-radius: 8px;" onclick="window.switchScreen('screen-login')" data-i18n="btn_login">Masuk</button>
       </div>
     </header>
@@ -505,11 +546,7 @@
       <div class="loader" style="margin-top: 40px;"></div>
     </div>
     
-    <nav class="bottom-nav">
-      <button class="nav-item active" id="nav-btn-home" onclick="window.switchScreen('screen-home')"><svg class="icon" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg> <span data-i18n="nav_home">Beranda</span></button>
-      <button class="nav-item" id="nav-btn-upload" onclick="window.requireLoginAndSwitch('screen-add')"><svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> <span data-i18n="nav_upload">Upload</span></button>
-      <button class="nav-item" id="nav-btn-profile" onclick="window.requireLoginAndSwitch('screen-profile')"><svg class="icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> <span data-i18n="nav_profile">Profil</span></button>
-    </nav>
+
   </div>
 
   <div id="screen-profile" class="app-container screen hidden">
@@ -674,11 +711,7 @@
     </div>
     
     
-    <nav class="bottom-nav">
-      <button class="nav-item" onclick="window.switchScreen('screen-home')"><svg class="icon" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg> <span data-i18n="nav_home">Beranda</span></button>
-      <button class="nav-item" onclick="window.switchScreen('screen-add')"><svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> <span data-i18n="nav_upload">Upload</span></button>
-      <button class="nav-item active"><svg class="icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> <span data-i18n="nav_profile">Profil</span></button>
-    </nav>
+
   </div>
 
   <div id="screen-add" class="app-container screen hidden">
@@ -770,11 +803,7 @@
       <button id="btn-submit-item" class="btn btn-primary" onclick="window.submitItem()" data-i18n="btn_upload">Upload Sekarang</button>
     </div>
     
-    <nav class="bottom-nav">
-      <button class="nav-item" onclick="window.switchScreen('screen-home')"><svg class="icon" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg> <span data-i18n="nav_home">Beranda</span></button>
-      <button class="nav-item active"><svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> <span data-i18n="nav_upload">Upload</span></button>
-      <button class="nav-item" onclick="window.switchScreen('screen-profile')"><svg class="icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> <span data-i18n="nav_profile">Profil</span></button>
-    </nav>
+
   </div>
 
   <div id="screen-admin" class="app-container screen hidden">
@@ -784,14 +813,33 @@
       <div style="width:24px;"></div>
     </header>
     
-    <div style="display:flex; gap:8px; padding:14px 15px; background:var(--bg-surface); border-bottom: 1px solid var(--border-color);">
-        <button class="btn btn-primary" style="flex:1; padding:10px 8px; font-size:11px;" onclick="window.switchAdminTab('queue')" id="tab-admin-queue">
-            <span data-i18n="review_queue">Antrean Review</span> (<span id="pending-count">0</span>)
+    <!-- STATISTIK ADMIN REAL-TIME (TOTAL AKUN TERDAFTAR, VERIFIED, ANTREAN) -->
+    <div class="admin-stats-grid">
+      <div class="admin-stat-card">
+        <span class="admin-stat-label">Total Akun</span>
+        <span class="admin-stat-value" id="admin-stat-users">0</span>
+      </div>
+      <div class="admin-stat-card">
+        <span class="admin-stat-label">Verified</span>
+        <span class="admin-stat-value" id="admin-stat-verified" style="color:#1D9BF0;">0</span>
+      </div>
+      <div class="admin-stat-card">
+        <span class="admin-stat-label">Antrean</span>
+        <span class="admin-stat-value" id="admin-stat-pending" style="color:var(--primary);">0</span>
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:8px; padding:12px 15px; background:var(--bg-surface); border-bottom: 1px solid var(--border-color);">
+        <button class="btn btn-primary" style="padding:9px 8px; font-size:11px;" onclick="window.switchAdminTab('queue')" id="tab-admin-queue">
+            <span data-i18n="review_queue">Antrean</span> (<span id="pending-count">0</span>)
         </button>
-        <button class="btn btn-secondary" style="flex:1; padding:10px 8px; font-size:11px;" onclick="window.switchAdminTab('article')" id="tab-admin-article">
+        <button class="btn btn-secondary" style="padding:9px 8px; font-size:11px;" onclick="window.switchAdminTab('users')" id="tab-admin-users">
+            Kelola Verified
+        </button>
+        <button class="btn btn-secondary" style="padding:9px 8px; font-size:11px;" onclick="window.switchAdminTab('article')" id="tab-admin-article">
             Tulis Artikel
         </button>
-        <button class="btn btn-secondary" style="flex:1; padding:10px 8px; font-size:11px;" onclick="window.switchAdminTab('feedback')" id="tab-admin-feedback">
+        <button class="btn btn-secondary" style="padding:9px 8px; font-size:11px;" onclick="window.switchAdminTab('feedback')" id="tab-admin-feedback">
             Bug / Feedback
         </button>
     </div>
@@ -831,11 +879,57 @@
       </div>
     </div>
 
+    <!-- Tab Admin-Only: Kelola User & Badge Verified -->
+    <div id="admin-users-section" class="hidden" style="padding: 15px 15px 110px;">
+      <div class="search-box" style="margin-bottom: 14px;">
+        <svg class="icon icon-sm" style="color:var(--text-muted);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" id="admin-user-search" placeholder="Cari username untuk verifikasi..." oninput="window.filterAdminUsers(this.value)">
+      </div>
+      <div id="admin-users-list" style="display:flex; flex-direction:column; gap:10px;">
+        <p style="text-align:center; color:var(--text-muted); font-size:13px;">Memuat daftar akun...</p>
+      </div>
+    </div>
+
     <!-- Tab Feedback / Bug Report -->
     <div id="admin-feedback-section" class="hidden">
       <div id="admin-feedback-list" class="content-list" style="padding-top: 20px;"></div>
     </div>
   </div>
+
+
+  <!-- HALAMAN / PANEL KHUSUS UNDUHAN (BACKGROUND DOWNLOAD MANAGER) -->
+  <div id="screen-downloads" class="app-container screen hidden">
+    <header class="flex items-center justify-between" style="padding: 14px 18px; background-color: var(--bg-surface); border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 50;">
+      <button class="header-btn" onclick="window.switchScreen('screen-home')" aria-label="Kembali">
+        <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      </button>
+      <div class="logo font-bold">Unduhan</div>
+      <button type="button" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px;" onclick="window.DownloadManager && window.DownloadManager.clearFinished()">Bersihkan</button>
+    </header>
+    <div style="padding: 16px 16px 120px;">
+      <p style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">Unduhan tetap berjalan di latar belakang meski kamu berpindah halaman di dalam aplikasi.</p>
+      <div id="downloads-manager-list" style="display:flex; flex-direction:column; gap:12px;">
+        <p style="text-align:center; color:var(--text-muted); font-size:13px; padding:30px 10px;">Belum ada aktivitas unduhan.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- SINGLE PERSISTENT SHARED BOTTOM NAVIGATION WITH SMOOTH SLIDING INDICATOR -->
+  <nav id="main-bottom-nav" class="bottom-nav hidden" aria-label="Navigasi Utama">
+    <div id="bottom-nav-slider" class="bottom-nav-slider" aria-hidden="true"></div>
+    <button type="button" class="nav-item active" id="nav-btn-home" data-nav-index="0" onclick="window.switchScreen('screen-home')">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span data-i18n="nav_home">Beranda</span>
+    </button>
+    <button type="button" class="nav-item" id="nav-btn-upload" data-nav-index="1" onclick="window.requireLoginAndSwitch('screen-add')">
+      <svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <span data-i18n="nav_upload">Upload</span>
+    </button>
+    <button type="button" class="nav-item" id="nav-btn-profile" data-nav-index="2" onclick="window.requireLoginAndSwitch('screen-profile')">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span data-i18n="nav_profile">Profil</span>
+    </button>
+  </nav>
 
   <script type="module" src="app.js"></script>
 </body>
