@@ -147,14 +147,23 @@ export default async function handler(req, res) {
     return res.status(429).json({ error: "Terlalu banyak permintaan unduhan. Coba lagi sebentar." });
   }
 
-  const { url, name } = req.query;
-  if (!url || typeof url !== 'string' || url.length > 2048) {
-    return res.status(400).json({ error: "URL tidak valid" });
+  const { url, name, itemId } = req.query;
+  const trimmedUrl = typeof url === 'string' ? url.trim() : '';
+  const invalidLiteral = !trimmedUrl || trimmedUrl === '#' || trimmedUrl.toLowerCase() === 'undefined' || trimmedUrl.toLowerCase() === 'null';
+  if (invalidLiteral || trimmedUrl.length > 2048) {
+    return res.status(400).json({ error: "File tidak tersedia: URL unduhan kosong atau tidak valid." });
   }
 
   let parsedUrl;
-  try { parsedUrl = new URL(url); } catch {
-    return res.status(400).json({ error: "Format URL tidak valid" });
+  try { parsedUrl = new URL(trimmedUrl); } catch {
+    return res.status(400).json({ error: "File tidak tersedia: Format URL tidak valid." });
+  }
+
+  if (itemId && typeof itemId === 'string') {
+    const cleanId = itemId.trim();
+    if (!cleanId || cleanId.toLowerCase() === 'undefined' || cleanId.toLowerCase() === 'null') {
+      return res.status(404).json({ error: "Item tidak ditemukan atau tidak valid." });
+    }
   }
 
   if (parsedUrl.protocol !== 'https:') {
@@ -211,6 +220,10 @@ export default async function handler(req, res) {
     const filename = sanitizeFilename(rawSegment);
 
     const upstreamLength = response.headers.get('content-length');
+    if (upstreamLength !== null && Number(upstreamLength) === 0) {
+      clearTimeout(timeoutId);
+      return res.status(404).json({ error: 'File tidak tersedia atau kosong (0 byte).' });
+    }
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
     const lowerFn = filename.toLowerCase();
     let properMime = 'application/octet-stream';
