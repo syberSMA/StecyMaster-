@@ -56,7 +56,7 @@ button, a, .chip, .card, .nav-item, .drawer-menu li, .avatar-container, .header-
 }
 
 button:focus-visible, a:focus-visible, .nav-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-input, textarea, p, h2, h3, h4, .text-selectable, .comment-text, .card-desc { user-select: text; }
+input, textarea { user-select: text !important; -webkit-user-select: text !important; -webkit-touch-callout: default !important; }
 img, .card-img, .profile-img, .detail-header-img, .server-banner-img { -webkit-user-drag: none; pointer-events: none; }
 .img-click-wrapper { display: block; position: relative; cursor: pointer; }
 .img-click-wrapper img { pointer-events: none; }
@@ -1117,4 +1117,477 @@ body.light-theme .header-btn svg {
   border-radius: 12px;
   background: #1C1E24;
   border: 1px solid #2E313A;
+}
+
+/* ==========================================================
+   UPGRADE v4: SCROLL LOCK, NO LONG-PRESS POPUP, INFO CARD,
+   VERIFIED BADGE, RICH COMMENTS, DOWNLOAD MANAGER, SMOOTH NAV
+   ========================================================== */
+
+/* 1. GLOBAL NO-SELECT FOR NATIVE APP FEEL (EXCEPT INPUT & TEXTAREA) */
+*, *::before, *::after {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+input, textarea, [contenteditable="true"] {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
+}
+
+/* 2. FULL SCROLL & TOUCH LOCK WHEN SIDEBAR / DRAWER IS OPEN */
+html.drawer-open,
+body.drawer-open {
+  overflow: hidden !important;
+  position: fixed !important;
+  width: 100% !important;
+  height: 100% !important;
+  touch-action: none !important;
+  overscroll-behavior: none !important;
+}
+.drawer-overlay.active {
+  touch-action: none;
+  pointer-events: auto;
+}
+.side-drawer {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 3. REDESIGN CARD INFO APLIKASI DI SIDEBAR */
+.sidebar-app-info-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.sidebar-app-info-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--primary);
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px dashed var(--border-color);
+}
+.sidebar-app-info-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sidebar-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sidebar-info-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.sidebar-info-value {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.sidebar-info-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  background: rgba(255, 140, 0, 0.14);
+  color: var(--primary);
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+.sidebar-info-dev {
+  color: var(--primary);
+}
+body.light-theme .sidebar-app-info-card {
+  background: #FAF8F5 !important;
+  border: 2px solid #111111 !important;
+  box-shadow: 2px 2px 0px #111111 !important;
+}
+body.light-theme .sidebar-info-label {
+  color: #5C5C5C !important;
+}
+body.light-theme .sidebar-info-value {
+  color: #111111 !important;
+}
+body.light-theme .sidebar-info-code {
+  background: rgba(255, 140, 0, 0.22);
+  color: #111111;
+  border: 1px solid #111111;
+}
+
+/* 4. IKON RESMI SIDEBAR (WHATSAPP, BUG REPORT) */
+.sidebar-brand-icon {
+  width: 20px !important;
+  height: 20px !important;
+  flex-shrink: 0;
+  display: block;
+}
+.sidebar-dl-badge {
+  background: var(--primary);
+  color: #000000;
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 5. HEADER ACTIVE DOWNLOAD PILL & DOWNLOAD MANAGER SCREEN */
+.header-dl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 140, 0, 0.16);
+  color: var(--primary);
+  border: 1px solid var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dl-manager-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dl-manager-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dl-manager-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  word-break: break-word;
+}
+.dl-manager-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dl-manager-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+}
+.dl-manager-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--primary);
+  transition: width 0.18s linear;
+}
+.dl-manager-bar-fill.done {
+  background: var(--success);
+}
+.dl-manager-bar-fill.error {
+  background: var(--danger);
+}
+.dl-manager-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+body.light-theme .dl-manager-card {
+  background: #FFFFFF !important;
+  border: 2px solid #111111 !important;
+  box-shadow: var(--manga-shadow) !important;
+}
+
+/* 6. BLUE VERIFIED CHECKMARK SVG BADGE */
+.badge-verified-svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.badge-verified-svg svg {
+  width: 16px !important;
+  height: 16px !important;
+  display: block;
+}
+
+/* 7. RICH COMMENT CARD REDESIGN */
+.comments-section {
+  margin-top: 18px;
+  border-top: 1px solid var(--border-color);
+  padding-top: 18px;
+}
+#comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+.comment-item {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.comment-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 0;
+}
+.comment-author-info {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.comment-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  object-fit: cover;
+  border: 2px solid var(--primary);
+  flex-shrink: 0;
+}
+.comment-author-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.comment-author {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--text-main);
+}
+.comment-date {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.comment-text {
+  font-size: 13.5px;
+  color: var(--text-main);
+  line-height: 1.5;
+  margin: 0;
+  padding-left: 45px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.comment-footer-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+.comment-action-btn.danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--danger) !important;
+  background: rgba(244, 67, 54, 0.1);
+  border: 1px solid rgba(244, 67, 54, 0.3);
+}
+.comment-action-btn.danger:active {
+  transform: scale(0.94);
+}
+body.light-theme .comment-item {
+  background: #FFFFFF !important;
+  border: 2px solid #111111 !important;
+  box-shadow: var(--manga-shadow-sm) !important;
+}
+body.light-theme .comment-text {
+  color: #1A1A1A !important;
+}
+
+/* 8. PERSISTENT SHARED BOTTOM NAVIGATION WITH SMOOTH SLIDING INDICATOR */
+#main-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 800px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-color);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 6px 10px 10px 10px;
+  gap: 0;
+  z-index: 80;
+}
+@media (min-width: 680px) {
+  #main-bottom-nav {
+    max-width: 960px;
+  }
+}
+.bottom-nav-slider {
+  position: absolute;
+  top: 6px;
+  bottom: 10px;
+  left: 10px;
+  width: calc((100% - 20px) / 3);
+  border-radius: 14px;
+  background: rgba(255, 140, 0, 0.16);
+  border: 1px solid rgba(255, 140, 0, 0.45);
+  transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+#main-bottom-nav .nav-item {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 8px 6px 6px 6px;
+  border-radius: 14px;
+  color: var(--text-muted);
+  transition: color 0.24s ease, transform 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+}
+#main-bottom-nav .nav-item::before {
+  display: none !important;
+}
+#main-bottom-nav .nav-item.active {
+  color: var(--primary);
+  font-weight: 700;
+}
+#main-bottom-nav .nav-item.active svg {
+  transform: translateY(-1px) scale(1.06);
+  transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+}
+body.light-theme #main-bottom-nav {
+  background: #FFFFFF;
+  border-top: 2px solid #111111;
+  box-shadow: 0 -3px 0px #111111;
+}
+body.light-theme .bottom-nav-slider {
+  background: var(--primary);
+  border: 2px solid #111111;
+  box-shadow: 2px 2px 0px #111111;
+}
+body.light-theme #main-bottom-nav .nav-item {
+  color: #4A4A4A;
+}
+body.light-theme #main-bottom-nav .nav-item.active {
+  color: #111111 !important;
+}
+
+/* 9. ADMIN REAL-TIME STATS & VERIFIED USER MANAGER */
+.admin-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding: 14px 15px 6px;
+  background: var(--bg-dark);
+}
+.admin-stat-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.admin-stat-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.admin-stat-value {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.admin-user-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 11px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.admin-user-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.admin-user-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--border-color);
+  flex-shrink: 0;
+}
+.admin-verify-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--border-color);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+.admin-verify-toggle.is-verified {
+  background: rgba(29, 155, 240, 0.16);
+  border-color: #1D9BF0;
+  color: #1D9BF0;
+}
+body.light-theme .admin-stat-card,
+body.light-theme .admin-user-card {
+  background: #FFFFFF !important;
+  border: 2px solid #111111 !important;
+  box-shadow: var(--manga-shadow-sm) !important;
 }
