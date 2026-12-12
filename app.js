@@ -589,14 +589,14 @@ window.openArticleReader = (articleId) => {
 
   if (modal) {
     modal.style.display = 'flex';
-    document.body.classList.add('modal-open');
+    ScrollLock.lock('article');
   }
 };
 
 window.closeArticleReader = () => {
   const modal = document.getElementById('screen-article-container');
   if (modal) modal.style.display = 'none';
-  document.body.classList.remove('modal-open');
+  ScrollLock.unlock('article');
 };
 
 function renderArticlesTab(container) {
@@ -848,8 +848,72 @@ const versionOptions = ['0.15.10', '0.14.3', '0.14.3 - 0.15.10', '0.14.3 - 1.1']
 
 function formatDate(timestamp) {
     if (!timestamp) return '';
-    return new Intl.DateTimeFormat('id-ID', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(timestamp));
+    try {
+        const d = new Date(timestamp);
+        if (isNaN(d.getTime())) return '';
+        return new Intl.DateTimeFormat('id-ID', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
+    } catch (e) {
+        return '';
+    }
 }
+
+// ==========================================================
+// UNIVERSAL SCROLL & TOUCH LOCK (SEMUA SIDEBAR, SHEET, MODAL)
+// ==========================================================
+const ScrollLock = (() => {
+    const activeKeys = new Set();
+    let savedScrollY = 0;
+
+    function lock(key) {
+        if (!key) return;
+        const wasEmpty = activeKeys.size === 0;
+        activeKeys.add(key);
+        if (wasEmpty) {
+            savedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+            document.documentElement.classList.add('scroll-locked');
+            document.body.classList.add('scroll-locked', 'modal-open');
+            document.body.style.top = `-${savedScrollY}px`;
+        }
+    }
+
+    function unlock(key) {
+        if (!key) return;
+        if (!activeKeys.has(key)) return;
+        activeKeys.delete(key);
+        if (activeKeys.size === 0) {
+            document.documentElement.classList.remove('scroll-locked', 'drawer-open');
+            document.body.classList.remove('scroll-locked', 'modal-open', 'drawer-open');
+            document.body.style.top = '';
+            window.scrollTo(0, savedScrollY);
+        }
+    }
+
+    function bindBackdropGuards() {
+        const overlayIds = ['drawer-overlay', 'bottom-sheet-overlay', 'file-picker-sheet-overlay'];
+        overlayIds.forEach(oid => {
+            const ov = document.getElementById(oid);
+            if (!ov || ov.dataset.lockGuardBound) return;
+            ov.dataset.lockGuardBound = '1';
+            ov.addEventListener('touchmove', (e) => {
+                // Izinkan scroll hanya jika jari berada di dalam panel konten yang bisa di-scroll
+                if (e.target === ov) {
+                    e.preventDefault();
+                }
+            }, { passive: false });
+        });
+        const dlgOverlay = document.querySelector('#dialogLayer .dialog-overlay');
+        if (dlgOverlay && !dlgOverlay.dataset.lockGuardBound) {
+            dlgOverlay.dataset.lockGuardBound = '1';
+            dlgOverlay.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+            }, { passive: false });
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', bindBackdropGuards);
+    return { lock, unlock, isLocked: () => activeKeys.size > 0 };
+})();
+window.ScrollLock = ScrollLock;
 function getSafeIcon(cat) {
     return catIcons[cat] || '';
 }
@@ -877,8 +941,8 @@ window.openDialog = (id) => {
     document.getElementById('dialogLayer')?.classList.remove('hidden');
     document.getElementById('dialogLayer')?.classList.add('active');
     el.classList.add('active');
-    activeDialogs.push(id);
-    document.body.classList.add('modal-open'); 
+    if (!activeDialogs.includes(id)) activeDialogs.push(id);
+    ScrollLock.lock('dialog');
 };
 
 window.closeDialog = (id) => {
@@ -889,7 +953,7 @@ window.closeDialog = (id) => {
     if (activeDialogs.length === 0) {
         document.getElementById('dialogLayer')?.classList.remove('active');
         setTimeout(() => document.getElementById('dialogLayer')?.classList.add('hidden'), 200);
-        document.body.classList.remove('modal-open'); 
+        ScrollLock.unlock('dialog');
     }
 };
 
@@ -972,10 +1036,22 @@ const DownloadManager = (() => {
         return Math.max(1, Math.round(bytesPerSec / 1024)) + ' KB/s';
     }
 
+    function guessMimeByFilename(name) {
+        const lower = String(name || '').toLowerCase();
+        if (lower.endsWith('.apk')) return 'application/vnd.android.package-archive';
+        if (lower.endsWith('.zip') || lower.endsWith('.mcpack') || lower.endsWith('.mcworld') || lower.endsWith('.mcaddon')) return 'application/zip';
+        if (lower.endsWith('.js')) return 'application/javascript';
+        if (lower.endsWith('.png')) return 'image/png';
+        if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+        if (lower.endsWith('.webp')) return 'image/webp';
+        return 'application/octet-stream';
+    }
+
     function saveBlobImmediately(chunksOrBlob, downloadName) {
+        const properMime = guessMimeByFilename(downloadName);
         const blob = Array.isArray(chunksOrBlob)
-            ? new Blob(chunksOrBlob, { type: 'application/octet-stream' })
-            : new Blob([chunksOrBlob], { type: 'application/octet-stream' });
+            ? new Blob(chunksOrBlob, { type: properMime })
+            : new Blob([chunksOrBlob], { type: properMime });
         const blobUrl = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.style.display = 'none';
@@ -1067,9 +1143,11 @@ const DownloadManager = (() => {
                 ? formatSpeed(t.speed)
                 : (t.errorMsg ? escapeHtml(t.errorMsg) : formatDate(t.startedAt));
 
+            const directProxyHref = '/api/download?url=' + encodeURIComponent(t.finalUrl) + '&name=' + encodeURIComponent(t.fileName);
+            const directBtn = `<a href="${directProxyHref}" download="${escapeHtml(t.fileName)}" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; text-decoration:none;">Langsung</a>`;
             const actionBtn = t.status === 'downloading'
-                ? `<button type="button" class="btn btn-danger" style="width:auto; padding:6px 12px; font-size:11px;" onclick="window.DownloadManager.cancel('${t.id}')">Batalkan</button>`
-                : `<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 12px; font-size:11px;" onclick="window.DownloadManager.retry('${t.id}')">Unduh Ulang</button>`;
+                ? `${directBtn}<button type="button" class="btn btn-danger" style="width:auto; padding:6px 12px; font-size:11px;" onclick="window.DownloadManager.cancel('${t.id}')">Batalkan</button>`
+                : `${directBtn}<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 12px; font-size:11px;" onclick="window.DownloadManager.retry('${t.id}')">Unduh Ulang</button>`;
 
             html += `
             <div class="dl-manager-card">
@@ -1413,7 +1491,32 @@ const DownloadManager = (() => {
         });
     }
 
-    return { start, cancel, retry, clearFinished, renderDownloadsScreen, syncAllVisibleButtons };
+    function pruneExpiredFinished(maxAgeMs = 24 * 60 * 60 * 1000, maxKeep = 25) {
+        const now = Date.now();
+        let keptFinished = 0;
+        let removedAny = false;
+        for (let i = 0; i < order.length; ) {
+            const tid = order[i];
+            const t = tasks.get(tid);
+            if (!t) {
+                order.splice(i, 1);
+                continue;
+            }
+            if (t.status !== 'downloading') {
+                keptFinished++;
+                if ((now - (t.startedAt || 0) > maxAgeMs) || keptFinished > maxKeep) {
+                    tasks.delete(tid);
+                    order.splice(i, 1);
+                    removedAny = true;
+                    continue;
+                }
+            }
+            i++;
+        }
+        if (removedAny) renderDownloadsScreen();
+    }
+
+    return { start, cancel, retry, clearFinished, pruneExpiredFinished, renderDownloadsScreen, syncAllVisibleButtons };
 })();
 window.DownloadManager = DownloadManager;
 
@@ -1463,6 +1566,7 @@ window.handleDownload = async (url, itemId, event) => {
 
 window.closeBottomSheet = () => {
     document.getElementById('bottom-sheet-overlay')?.classList.remove('active');
+    ScrollLock.unlock('bottom-sheet');
 };
 
 let drawerSavedScrollY = 0;
@@ -1517,6 +1621,7 @@ window.switchScreen = (id) => {
     } else if (id === 'screen-admin') {
         if (isAdmin && adminModeActive) {
             loadPendingItems();
+            loadAdminFeedback();
             renderAdminUsersList();
         }
     } else if (id === 'screen-downloads') {
@@ -1540,26 +1645,16 @@ window.toggleDrawer = (id) => {
     const isAct = el.classList.contains('active');
     window.closeAllDrawers();
     if (!isAct) {
-        drawerSavedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
-        document.documentElement.classList.add('drawer-open');
-        document.body.classList.add('drawer-open');
-        document.body.style.top = `-${drawerSavedScrollY}px`;
         el.classList.add('active');
-        const overlay = document.getElementById('drawer-overlay');
-        if (overlay) overlay.classList.add('active');
+        document.getElementById('drawer-overlay')?.classList.add('active');
+        ScrollLock.lock('drawer');
     }
 };
 
 window.closeAllDrawers = () => {
-    const wasOpen = document.body.classList.contains('drawer-open');
     document.querySelectorAll('.side-drawer').forEach(el => el.classList.remove('active'));
     document.getElementById('drawer-overlay')?.classList.remove('active');
-    if (wasOpen) {
-        document.documentElement.classList.remove('drawer-open');
-        document.body.classList.remove('drawer-open');
-        document.body.style.top = '';
-        window.scrollTo(0, drawerSavedScrollY);
-    }
+    ScrollLock.unlock('drawer');
 };
 
 // Blokir sentuhan/scroll menembus overlay saat sidebar terbuka & matikan popup salin/bagikan long-press
@@ -1597,6 +1692,7 @@ window.openCategorySheet = () => {
         });
     }
     document.getElementById('bottom-sheet-overlay')?.classList.add('active');
+    ScrollLock.lock('bottom-sheet');
 };
 
 window.selectCategoryForm = (cat) => {
@@ -1645,6 +1741,7 @@ window.openVersionSheet = () => {
         });
     }
     document.getElementById('bottom-sheet-overlay')?.classList.add('active');
+    ScrollLock.lock('bottom-sheet');
 };
 window.selectVersionForm = (ver) => {
     const el = document.getElementById('selected-version-text');
@@ -1665,6 +1762,7 @@ window.openCountrySheet = () => {
         });
     }
     document.getElementById('bottom-sheet-overlay')?.classList.add('active');
+    ScrollLock.lock('bottom-sheet');
 };
 window.selectCountryForm = (country) => {
     const el = document.getElementById('selected-country-text-wrap');
@@ -1682,7 +1780,11 @@ function getVerifiedBadge(isVerified) {
 }
 
 function getRoleBadge(role) {
-    if ((role === 'admin' || role === 'dev') && adminModeActive) {
+    const r = String(role || '').toLowerCase();
+    if (r === 'official' || r === 'system') {
+        return `<span class="badge-role badge-official"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg> Official</span>`;
+    }
+    if ((r === 'admin' || r === 'dev') && adminModeActive) {
         return `<span class="badge-role badge-dev"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg> Dev</span>`;
     }
     return `<span class="badge-role badge-user"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg> User</span>`;
@@ -1903,7 +2005,12 @@ let splashTimeout = setTimeout(() => {
 async function proceedToHome(user, pData) {
      try {
          currentUsername = pData.username || 'User'; 
-         isAdmin = pData.role === 'admin' || pData.role === 'dev';
+         let inAdminsNode = false;
+         try {
+             const admSnap = await get(ref(db, `admins/${user.uid}`));
+             inAdminsNode = admSnap.exists() && admSnap.val() === true;
+         } catch (e) {}
+         isAdmin = inAdminsNode || pData.role === 'admin' || pData.role === 'dev';
          
          const profNameEl = document.getElementById('profile-name');
          const sideNameEl = document.getElementById('sidebar-name');
@@ -1929,7 +2036,11 @@ async function proceedToHome(user, pData) {
          if (iBio) iBio.value = pData.bio || '';
          
          updateHeaderAuthUI();
-         if (isAdmin && adminModeActive) loadPendingItems(); 
+         updateUsernameSettingsLabelForRole();
+         if (isAdmin && adminModeActive) {
+             loadPendingItems();
+             loadAdminFeedback();
+         }
          loadNotifications();
          
          window.switchScreen('screen-home'); 
@@ -2119,8 +2230,11 @@ window.loadMyContent = () => {
     });
 };
 
+let notifListenerUid = null;
 function loadNotifications() {
     if (!currentUser) return;
+    if (notifListenerUid === currentUser.uid) return;
+    notifListenerUid = currentUser.uid;
     onValue(ref(db, `notifications/${currentUser.uid}`), (snapshot) => {
         const cont = document.getElementById('notif-list-profile');
         const badge = document.getElementById('notif-badge-profile');
@@ -2197,45 +2311,110 @@ window.changeUserPassword = async () => {
     }
 };
 
+function toUsernameDbKey(uname) {
+    return String(uname || '').trim().toLowerCase().replace(/\./g, '__dot__');
+}
+
+function updateUsernameSettingsLabelForRole() {
+    const lbl = document.getElementById('label-change-username');
+    if (!lbl) return;
+    if (isAdmin) {
+        lbl.innerText = currentLang === 'id'
+            ? "Ganti Username (Admin: Bebas tanpa batas waktu, boleh pakai titik '.'):"
+            : "Change Username (Admin: Unlimited, dots '.' allowed):";
+    } else {
+        lbl.innerText = currentLang === 'id'
+            ? "Ganti Username (Batas 1x / 30 Hari):"
+            : "Change Username (Limit 1x / 30 Days):";
+    }
+}
+
 window.changeUsernameSettings = async () => {
     if (!currentUser) return;
-    const newName = document.getElementById('input-self-username').value.trim();
-    if (!/^[a-zA-Z0-9_]{3,16}$/.test(newName)) { window.showModalAlert(currentLang==='id'?"Username hanya boleh berisi huruf, angka, underscore (3-16 karakter).":"Letters, numbers, and underscores only (3-16 chars)."); return; }
-    if (newName === currentUsername) { window.showModalAlert(currentLang==='id'?"Username masih sama dengan yang sekarang.":"Username is still the same."); return; }
+    const newName = (document.getElementById('input-self-username')?.value || '').trim();
+
+    if (isAdmin) {
+        const validAdminFormat = /^[a-zA-Z0-9_.]{3,20}$/.test(newName)
+            && !newName.startsWith('.')
+            && !newName.endsWith('.')
+            && !newName.includes('..');
+        if (!validAdminFormat) {
+            window.showModalAlert(
+                currentLang === 'id'
+                    ? "Format username Admin: 3-20 karakter (huruf, angka, underscore, titik '.'), tidak diawali/diakhiri titik atau titik ganda."
+                    : "Admin username format: 3-20 chars (letters, numbers, underscore, dot '.'), cannot start/end with dot or contain '..'."
+            );
+            return;
+        }
+    } else {
+        if (!/^[a-zA-Z0-9_]{3,16}$/.test(newName)) {
+            window.showModalAlert(currentLang === 'id' ? "Username hanya boleh berisi huruf, angka, underscore (3-16 karakter)." : "Letters, numbers, and underscores only (3-16 chars).");
+            return;
+        }
+    }
+
+    if (newName === currentUsername) {
+        window.showModalAlert(currentLang === 'id' ? "Username masih sama dengan yang sekarang." : "Username is still the same.");
+        return;
+    }
 
     try {
         const pSnap = await get(ref(db, `profiles/${currentUser.uid}`));
-        const pData = pSnap.val();
+        const pData = pSnap.exists() ? pSnap.val() : {};
         const now = Date.now();
-        const lastChange = pData.lastUsernameChange || 0;
-        const daysPassed = (now - lastChange) / (1000 * 60 * 60 * 24);
-        
-        if (daysPassed < 30) {
-            const remaining = Math.ceil(30 - daysPassed);
-            document.getElementById('username-cooldown-text').innerText = currentLang==='id'?`Anda baru bisa mengganti username dalam ${remaining} hari lagi.`:`You can change username in ${remaining} days.`;
-            document.getElementById('input-self-username').value = currentUsername; 
+
+        // Hanya User biasa yang kena cooldown 30 hari; Admin bebas ganti kapan saja
+        if (!isAdmin) {
+            const lastChange = pData.lastUsernameChange || 0;
+            const daysPassed = (now - lastChange) / (1000 * 60 * 60 * 24);
+            if (daysPassed < 30) {
+                const remaining = Math.ceil(30 - daysPassed);
+                const cdEl = document.getElementById('username-cooldown-text');
+                if (cdEl) {
+                    cdEl.style.color = "var(--danger)";
+                    cdEl.innerText = currentLang === 'id'
+                        ? `Anda baru bisa mengganti username dalam ${remaining} hari lagi.`
+                        : `You can change username in ${remaining} days.`;
+                }
+                document.getElementById('input-self-username').value = currentUsername;
+                return;
+            }
+        }
+
+        const newKey = toUsernameDbKey(newName);
+        const newLower = newName.toLowerCase();
+        const unSnap = await get(ref(db, `usernames/${newKey}`));
+        const duplicateInProfiles = Object.entries(allProfilesMap || {}).some(
+            ([uid, prof]) => uid !== currentUser.uid && prof && String(prof.username || '').trim().toLowerCase() === newLower
+        );
+        if ((unSnap.exists() && unSnap.val() !== currentUser.uid) || duplicateInProfiles) {
+            window.showModalAlert(currentLang === 'id' ? "Username ini sudah dipakai orang lain." : "Username already taken.");
             return;
         }
 
-        const usernameLower = newName.toLowerCase();
-        const unSnap = await get(ref(db, `usernames/${usernameLower}`));
-        if (unSnap.exists()) { window.showModalAlert(currentLang==='id'?"Username ini sudah dipakai orang lain.":"Username already taken."); return; }
-
         const updates = {};
-        if (currentUsername) updates[`usernames/${currentUsername.toLowerCase()}`] = null;
-        updates[`usernames/${usernameLower}`] = currentUser.uid;
+        if (currentUsername) {
+            const oldKey = toUsernameDbKey(currentUsername);
+            if (oldKey && oldKey !== newKey) {
+                updates[`usernames/${oldKey}`] = null;
+            }
+        }
+        updates[`usernames/${newKey}`] = currentUser.uid;
         updates[`profiles/${currentUser.uid}/username`] = newName;
-        updates[`profiles/${currentUser.uid}/lastUsernameChange`] = now; 
+        if (!isAdmin) {
+            updates[`profiles/${currentUser.uid}/lastUsernameChange`] = now;
+        }
 
         await update(ref(db), updates);
         currentUsername = newName;
-        document.getElementById('profile-name').innerText = currentUsername;
-        document.getElementById('sidebar-name').innerText = currentUsername;
-        document.getElementById('username-cooldown-text').innerText = currentLang==='id'?"Username berhasil diperbarui!":"Username updated!";
-        document.getElementById('username-cooldown-text').style.color = "var(--success)";
-        
+        updateCurrentUserProfileDisplay({ ...pData, username: newName });
+        const cdEl = document.getElementById('username-cooldown-text');
+        if (cdEl) {
+            cdEl.innerText = currentLang === 'id' ? "Username berhasil diperbarui!" : "Username updated!";
+            cdEl.style.color = "var(--success)";
+        }
     } catch (error) {
-        window.showModalAlert(currentLang==='id'?"Gagal mengganti username.":"Failed changing username.");
+        window.showModalAlert((currentLang === 'id' ? "Gagal mengganti username: " : "Failed changing username: ") + (error && error.message ? error.message : ""));
     }
 };
 
@@ -2300,8 +2479,14 @@ function startProfilesRealtimeListener() {
   });
 }
 
+let coreRealtimeListenersBound = false;
 function fetchAllItemsAndRender() {
   startProfilesRealtimeListener();
+  if (coreRealtimeListenersBound) {
+    renderItemsToUI();
+    return;
+  }
+  coreRealtimeListenersBound = true;
 
   onValue(ref(db, 'articles'), (artSnap) => {
     const list = [];
@@ -2363,24 +2548,90 @@ function fetchAllItemsAndRender() {
   });
 }
 
-function fetchServerStatus(id, target) {
+const SERVER_CACHE_KEY = 'stecy_server_status_cache';
+const SERVER_CACHE_TTL_MS = 10 * 60 * 1000;
+let serverStatusCache = (() => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SERVER_CACHE_KEY) || '{}');
+    return (parsed && typeof parsed === 'object') ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+})();
+const inFlightServerChecks = new Set();
+
+function persistServerStatusCache() {
+  try {
+    localStorage.setItem(SERVER_CACHE_KEY, JSON.stringify(serverStatusCache));
+  } catch (e) {}
+}
+
+function getCachedServerStatus(id) {
+  const entry = serverStatusCache[id];
+  if (!entry || !entry.updatedAt) return null;
+  if (Date.now() - entry.updatedAt > SERVER_CACHE_TTL_MS) return null;
+  return entry;
+}
+
+function applyServerStatusToDom(id, entry) {
   const statusEl = document.getElementById(`status-${id}`);
   const playersEl = document.getElementById(`players-${id}`);
-  if (!statusEl) return;
-  const [host, portRaw] = target.split(':');
+  if (!statusEl || !entry) return;
+  statusEl.className = entry.online ? 'badge-status online' : 'badge-status offline';
+  statusEl.innerText = entry.label || (entry.online ? 'Online' : 'Offline');
+  if (playersEl && typeof entry.playersText === 'string') {
+    playersEl.innerText = entry.playersText;
+  }
+}
+
+function fetchServerStatus(id, target, forceRefresh = false) {
+  if (!id || !target) return;
+  const cached = getCachedServerStatus(id);
+  if (cached) {
+    applyServerStatusToDom(id, cached);
+    if (!forceRefresh && (Date.now() - cached.updatedAt < 15000)) {
+      return;
+    }
+  }
+  if (inFlightServerChecks.has(id)) return;
+  inFlightServerChecks.add(id);
+
+  const [host, portRaw] = String(target).split(':');
   const port = portRaw || '19132';
-  fetch(`/api/server?host=${host}&port=${port}`).then(res => res.json()).then(data => {
-      if (data.online) {
-          statusEl.className = 'badge-status online';
-          statusEl.innerText = 'Online';
-          if (playersEl) playersEl.innerText = `${data.players.online} / ${data.players.max}`;
+
+  fetch(`/api/server?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}`, { cache: 'no-store' })
+    .then(res => res.json())
+    .then(data => {
+      const entry = data && data.online
+        ? {
+            online: true,
+            label: 'Online',
+            playersText: `${data.players?.online ?? 0} / ${data.players?.max ?? 0}`,
+            updatedAt: Date.now()
+          }
+        : {
+            online: false,
+            label: (data && data.error === 'Timeout') ? 'Timeout' : 'Offline',
+            playersText: '0 / 0',
+            updatedAt: Date.now()
+          };
+      serverStatusCache[id] = entry;
+      persistServerStatusCache();
+      applyServerStatusToDom(id, entry);
+    })
+    .catch(() => {
+      // Jangan timpa status terakhir yang valid jika hanya gangguan jaringan sesaat
+      const prev = getCachedServerStatus(id);
+      if (prev) {
+        applyServerStatusToDom(id, prev);
       } else {
-          statusEl.className = 'badge-status offline';
-          statusEl.innerText = data.error === 'Timeout' ? 'Timeout' : 'Offline';
+        const errEntry = { online: false, label: 'Offline', playersText: '0 / 0', updatedAt: Date.now() };
+        serverStatusCache[id] = errEntry;
+        applyServerStatusToDom(id, errEntry);
       }
-    }).catch(() => {
-        statusEl.className = 'badge-status offline';
-        statusEl.innerText = 'Error';
+    })
+    .finally(() => {
+      inFlightServerChecks.delete(id);
     });
 }
 
@@ -2391,7 +2642,7 @@ setInterval(() => {
           document.querySelectorAll('.badge-status').forEach(el => {
               const t = el.getAttribute('data-target');
               const id = el.id.replace('status-', '');
-              if (t) fetchServerStatus(id, t);
+              if (t) fetchServerStatus(id, t, true);
           });
       }
   }
@@ -2469,17 +2720,22 @@ window.openDetail = async (itemId) => {
 
     const imgEl = document.getElementById('detail-img'); if (imgEl) imgEl.src = item.url_img; 
     const titleEl = document.getElementById('detail-title'); if (titleEl) titleEl.innerText = item.title; 
-    const nameEl = document.getElementById('detail-uploader-name'); if (nameEl) nameEl.innerText = item.username || 'System';
-    
-    let uploaderRole = 'member';
-    let uploaderVerified = false;
-    let avatarUrl = generateDefaultAvatar(item.username);
-    if (item.uid) {
+    const isSystemUpload = !item.uid || item.source === 'github' || String(item.username || '').trim().toLowerCase() === 'system';
+    let displayUploaderName = isSystemUpload ? 'StecyMaster Official' : (item.username || 'StecyMaster Official');
+    const nameEl = document.getElementById('detail-uploader-name');
+    if (nameEl) nameEl.innerText = displayUploaderName;
+
+    let uploaderRole = isSystemUpload ? 'official' : 'member';
+    let uploaderVerified = isSystemUpload;
+    let avatarUrl = isSystemUpload ? 'https://files.catbox.moe/f7cz1u.png' : generateDefaultAvatar(displayUploaderName);
+
+    if (!isSystemUpload && item.uid) {
          if (allProfilesMap[item.uid]) {
              const p = allProfilesMap[item.uid];
              uploaderRole = p.role;
              uploaderVerified = !!p.verified;
-             avatarUrl = p.avatar || generateDefaultAvatar(item.username);
+             displayUploaderName = p.username || displayUploaderName;
+             avatarUrl = p.avatar || generateDefaultAvatar(displayUploaderName);
          } else {
              try {
                  const pSnap = await get(ref(db, `profiles/${item.uid}`));
@@ -2488,18 +2744,16 @@ window.openDetail = async (itemId) => {
                      allProfilesMap[item.uid] = p;
                      uploaderRole = p.role;
                      uploaderVerified = !!p.verified;
-                     avatarUrl = p.avatar || generateDefaultAvatar(item.username);
+                     displayUploaderName = p.username || displayUploaderName;
+                     avatarUrl = p.avatar || generateDefaultAvatar(displayUploaderName);
                  }
              } catch (e) {}
          }
-    } else if (item.source === 'github') {
-        uploaderRole = 'dev';
-        uploaderVerified = true;
     }
-    
-    const badgeEl = document.getElementById('detail-uploader-badge'); if (badgeEl) badgeEl.innerHTML = getRoleBadge(uploaderRole); 
+
+    const badgeEl = document.getElementById('detail-uploader-badge'); if (badgeEl) badgeEl.innerHTML = getRoleBadge(uploaderRole);
     const avatarEl = document.getElementById('detail-uploader-avatar'); if (avatarEl) avatarEl.src = avatarUrl;
-    if (nameEl) nameEl.innerHTML = `${escapeHtml(item.username || 'System')}${getVerifiedBadge(uploaderVerified)}`;
+    if (nameEl) nameEl.innerHTML = `${escapeHtml(displayUploaderName)}${getVerifiedBadge(uploaderVerified)}`;
     
     const catEl = document.getElementById('detail-category'); if (catEl) catEl.innerText = item.category || ''; 
     const verEl = document.getElementById('detail-version'); if (verEl) verEl.innerText = item.version || 'All Vers.'; 
@@ -2563,14 +2817,18 @@ window.openDetail = async (itemId) => {
     const dContainer = document.getElementById('screen-detail-container');
     if (dContainer) {
         dContainer.classList.add('active');
-        document.body.classList.add('modal-open'); 
+        ScrollLock.lock('detail');
     }
 };
 
-window.closeDetailAndLogin = () => {
+window.closeDetail = () => {
     const dContainer = document.getElementById('screen-detail-container');
     if (dContainer) dContainer.classList.remove('active');
-    document.body.classList.remove('modal-open');
+    ScrollLock.unlock('detail');
+};
+
+window.closeDetailAndLogin = () => {
+    window.closeDetail();
     window.switchScreen('screen-login');
 };
 
@@ -2632,7 +2890,11 @@ function renderItemsToUI() {
         const isVideo = item.url_img && (item.url_img.includes('data:video') || item.url_img.endsWith('.mp4'));
         const mediaHTML = isVideo ? `<video src="${item.url_img}" class="server-banner-media" autoplay loop muted playsinline></video>` : `<img src="${item.url_img}" class="server-banner-media lazy-img" loading="lazy" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='https://via.placeholder.com/468x60'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">`;
         
-        setTimeout(() => fetchServerStatus(item.id, ipTarget), 100);
+        const cachedSrv = getCachedServerStatus(item.id);
+        const initBadgeCls = cachedSrv ? (cachedSrv.online ? 'badge-status online' : 'badge-status offline') : 'badge-status checking';
+        const initBadgeText = cachedSrv ? cachedSrv.label : 'Mengecek...';
+        const initPlayersText = cachedSrv ? cachedSrv.playersText : '0 / 0';
+        setTimeout(() => fetchServerStatus(item.id, ipTarget, false), 120);
 
         htmlBuf += `
         <div class="card-server-compact">
@@ -2652,14 +2914,14 @@ function renderItemsToUI() {
                 <div class="server-ip-text"><svg class="icon" style="width:12px; height:12px;" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"></path><circle cx="12" cy="9" r="2.5"></circle></svg> ${ipTarget}</div>
                 
                 <div class="server-badges-row">
-                    <div class="badge-status" id="status-${item.id}" data-target="${ipTarget}">Mengecek...</div>
+                    <div class="${initBadgeCls}" id="status-${item.id}" data-target="${ipTarget}">${initBadgeText}</div>
                     <div class="${starClass}" onclick="window.toggleVote('${item.id}')">
                         <svg style="width:14px; height:14px;" viewBox="0 0 24 24" fill="${isVoted ? '#fbc02d' : 'none'}" stroke="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
                         <span>${item.stars || 0}</span>
                     </div>
                     <div class="badge-players">
                         <svg style="width:14px; height:14px;" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                        <span id="players-${item.id}">0 / 0</span>
+                        <span id="players-${item.id}">${initPlayersText}</span>
                     </div>
                     ${adminEditBtn}
                     ${adminDeleteBtn}
@@ -2974,7 +3236,8 @@ function saveAddFormDraft() {
       ver: document.getElementById('selected-version-text')?.innerText || '0.15.10',
       desc: document.getElementById('add-desc')?.value || '',
       imgUrl: document.getElementById('add-img')?.value || '',
-      fileUrl: document.getElementById('add-file')?.value || ''
+      fileUrl: document.getElementById('add-file')?.value || '',
+      _savedAt: Date.now()
     };
     sessionStorage.setItem('stecy_upload_draft', JSON.stringify(draft));
   } catch (e) {}
@@ -3027,11 +3290,15 @@ window.openHalfFilePicker = (mode) => {
       : `Maksimal ${maxMB}MB. Atau tempel link URL langsung (Catbox / MediaFire).`;
   }
   if (selNameEl) selNameEl.innerText = 'Data form Anda tetap tersimpan aman di latar belakang';
-  if (overlay) overlay.classList.add('active');
+  if (overlay) {
+    overlay.classList.add('active');
+    ScrollLock.lock('file-picker');
+  }
 };
 
 window.closeHalfFilePicker = () => {
   document.getElementById('file-picker-sheet-overlay')?.classList.remove('active');
+  ScrollLock.unlock('file-picker');
 };
 
 window.triggerNativeHalfPickerInput = () => {
@@ -3444,61 +3711,136 @@ window.switchAdminTab = (tab) => {
     }
 };
 
+let adminFeedbackListenerBound = false;
+let latestFeedbackList = [];
+let feedbackImagesById = {};
+
+window.previewFeedbackImage = (id) => {
+    const src = feedbackImagesById[id];
+    if (!src) return;
+    if (src.startsWith('data:')) {
+        const w = window.open('', '_blank');
+        if (w) {
+            w.document.body.style.cssText = 'margin:0;background:#000;display:flex;align-items:center;justify-content:center;min-height:100vh;';
+            const im = w.document.createElement('img');
+            im.src = src;
+            im.style.cssText = 'max-width:100%;max-height:100vh;object-fit:contain;';
+            w.document.body.appendChild(im);
+        }
+    } else {
+        window.open(src, '_blank', 'noopener,noreferrer');
+    }
+};
+
+function renderAdminFeedbackList() {
+    const cont = document.getElementById('admin-feedback-list');
+    const fbCountEl = document.getElementById('feedback-count');
+    const unreadFb = latestFeedbackList.filter(f => (f.status || 'Baru') === 'Baru').length;
+    if (fbCountEl) fbCountEl.innerText = String(unreadFb > 0 ? unreadFb : latestFeedbackList.length);
+    if (!cont) return;
+
+    if (latestFeedbackList.length === 0) {
+        cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; margin-top:20px;">${currentLang==='id'?'Belum ada laporan masuk.':'No reports received.'}</p>`;
+        return;
+    }
+
+    let html = '';
+    latestFeedbackList.forEach(f => {
+        const isNew = (f.status || 'Baru') === 'Baru';
+        const badgeClass = isNew ? 'feedback-badge baru' : 'feedback-badge selesai';
+        const statusText = isNew ? 'Baru' : 'Selesai';
+        if (f.image) feedbackImagesById[f.id] = f.image;
+        const imgHTML = f.image
+            ? `<img src="${f.image}" alt="Screenshot laporan" style="max-width:100%; max-height:220px; object-fit:contain; border-radius:6px; margin-top:10px; border:1px solid var(--border-color); display:block; cursor:pointer; pointer-events:auto;" onclick="window.previewFeedbackImage('${f.id}')">`
+            : '';
+        const actionBtn = isNew
+            ? `<button type="button" class="btn btn-success" style="padding:7px 12px; font-size:11px; width:auto;" onclick="window.markFeedbackHandled('${f.id}')">Tandai Selesai</button>`
+            : '';
+        const delBtn = `<button type="button" class="btn btn-danger" style="padding:7px 12px; font-size:11px; width:auto;" onclick="window.deleteAdminFeedback('${f.id}')">Hapus</button>`;
+
+        html += `
+        <div class="feedback-card">
+            <div class="feedback-header">
+                <div>
+                    <h4 class="font-bold text-main" style="font-size:14px; margin-bottom:2px;">${escapeHtml(f.title || 'Tanpa Judul')}</h4>
+                    <span style="font-size:11px; color:var(--text-muted);">Oleh: <b class="text-main">${escapeHtml(f.username || 'User')}</b> &bull; ${formatDate(f.createdAt)}</span>
+                </div>
+                <span class="${badgeClass}">${statusText}</span>
+            </div>
+            <p style="font-size:13px; color:var(--text-main); white-space:pre-wrap; line-height:1.45;">${escapeHtml(f.desc || '')}</p>
+            ${imgHTML}
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">
+                ${actionBtn}
+                ${delBtn}
+            </div>
+        </div>`;
+    });
+    cont.innerHTML = html;
+}
+
 function loadAdminFeedback() {
     if (!isAdmin || !adminModeActive) return;
+    if (adminFeedbackListenerBound) {
+        renderAdminFeedbackList();
+        return;
+    }
+    adminFeedbackListenerBound = true;
+
     const cont = document.getElementById('admin-feedback-list');
-    if (!cont) return;
-    cont.innerHTML = '<div class="loader" style="margin-top: 30px;"></div>';
+    if (cont && latestFeedbackList.length === 0) {
+        cont.innerHTML = '<div class="loader" style="margin-top: 30px;"></div>';
+    }
 
-    onValue(ref(db, 'feedback'), (snapshot) => {
-        cont.innerHTML = '';
-        if (!snapshot.exists()) {
-            cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; margin-top:20px;">${currentLang==='id'?'Belum ada laporan masuk.':'No reports received.'}</p>`;
-            return;
+    onValue(
+        ref(db, 'feedback'),
+        (snapshot) => {
+            const list = [];
+            feedbackImagesById = {};
+            if (snapshot.exists()) {
+                snapshot.forEach(c => {
+                    const val = c.val();
+                    if (val && typeof val === 'object') {
+                        list.push({ id: c.key, ...val });
+                    }
+                });
+            }
+            list.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+            latestFeedbackList = list;
+            renderAdminFeedbackList();
+        },
+        (err) => {
+            adminFeedbackListenerBound = false;
+            const c = document.getElementById('admin-feedback-list');
+            if (c) {
+                c.innerHTML = `<p style="text-align:center; color:var(--danger); font-size:12px; padding:16px;">Gagal memuat laporan feedback: ${escapeHtml(err && err.message ? err.message : 'Periksa izin Database Rules')}</p>`;
+            }
         }
-
-        const list = [];
-        snapshot.forEach(c => list.push({ id: c.key, ...c.val() }));
-        list.sort((a,b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-        let html = '';
-        list.forEach(f => {
-            const isNew = f.status === 'Baru';
-            const badgeClass = isNew ? 'feedback-badge baru' : 'feedback-badge selesai';
-            const statusText = isNew ? 'Baru' : 'Selesai';
-            const imgHTML = f.image ? `<img src="${f.image}" style="max-width:100%; max-height:220px; object-fit:contain; border-radius:6px; margin-top:10px; border:1px solid var(--border-color); display:block; cursor:pointer;" onclick="window.open('${f.image}', '_blank')">` : '';
-            const actionBtn = isNew ? `<button class="btn btn-success" style="padding:8px 12px; font-size:11px; margin-top:10px; width:auto;" onclick="window.markFeedbackHandled('${f.id}')">Tandai Selesai</button>` : '';
-
-            html += `
-            <div class="feedback-card">
-                <div class="feedback-header">
-                    <div>
-                        <h4 class="font-bold text-main" style="font-size:14px; margin-bottom:2px;">${f.title}</h4>
-                        <span style="font-size:11px; color:var(--text-muted);">Oleh: <b class="text-main">${f.username}</b> &bull; ${formatDate(f.createdAt)}</span>
-                    </div>
-                    <span class="${badgeClass}">${statusText}</span>
-                </div>
-                <p style="font-size:13px; color:var(--text-main); white-space:pre-wrap; line-height:1.4;">${escapeHtml(f.desc)}</p>
-                ${imgHTML}
-                <div style="display:flex; justify-content:flex-end;">
-                    ${actionBtn}
-                </div>
-            </div>`;
-        });
-        cont.innerHTML = html;
-    });
+    );
 }
 
 window.markFeedbackHandled = async (id) => {
     try {
         await update(ref(db, `feedback/${id}`), { status: 'Selesai' });
     } catch (e) {
-        window.showModalAlert("Gagal memperbarui status.");
+        window.showModalAlert("Gagal memperbarui status: " + (e && e.message ? e.message : ''));
     }
 };
 
+window.deleteAdminFeedback = (id) => {
+    window.showModalConfirm('Hapus laporan feedback ini?', async () => {
+        try {
+            await remove(ref(db, `feedback/${id}`));
+        } catch (e) {
+            window.showModalAlert("Gagal menghapus laporan: " + (e && e.message ? e.message : ''));
+        }
+    });
+};
+
+let pendingListenerBound = false;
 function loadPendingItems() {
   if (!isAdmin || !adminModeActive) return;
+  if (pendingListenerBound) return;
+  pendingListenerBound = true;
   onValue(ref(db, 'items_pending'), (snapshot) => {
     const container = document.getElementById('pending-items-container'); if (!container) return; container.innerHTML = ''; let count = 0;
     adminQueueMemory = {}; 
@@ -3923,4 +4265,73 @@ window.translateDesc = async () => {
   window.addEventListener('online', () => { verifyActualInternet(); });
   document.addEventListener('DOMContentLoaded', () => { verifyActualInternet(); });
   setInterval(verifyActualInternet, 12000);
+})();
+
+
+// ==========================================================
+// PEMBERSIHAN CACHE SEMENTARA RUTIN YANG AMAN (NON-DESTRUKTIF)
+// ==========================================================
+(function initSafeCacheMaintenance() {
+  const LAST_CLEAN_KEY = 'stecy_last_cache_cleanup';
+  const CLEAN_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 jam
+  const DRAFT_TTL_MS = 3 * 24 * 60 * 60 * 1000; // 3 hari
+
+  function runSafeCleanup(force = false) {
+    try {
+      const now = Date.now();
+      const lastRun = parseInt(localStorage.getItem(LAST_CLEAN_KEY) || '0', 10) || 0;
+      if (!force && (now - lastRun < CLEAN_INTERVAL_MS)) return;
+
+      // 1. Bersihkan entri status server lokal yang sudah kedaluwarsa (> 10 menit)
+      try {
+        const rawSrv = JSON.parse(localStorage.getItem('stecy_server_status_cache') || '{}');
+        let srvChanged = false;
+        Object.keys(rawSrv).forEach(k => {
+          const item = rawSrv[k];
+          if (!item || !item.updatedAt || (now - item.updatedAt > 10 * 60 * 1000)) {
+            delete rawSrv[k];
+            srvChanged = true;
+          }
+        });
+        if (srvChanged) {
+          serverStatusCache = rawSrv;
+          localStorage.setItem('stecy_server_status_cache', JSON.stringify(rawSrv));
+        }
+      } catch (e) {}
+
+      // 2. Bersihkan draft upload sementara di sessionStorage jika > 3 hari
+      try {
+        const rawDraft = sessionStorage.getItem('stecy_upload_draft');
+        if (rawDraft) {
+          const parsedDraft = JSON.parse(rawDraft);
+          if (parsedDraft && parsedDraft._savedAt && (now - parsedDraft._savedAt > DRAFT_TTL_MS)) {
+            sessionStorage.removeItem('stecy_upload_draft');
+          }
+        }
+      } catch (e) {}
+
+      // 3. Bersihkan riwayat tugas download selesai yang sudah > 24 jam di memori
+      if (window.DownloadManager && typeof window.DownloadManager.pruneExpiredFinished === 'function') {
+        window.DownloadManager.pruneExpiredFinished(24 * 60 * 60 * 1000, 25);
+      }
+
+      // 4. Hapus key lokal tak dikenal dengan prefix sementara 'stecy_tmp_'
+      try {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith('stecy_tmp_')) {
+            localStorage.removeItem(key);
+          }
+        }
+      } catch (e) {}
+
+      // Catatan: TIDAK PERNAH menyentuh data Firebase, sesi login, theme, lang, sfx_enabled, atau akun user.
+      localStorage.setItem(LAST_CLEAN_KEY, String(now));
+    } catch (err) {}
+  }
+
+  // Simpan timestamp pada saveAddFormDraft saat dipakai
+  setTimeout(() => runSafeCleanup(false), 3000);
+  setInterval(() => runSafeCleanup(false), CLEAN_INTERVAL_MS);
+  window.runSafeCacheCleanup = () => runSafeCleanup(true);
 })();
