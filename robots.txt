@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /favicon.ico
+Allow: /icons/
 Disallow: /admin.html
 
-Sitemap: https://stecymaster.vercel.app/sitemap.xml
+Sitemap: https://stecy-master.web.id/sitemap.xml
