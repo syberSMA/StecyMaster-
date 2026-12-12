@@ -739,9 +739,7 @@ function hideSplashScreen() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    if (isNativeWebViewEnv) {
-        hideSplashScreen();
-    }
+    // Splash tetap tampil hingga onAuthStateChanged selesai agar form login tidak berkedip saat refresh
 });
 
 window.setTheme = (mode) => {
@@ -954,49 +952,145 @@ window.__onNativeDownloadProgress = (cbId, pct, status, infoMsg) => {
     }
 };
 
-window.handleDownload = async (url, itemId, event) => {
-    if (!currentUser) {
-        window.openDialog('dialog-guest-download');
-        return;
+// ==========================================================
+// GLOBAL BACKGROUND DOWNLOAD MANAGER (REAL BYTES, MB & SPEED)
+// ==========================================================
+const DownloadManager = (() => {
+    const tasks = new Map(); // id -> task object
+    const order = []; // newest first
+
+    function formatMB(bytes) {
+        if (!bytes || bytes <= 0) return '0.00 MB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
     }
-    if (!url || url === '#') {
-        window.showModalAlert(currentLang === 'id' ? 'Link file unduhan tidak tersedia.' : 'Download link is not available.');
-        return;
+
+    function formatSpeed(bytesPerSec) {
+        if (!bytesPerSec || bytesPerSec <= 0) return '0 KB/s';
+        if (bytesPerSec >= 1024 * 1024) {
+            return (bytesPerSec / (1024 * 1024)).toFixed(2) + ' MB/s';
+        }
+        return Math.max(1, Math.round(bytesPerSec / 1024)) + ' KB/s';
     }
-    if (!allowClientAction('download', 1200)) return;
 
-    // Tangkap elemen tombol secara sinkron sebelum await apapun agar referensi tidak hilang
-    const rawTarget = (event && event.currentTarget)
-        || (event && event.target && event.target.closest ? event.target.closest('button') : null)
-        || (typeof window !== 'undefined' && window.event && window.event.currentTarget)
-        || document.getElementById('detail-download-btn');
-    const btn = rawTarget || null;
-    const origHTML = btn ? btn.innerHTML : '';
-    const isCompact = btn && btn.classList && btn.classList.contains('btn-download-compact');
-
-    const updateProgress = (pct) => {
-        if (!btn) return;
-        const safePct = Math.max(0, Math.min(100, pct));
-        const fill = btn.querySelector('.dl-progress-fill');
-        const lbl = btn.querySelector('.dl-progress-label');
-        if (fill) fill.style.width = `${safePct}%`;
-        if (lbl) lbl.innerText = isCompact ? `${safePct}%` : `${currentLang === 'id' ? 'Mengunduh' : 'Downloading'} ${safePct}%`;
-    };
-
-    const restoreBtn = (delayMs = 450) => {
-        if (!btn) return;
+    function saveBlobImmediately(chunksOrBlob, downloadName) {
+        const blob = Array.isArray(chunksOrBlob)
+            ? new Blob(chunksOrBlob, { type: 'application/octet-stream' })
+            : new Blob([chunksOrBlob], { type: 'application/octet-stream' });
+        const blobUrl = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = blobUrl;
+        a.setAttribute('download', downloadName);
+        document.body.appendChild(a);
+        a.click();
         setTimeout(() => {
-            btn.style.transition = 'opacity 0.25s ease';
-            btn.style.opacity = '0.5';
-            setTimeout(() => {
-                btn.classList.remove('dl-btn-downloading');
-                btn.innerHTML = origHTML;
-                btn.style.opacity = '1';
-            }, 250);
-        }, delayMs);
-    };
+            window.URL.revokeObjectURL(blobUrl);
+            if (a.parentNode) a.parentNode.removeChild(a);
+        }, 1200);
+    }
 
-    const openTabWithPopupGuard = (targetUrl) => {
+    function updateHeaderAndBadges() {
+        const activeList = Array.from(tasks.values()).filter(t => t.status === 'downloading');
+        const pill = document.getElementById('header-dl-pill');
+        const pillTxt = document.getElementById('header-dl-pill-text');
+        const sideBadge = document.getElementById('sidebar-dl-badge');
+
+        if (activeList.length > 0) {
+            const first = activeList[0];
+            if (pill) pill.classList.remove('hidden');
+            if (pillTxt) {
+                const label = first.total > 0
+                    ? `${first.pct}%`
+                    : formatMB(first.loaded);
+                pillTxt.innerText = activeList.length > 1 ? `${activeList.length} • ${label}` : label;
+            }
+            if (sideBadge) {
+                sideBadge.innerText = String(activeList.length);
+                sideBadge.classList.remove('hidden');
+            }
+        } else {
+            if (pill) pill.classList.add('hidden');
+            if (sideBadge) sideBadge.classList.add('hidden');
+        }
+    }
+
+    function syncBoundButtons(task) {
+        if (!task || !task.itemId) return;
+        const btns = document.querySelectorAll(`[data-dl-item-id="${CSS.escape(String(task.itemId))}"]`);
+        btns.forEach(btn => {
+            const isCompact = btn.classList.contains('btn-download-compact');
+            if (task.status === 'downloading') {
+                if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+                btn.classList.add('dl-btn-downloading');
+                const pctWidth = task.total > 0 ? Math.max(4, task.pct) : 35;
+                let textStr = '';
+                if (isCompact) {
+                    textStr = task.total > 0 ? `${task.pct}%` : `${(task.loaded / (1024 * 1024)).toFixed(1)}M`;
+                } else {
+                    const sizePart = task.total > 0
+                        ? `${(task.loaded / (1024 * 1024)).toFixed(1)}/${(task.total / (1024 * 1024)).toFixed(1)} MB`
+                        : `${(task.loaded / (1024 * 1024)).toFixed(1)} MB`;
+                    const spdPart = task.speed > 0 ? ` • ${formatSpeed(task.speed)}` : '';
+                    textStr = task.total > 0 ? `${task.pct}% (${sizePart}${spdPart})` : `${sizePart}${spdPart}`;
+                }
+                btn.innerHTML = `<div class="dl-progress-fill" style="width:${pctWidth}%;"></div><span class="dl-progress-label">${textStr}</span>`;
+            } else if (btn.dataset.origHtml) {
+                btn.classList.remove('dl-btn-downloading');
+                btn.innerHTML = btn.dataset.origHtml;
+                delete btn.dataset.origHtml;
+            }
+        });
+    }
+
+    function renderDownloadsScreen() {
+        updateHeaderAndBadges();
+        const listEl = document.getElementById('downloads-manager-list');
+        if (!listEl) return;
+        if (order.length === 0) {
+            listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:30px 10px;">Belum ada aktivitas unduhan.</p>`;
+            return;
+        }
+        let html = '';
+        order.forEach(tid => {
+            const t = tasks.get(tid);
+            if (!t) return;
+            const statusText = t.status === 'downloading'
+                ? (t.total > 0 ? `${t.pct}%` : 'Mengunduh...')
+                : (t.status === 'done' ? 'Selesai' : (t.status === 'cancelled' ? 'Dibatalkan' : 'Gagal'));
+            const statusColor = t.status === 'done' ? 'var(--success)' : (t.status === 'error' || t.status === 'cancelled' ? 'var(--danger)' : 'var(--primary)');
+            const barClass = t.status === 'done' ? 'done' : (t.status === 'error' || t.status === 'cancelled' ? 'error' : '');
+            const pctWidth = t.status === 'done' ? 100 : (t.total > 0 ? t.pct : (t.status === 'downloading' ? 35 : 0));
+            const sizeLine = t.total > 0
+                ? `${formatMB(t.loaded)} / ${formatMB(t.total)}`
+                : `${formatMB(t.loaded)}`;
+            const speedLine = t.status === 'downloading'
+                ? formatSpeed(t.speed)
+                : (t.errorMsg ? escapeHtml(t.errorMsg) : formatDate(t.startedAt));
+
+            const actionBtn = t.status === 'downloading'
+                ? `<button type="button" class="btn btn-danger" style="width:auto; padding:6px 12px; font-size:11px;" onclick="window.DownloadManager.cancel('${t.id}')">Batalkan</button>`
+                : `<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 12px; font-size:11px;" onclick="window.DownloadManager.retry('${t.id}')">Unduh Ulang</button>`;
+
+            html += `
+            <div class="dl-manager-card">
+                <div class="dl-manager-head">
+                    <div class="dl-manager-title">${escapeHtml(t.fileName)}</div>
+                    <span style="font-size:11px; font-weight:700; color:${statusColor}; white-space:nowrap;">${statusText}</span>
+                </div>
+                <div class="dl-manager-bar-track">
+                    <div class="dl-manager-bar-fill ${barClass}" style="width:${pctWidth}%;"></div>
+                </div>
+                <div class="dl-manager-meta">
+                    <span>${sizeLine}</span>
+                    <span>${speedLine}</span>
+                </div>
+                <div class="dl-manager-actions">${actionBtn}</div>
+            </div>`;
+        });
+        listEl.innerHTML = html;
+    }
+
+    function openTabWithPopupGuard(targetUrl) {
         try {
             const win = window.open(targetUrl, '_blank', 'noopener,noreferrer');
             if (!win || win.closed || typeof win.closed === 'undefined') {
@@ -1016,7 +1110,333 @@ window.handleDownload = async (url, itemId, event) => {
             );
             return false;
         }
-    };
+    }
+
+    async function streamFetchReal(targetUrl, task, rawExt) {
+        const ctrl = new AbortController();
+        task.abortFn = () => ctrl.abort();
+        const res = await fetch(targetUrl, { signal: ctrl.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        const total = parseInt(res.headers.get('content-length') || '0', 10) || 0;
+        task.total = total;
+
+        if (res.body && typeof res.body.getReader === 'function') {
+            const reader = res.body.getReader();
+            const chunks = [];
+            let loaded = 0;
+            let lastTime = performance.now();
+            let lastBytes = 0;
+            let lastUiEmit = 0;
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (task.cancelled) {
+                    try { reader.cancel(); } catch {}
+                    throw new Error('CANCELLED');
+                }
+                chunks.push(value);
+                loaded += value.length;
+
+                const now = performance.now();
+                const dtSec = (now - lastTime) / 1000;
+                if (dtSec >= 0.25) {
+                    task.speed = (loaded - lastBytes) / dtSec;
+                    lastTime = now;
+                    lastBytes = loaded;
+                }
+                task.loaded = loaded;
+                task.pct = total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : 0;
+
+                if (now - lastUiEmit >= 160) {
+                    lastUiEmit = now;
+                    syncBoundButtons(task);
+                    renderDownloadsScreen();
+                }
+            }
+
+            if (loaded === 0) throw new Error('File kosong (0 byte)');
+            const headText = new TextDecoder('utf-8', { fatal: false }).decode(chunks[0].slice(0, 260)).trim().toLowerCase();
+            const isHtmlOrJsonErr =
+                headText.startsWith('<!doctype html') ||
+                headText.startsWith('<html') ||
+                (contentType.includes('text/html') && rawExt.toLowerCase() !== 'html') ||
+                (headText.startsWith('{"error":') && rawExt.toLowerCase() !== 'json');
+            if (isHtmlOrJsonErr) throw new Error('Respon bukan file asli');
+
+            task.loaded = loaded;
+            task.total = total > 0 ? total : loaded;
+            task.pct = 100;
+            task.status = 'done';
+            task.speed = 0;
+            syncBoundButtons(task);
+            renderDownloadsScreen();
+            saveBlobImmediately(chunks, task.fileName);
+            return true;
+        } else {
+            return await streamXhrReal(targetUrl, task, rawExt);
+        }
+    }
+
+    function streamXhrReal(targetUrl, task, rawExt) {
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            task.abortFn = () => xhr.abort();
+            xhr.open('GET', targetUrl, true);
+            xhr.responseType = 'arraybuffer';
+            xhr.timeout = 180000;
+
+            let lastTime = performance.now();
+            let lastBytes = 0;
+            let lastUiEmit = 0;
+
+            xhr.onprogress = (ev) => {
+                if (task.cancelled) {
+                    xhr.abort();
+                    return;
+                }
+                const now = performance.now();
+                const dtSec = (now - lastTime) / 1000;
+                if (dtSec >= 0.25) {
+                    task.speed = (ev.loaded - lastBytes) / dtSec;
+                    lastTime = now;
+                    lastBytes = ev.loaded;
+                }
+                task.loaded = ev.loaded;
+                task.total = ev.lengthComputable && ev.total > 0 ? ev.total : task.total;
+                task.pct = task.total > 0 ? Math.min(99, Math.round((task.loaded / task.total) * 100)) : 0;
+                if (now - lastUiEmit >= 160) {
+                    lastUiEmit = now;
+                    syncBoundButtons(task);
+                    renderDownloadsScreen();
+                }
+            };
+            xhr.onload = () => {
+                if (xhr.status >= 200 && xhr.status < 300 && xhr.response && xhr.response.byteLength > 0) {
+                    const bytes = new Uint8Array(xhr.response);
+                    const head = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 220)).trim().toLowerCase();
+                    if ((head.startsWith('<!doctype html') || head.startsWith('<html')) && rawExt.toLowerCase() !== 'html') {
+                        reject(new Error('HTML response'));
+                        return;
+                    }
+                    task.loaded = bytes.byteLength;
+                    task.total = bytes.byteLength;
+                    task.pct = 100;
+                    task.status = 'done';
+                    task.speed = 0;
+                    syncBoundButtons(task);
+                    renderDownloadsScreen();
+                    saveBlobImmediately([bytes], task.fileName);
+                    resolve(true);
+                } else {
+                    reject(new Error('XHR HTTP ' + xhr.status));
+                }
+            };
+            xhr.onabort = () => reject(new Error('CANCELLED'));
+            xhr.onerror = () => reject(new Error('XHR error'));
+            xhr.ontimeout = () => reject(new Error('XHR timeout'));
+            xhr.send();
+        });
+    }
+
+    async function start(url, itemId, triggerBtn) {
+        const existingActive = Array.from(tasks.values()).find(
+            t => t.status === 'downloading' && (String(t.itemId) === String(itemId) || t.rawUrl === url)
+        );
+        if (existingActive) {
+            syncBoundButtons(existingActive);
+            window.openDownloadsScreen();
+            return;
+        }
+
+        let finalUrl = String(url).trim();
+        if (finalUrl.toLowerCase().includes('dropbox.com')) {
+            finalUrl = finalUrl.replace('?dl=0', '?dl=1');
+            if (!finalUrl.includes('?dl=1')) finalUrl += (finalUrl.includes('?') ? '&dl=1' : '?dl=1');
+        }
+        if (finalUrl.includes('tmpfiles.org/') && !finalUrl.includes('tmpfiles.org/dl/')) {
+            finalUrl = finalUrl.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+        }
+
+        const isMediaFireUrl = /https?:\/\/([^/]+\.)?mediafire\.com\//i.test(finalUrl);
+        const matchedItem = globalAllItems.find(i => String(i.id) === String(itemId) || i.url_file === url);
+        const sourceForExt = (finalUrl && !finalUrl.toLowerCase().includes('mediafire.com/file/')) ? finalUrl : url;
+        const cleanPathPart = decodeURIComponent((sourceForExt.split('/').pop() || '').split('?')[0] || '');
+        let rawExt = (cleanPathPart.includes('.') && !cleanPathPart.toLowerCase().endsWith('/file'))
+            ? (cleanPathPart.split('.').pop() || '')
+            : '';
+        rawExt = rawExt.replace(/[^a-zA-Z0-9]/g, '');
+        if (!rawExt || rawExt.length > 6) {
+            if (matchedItem && (matchedItem.category || '').toLowerCase() === 'mcpe and craftman') rawExt = 'apk';
+            else rawExt = 'zip';
+        }
+        const cleanItemTitle = ((matchedItem && matchedItem.title) ? matchedItem.title : (cleanPathPart || 'download'))
+            .replace(/\.[^/.]+$/, '')
+            .replace(/[^a-zA-Z0-9._ -]/g, '')
+            .trim()
+            .replace(/\s+/g, '_') || 'item';
+        const downloadName = `${cleanItemTitle}.${rawExt}`;
+
+        const taskId = 'dl_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const task = {
+            id: taskId,
+            itemId: itemId || taskId,
+            rawUrl: url,
+            finalUrl,
+            fileName: downloadName,
+            loaded: 0,
+            total: 0,
+            pct: 0,
+            speed: 0,
+            status: 'downloading',
+            cancelled: false,
+            errorMsg: '',
+            startedAt: Date.now(),
+            abortFn: null
+        };
+        tasks.set(taskId, task);
+        order.unshift(taskId);
+
+        if (triggerBtn) {
+            triggerBtn.setAttribute('data-dl-item-id', String(task.itemId));
+        }
+        syncBoundButtons(task);
+        renderDownloadsScreen();
+
+        // Native APK bridge path
+        if (window.AndroidBridge && typeof window.AndroidBridge.startStreamDownload === 'function') {
+            window.__nativeDownloadCallbacks[taskId] = {
+                onProgress: (p) => {
+                    task.pct = Math.max(0, Math.min(100, p));
+                    task.total = 100;
+                    task.loaded = task.pct;
+                    syncBoundButtons(task);
+                    renderDownloadsScreen();
+                },
+                onDone: () => {
+                    task.pct = 100;
+                    task.status = 'done';
+                    syncBoundButtons(task);
+                    renderDownloadsScreen();
+                },
+                onError: (errMsg) => {
+                    task.status = 'error';
+                    task.errorMsg = errMsg || 'Gagal mengunduh';
+                    syncBoundButtons(task);
+                    renderDownloadsScreen();
+                    window.showModalAlert((currentLang === 'id' ? 'Gagal mengunduh file: ' : 'Download failed: ') + task.errorMsg);
+                }
+            };
+            window.AndroidBridge.startStreamDownload(finalUrl, downloadName, taskId);
+            return;
+        }
+
+        const proxyQuery = '?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName);
+        const localProxyUrl = '/api/download' + proxyQuery;
+        const remoteVercelProxyUrl = 'https://stecymaster.vercel.app/api/download' + proxyQuery;
+
+        const candidates = isMediaFireUrl
+            ? [localProxyUrl, remoteVercelProxyUrl]
+            : [finalUrl, localProxyUrl, remoteVercelProxyUrl];
+
+        let succeeded = false;
+        let lastErr = null;
+        for (const candidateUrl of candidates) {
+            if (task.cancelled) break;
+            task.loaded = 0;
+            task.total = 0;
+            task.pct = 0;
+            task.speed = 0;
+            try {
+                await streamFetchReal(candidateUrl, task, rawExt);
+                succeeded = true;
+                break;
+            } catch (err) {
+                if (err && err.message === 'CANCELLED') {
+                    task.status = 'cancelled';
+                    task.errorMsg = 'Dibatalkan pengguna';
+                    syncBoundButtons(task);
+                    renderDownloadsScreen();
+                    return;
+                }
+                lastErr = err;
+            }
+        }
+
+        if (!succeeded && !task.cancelled) {
+            task.status = 'error';
+            task.errorMsg = (lastErr && lastErr.message) ? lastErr.message : 'Gagal mengunduh';
+            syncBoundButtons(task);
+            renderDownloadsScreen();
+            const openUrl = finalUrl.includes('tmpfiles.org/dl/')
+                ? (finalUrl.endsWith('/' + downloadName) ? finalUrl : finalUrl + '/' + downloadName)
+                : finalUrl;
+            openTabWithPopupGuard(openUrl);
+        }
+    }
+
+    function cancel(taskId) {
+        const t = tasks.get(taskId);
+        if (!t) return;
+        t.cancelled = true;
+        t.status = 'cancelled';
+        t.errorMsg = 'Dibatalkan';
+        if (typeof t.abortFn === 'function') {
+            try { t.abortFn(); } catch {}
+        }
+        syncBoundButtons(t);
+        renderDownloadsScreen();
+    }
+
+    function retry(taskId) {
+        const t = tasks.get(taskId);
+        if (!t) return;
+        start(t.rawUrl, t.itemId, null);
+    }
+
+    function clearFinished() {
+        for (let i = order.length - 1; i >= 0; i--) {
+            const tid = order[i];
+            const t = tasks.get(tid);
+            if (!t || t.status !== 'downloading') {
+                tasks.delete(tid);
+                order.splice(i, 1);
+            }
+        }
+        renderDownloadsScreen();
+    }
+
+    function syncAllVisibleButtons() {
+        tasks.forEach(t => {
+            if (t.status === 'downloading') syncBoundButtons(t);
+        });
+    }
+
+    return { start, cancel, retry, clearFinished, renderDownloadsScreen, syncAllVisibleButtons };
+})();
+window.DownloadManager = DownloadManager;
+
+window.openDownloadsScreen = () => {
+    window.switchScreen('screen-downloads');
+    DownloadManager.renderDownloadsScreen();
+};
+
+window.handleDownload = async (url, itemId, event) => {
+    if (!currentUser) {
+        window.openDialog('dialog-guest-download');
+        return;
+    }
+    if (!url || url === '#') {
+        window.showModalAlert(currentLang === 'id' ? 'Link file unduhan tidak tersedia.' : 'Download link is not available.');
+        return;
+    }
+    if (!allowClientAction('download_' + (itemId || url), 900)) return;
+
+    const rawTarget = (event && event.currentTarget)
+        || (event && event.target && event.target.closest ? event.target.closest('button') : null)
+        || (typeof window !== 'undefined' && window.event && window.event.currentTarget)
+        || document.getElementById('detail-download-btn');
 
     if (url.startsWith('data:')) {
         let dataExt = 'bin';
@@ -1038,252 +1458,71 @@ window.handleDownload = async (url, itemId, event) => {
         return;
     }
 
-    let finalUrl = String(url).trim();
-    if (finalUrl.toLowerCase().includes('dropbox.com')) {
-        finalUrl = finalUrl.replace('?dl=0', '?dl=1');
-        if (!finalUrl.includes('?dl=1')) finalUrl += (finalUrl.includes('?') ? '&dl=1' : '?dl=1');
-    }
-    if (finalUrl.includes('tmpfiles.org/') && !finalUrl.includes('tmpfiles.org/dl/')) {
-        finalUrl = finalUrl.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
-    }
-
-    const isMediaFireUrl = /https?:\/\/([^/]+\.)?mediafire\.com\//i.test(finalUrl);
-
-    const matchedItem = globalAllItems.find(i => String(i.id) === String(itemId) || i.url_file === url);
-    const sourceForExt = (finalUrl && !finalUrl.toLowerCase().includes('mediafire.com/file/')) ? finalUrl : url;
-    const cleanPathPart = decodeURIComponent((sourceForExt.split('/').pop() || '').split('?')[0] || '');
-    let rawExt = (cleanPathPart.includes('.') && !cleanPathPart.toLowerCase().endsWith('/file'))
-        ? (cleanPathPart.split('.').pop() || '')
-        : '';
-    rawExt = rawExt.replace(/[^a-zA-Z0-9]/g, '');
-    if (!rawExt || rawExt.length > 6) {
-        if (matchedItem && (matchedItem.category || '').toLowerCase() === 'mcpe and craftman') rawExt = 'apk';
-        else rawExt = 'zip';
-    }
-    const cleanItemTitle = ((matchedItem && matchedItem.title) ? matchedItem.title : (cleanPathPart || 'download'))
-        .replace(/\.[^/.]+$/, '')
-        .replace(/[^a-zA-Z0-9._ -]/g, '')
-        .trim()
-        .replace(/\s+/g, '_') || 'item';
-    const downloadName = `${cleanItemTitle}.${rawExt}`;
-
-    if (btn) {
-        btn.classList.add('dl-btn-downloading');
-        btn.innerHTML = `<div class="dl-progress-fill" style="width: 4%;"></div><span class="dl-progress-label">0%</span>`;
-    }
-
-    // Jika berjalan di dalam APK WebView, gunakan Native Stream Downloader agar bebas CORS, tidak pakai notifikasi, dan persen tampil di tombol!
-    if (window.AndroidBridge && typeof window.AndroidBridge.startStreamDownload === 'function') {
-        const cbId = 'dl_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-        window.__nativeDownloadCallbacks[cbId] = {
-            onProgress: (p) => updateProgress(p),
-            onDone: (savedName) => {
-                if (btn) {
-                    const lbl = btn.querySelector('.dl-progress-label');
-                    if (lbl) lbl.innerText = isCompact ? '100%' : 'Tersimpan!';
-                }
-                restoreBtn(700);
-            },
-            onError: (errMsg) => {
-                restoreBtn(100);
-                window.showModalAlert((currentLang === 'id' ? 'Gagal mengunduh file: ' : 'Download failed: ') + (errMsg || 'File tidak valid atau rusak.'));
-            }
-        };
-        window.AndroidBridge.startStreamDownload(finalUrl, downloadName, cbId);
-        return;
-    }
-
-    let simPct = 6;
-    updateProgress(simPct);
-    const simTimer = setInterval(() => {
-        simPct = Math.min(90, simPct + 8);
-        updateProgress(simPct);
-    }, 150);
-
-    const proxyQuery = '?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName);
-    const localProxyUrl = '/api/download' + proxyQuery;
-    const remoteVercelProxyUrl = 'https://stecymaster.vercel.app/api/download' + proxyQuery;
-
-    const saveVerifiedBlob = (chunksOrBlob) => {
-        const blob = Array.isArray(chunksOrBlob)
-            ? new Blob(chunksOrBlob, { type: 'application/octet-stream' })
-            : new Blob([chunksOrBlob], { type: 'application/octet-stream' });
-        const blobUrl = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.style.display = 'none';
-        a.href = blobUrl;
-        a.setAttribute('download', downloadName);
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-            window.URL.revokeObjectURL(blobUrl);
-            document.body.removeChild(a);
-            restoreBtn(350);
-        }, 700);
-    };
-
-    async function fetchAndVerifyBinary(targetUrl) {
-        const res = await fetch(targetUrl);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const contentType = (res.headers.get('content-type') || '').toLowerCase();
-        const total = parseInt(res.headers.get('content-length') || '0', 10);
-
-        if (res.body && res.body.getReader) {
-            const reader = res.body.getReader();
-            const chunks = [];
-            let received = 0;
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                chunks.push(value);
-                received += value.length;
-                clearInterval(simTimer);
-                if (total > 0) {
-                    const pct = Math.min(99, Math.round((received / total) * 100));
-                    updateProgress(pct);
-                } else {
-                    simPct = Math.min(95, simPct + 9);
-                    updateProgress(simPct);
-                }
-            }
-            if (received === 0) throw new Error('File kosong (0 byte)');
-            const headText = new TextDecoder('utf-8', { fatal: false }).decode(chunks[0].slice(0, 260)).trim().toLowerCase();
-            const isHtmlOrJsonErr =
-                headText.startsWith('<!doctype html') ||
-                headText.startsWith('<html') ||
-                (contentType.includes('text/html') && rawExt.toLowerCase() !== 'html') ||
-                (headText.startsWith('{"error":') && rawExt.toLowerCase() !== 'json');
-            if (isHtmlOrJsonErr) {
-                throw new Error('Respon bukan file asli');
-            }
-            clearInterval(simTimer);
-            updateProgress(100);
-            saveVerifiedBlob(chunks);
-            return true;
-        } else {
-            const blob = await res.blob();
-            if (!blob || blob.size === 0) throw new Error('File kosong');
-            const ab = await blob.slice(0, 260).arrayBuffer();
-            const headText = new TextDecoder('utf-8', { fatal: false }).decode(ab).trim().toLowerCase();
-            if ((headText.startsWith('<!doctype html') || headText.startsWith('<html')) && rawExt.toLowerCase() !== 'html') {
-                throw new Error('Respon bukan file asli');
-            }
-            clearInterval(simTimer);
-            updateProgress(100);
-            saveVerifiedBlob(blob);
-            return true;
-        }
-    }
-
-    function xhrDownloadWithPct(targetUrl) {
-        return new Promise((resolve, reject) => {
-            try {
-                const xhr = new XMLHttpRequest();
-                xhr.open('GET', targetUrl, true);
-                xhr.responseType = 'arraybuffer';
-                xhr.timeout = 60000;
-                xhr.onprogress = (ev) => {
-                    clearInterval(simTimer);
-                    if (ev.lengthComputable && ev.total > 0) {
-                        updateProgress(Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
-                    } else {
-                        simPct = Math.min(95, simPct + 8);
-                        updateProgress(simPct);
-                    }
-                };
-                xhr.onload = () => {
-                    if (xhr.status >= 200 && xhr.status < 300 && xhr.response && xhr.response.byteLength > 0) {
-                        const bytes = new Uint8Array(xhr.response);
-                        const head = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 220)).trim().toLowerCase();
-                        if ((head.startsWith('<!doctype html') || head.startsWith('<html')) && rawExt.toLowerCase() !== 'html') {
-                            reject(new Error('HTML response'));
-                            return;
-                        }
-                        clearInterval(simTimer);
-                        updateProgress(100);
-                        saveVerifiedBlob([bytes]);
-                        resolve(true);
-                    } else {
-                        reject(new Error('XHR status ' + xhr.status));
-                    }
-                };
-                xhr.onerror = () => reject(new Error('XHR error'));
-                xhr.ontimeout = () => reject(new Error('XHR timeout'));
-                xhr.send();
-            } catch (ex) {
-                reject(ex);
-            }
-        });
-    }
-
-    if (isMediaFireUrl) {
-        // Download langsung di halaman yang sama lewat blob URL tanpa membuka tab about:blank
-        try {
-            await fetchAndVerifyBinary(localProxyUrl);
-        } catch (localMfErr) {
-            try {
-                await fetchAndVerifyBinary(remoteVercelProxyUrl);
-            } catch (remoteMfErr) {
-                try {
-                    await xhrDownloadWithPct(localProxyUrl);
-                } catch (xhrMfErr) {
-                    clearInterval(simTimer);
-                    restoreBtn(150);
-                    openTabWithPopupGuard(finalUrl);
-                }
-            }
-        }
-        return;
-    }
-
-    try {
-        await fetchAndVerifyBinary(finalUrl);
-    } catch (errDirect) {
-        try {
-            await xhrDownloadWithPct(finalUrl);
-        } catch (errXhr) {
-            try {
-                await fetchAndVerifyBinary(localProxyUrl);
-            } catch (errLocalProxy) {
-                try {
-                    await fetchAndVerifyBinary(remoteVercelProxyUrl);
-                } catch (errRemoteProxy) {
-                    clearInterval(simTimer);
-                    restoreBtn(150);
-                    const openUrl = finalUrl.includes('tmpfiles.org/dl/')
-                        ? (finalUrl.endsWith('/' + downloadName) ? finalUrl : finalUrl + '/' + downloadName)
-                        : finalUrl;
-                    openTabWithPopupGuard(openUrl);
-                }
-            }
-        }
-    }
+    DownloadManager.start(url, itemId, rawTarget || null);
 };
 
 window.closeBottomSheet = () => {
     document.getElementById('bottom-sheet-overlay')?.classList.remove('active');
 };
 
-window.switchScreen = (id) => { 
-    document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden')); 
-    
-    // Update visual indikator navigasi bawah
-    document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
-    if(id === 'screen-home') document.getElementById('nav-btn-home')?.classList.add('active');
-    else if(id === 'screen-add') document.getElementById('nav-btn-upload')?.classList.add('active');
-    else if(id === 'screen-profile') document.getElementById('nav-btn-profile')?.classList.add('active');
+let drawerSavedScrollY = 0;
 
-    const el = document.getElementById(id); 
+function updateBottomNavState(screenId) {
+    const navBar = document.getElementById('main-bottom-nav');
+    const slider = document.getElementById('bottom-nav-slider');
+    if (!navBar) return;
+
+    const showNavScreens = new Set(['screen-home', 'screen-add', 'screen-profile', 'screen-downloads']);
+    if (!showNavScreens.has(screenId)) {
+        navBar.classList.add('hidden');
+        return;
+    }
+    navBar.classList.remove('hidden');
+
+    const navMap = {
+        'screen-home': { btnId: 'nav-btn-home', index: 0 },
+        'screen-add': { btnId: 'nav-btn-upload', index: 1 },
+        'screen-profile': { btnId: 'nav-btn-profile', index: 2 }
+    };
+
+    navBar.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
+    const activeInfo = navMap[screenId];
+    if (activeInfo) {
+        document.getElementById(activeInfo.btnId)?.classList.add('active');
+        if (slider) {
+            slider.style.opacity = '1';
+            slider.style.transform = `translateX(${activeInfo.index * 100}%)`;
+        }
+    } else if (slider) {
+        slider.style.opacity = '0';
+    }
+}
+
+window.switchScreen = (id) => {
+    window.closeAllDrawers();
+    document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+
+    const el = document.getElementById(id);
     if (el) {
         el.classList.remove('hidden');
         window.scrollTo(0, 0);
     }
-    
+
+    updateBottomNavState(id);
+
     if (id === 'screen-add') {
         const wrap = document.getElementById('selected-category-text-wrap');
         if (wrap && wrap.innerHTML === '') window.selectCategoryForm('Mod');
         restoreAddFormDraft();
+    } else if (id === 'screen-admin') {
+        if (isAdmin && adminModeActive) {
+            loadPendingItems();
+            renderAdminUsersList();
+        }
+    } else if (id === 'screen-downloads') {
+        DownloadManager.renderDownloadsScreen();
     }
+    DownloadManager.syncAllVisibleButtons();
 };
 
 window.requireLoginAndSwitch = (id) => {
@@ -1301,15 +1540,47 @@ window.toggleDrawer = (id) => {
     const isAct = el.classList.contains('active');
     window.closeAllDrawers();
     if (!isAct) {
+        drawerSavedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+        document.documentElement.classList.add('drawer-open');
+        document.body.classList.add('drawer-open');
+        document.body.style.top = `-${drawerSavedScrollY}px`;
         el.classList.add('active');
-        document.getElementById('drawer-overlay')?.classList.add('active');
+        const overlay = document.getElementById('drawer-overlay');
+        if (overlay) overlay.classList.add('active');
     }
 };
 
 window.closeAllDrawers = () => {
+    const wasOpen = document.body.classList.contains('drawer-open');
     document.querySelectorAll('.side-drawer').forEach(el => el.classList.remove('active'));
     document.getElementById('drawer-overlay')?.classList.remove('active');
+    if (wasOpen) {
+        document.documentElement.classList.remove('drawer-open');
+        document.body.classList.remove('drawer-open');
+        document.body.style.top = '';
+        window.scrollTo(0, drawerSavedScrollY);
+    }
 };
+
+// Blokir sentuhan/scroll menembus overlay saat sidebar terbuka & matikan popup salin/bagikan long-press
+document.addEventListener('DOMContentLoaded', () => {
+    const overlay = document.getElementById('drawer-overlay');
+    if (overlay) {
+        overlay.addEventListener('touchmove', (e) => {
+            if (overlay.classList.contains('active')) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+    }
+});
+
+window.addEventListener('contextmenu', (e) => {
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) {
+        return;
+    }
+    e.preventDefault();
+});
 
 const categoryOptions = ['Mod', 'Texture', 'Map', 'Launcher', 'Plugin Server', 'MCPE and Craftman', 'Server'];
 
@@ -1401,12 +1672,110 @@ window.selectCountryForm = (country) => {
     window.closeBottomSheet();
 };
 
+let allProfilesMap = {};
+let adminUserSearchQuery = '';
+let authResolved = false;
+
+function getVerifiedBadge(isVerified) {
+    if (!isVerified) return '';
+    return `<span class="badge-verified-svg" title="Verified" aria-label="Verified"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L14.6 4.1L17.9 3.8L19.1 6.9L21.9 8.7L21.1 12L21.9 15.3L19.1 17.1L17.9 20.2L14.6 19.9L12 22L9.4 19.9L6.1 20.2L4.9 17.1L2.1 15.3L2.9 12L2.1 8.7L4.9 6.9L6.1 3.8L9.4 4.1L12 2Z" fill="#1D9BF0"/><path d="M8.6 12.2L10.9 14.5L15.6 9.8" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+}
+
 function getRoleBadge(role) {
     if ((role === 'admin' || role === 'dev') && adminModeActive) {
         return `<span class="badge-role badge-dev"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg> Dev</span>`;
     }
     return `<span class="badge-role badge-user"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg> User</span>`;
 }
+
+function updateCurrentUserProfileDisplay(pData) {
+    if (!pData) return;
+    const verifiedSvg = getVerifiedBadge(!!pData.verified);
+    const unameHtml = `${escapeHtml(pData.username || currentUsername || 'User')}${verifiedSvg}`;
+    const profNameEl = document.getElementById('profile-name');
+    const sideNameEl = document.getElementById('sidebar-name');
+    if (profNameEl) profNameEl.innerHTML = unameHtml;
+    if (sideNameEl) sideNameEl.innerHTML = unameHtml;
+}
+
+function updateAdminStatsUI() {
+    const entries = Object.entries(allProfilesMap || {});
+    const totalUsers = entries.length;
+    const totalVerified = entries.filter(([, p]) => p && p.verified === true).length;
+    const uEl = document.getElementById('admin-stat-users');
+    const vEl = document.getElementById('admin-stat-verified');
+    if (uEl) uEl.innerText = String(totalUsers);
+    if (vEl) vEl.innerText = String(totalVerified);
+}
+
+window.filterAdminUsers = (q) => {
+    adminUserSearchQuery = (q || '').trim().toLowerCase();
+    renderAdminUsersList();
+};
+
+function renderAdminUsersList() {
+    if (!isAdmin || !adminModeActive) return;
+    const cont = document.getElementById('admin-users-list');
+    if (!cont) return;
+
+    let users = Object.entries(allProfilesMap || {}).map(([uid, p]) => ({
+        uid,
+        username: (p && p.username) ? p.username : 'User',
+        role: (p && p.role) ? p.role : 'user',
+        avatar: (p && p.avatar) ? p.avatar : generateDefaultAvatar((p && p.username) || 'U'),
+        verified: !!(p && p.verified)
+    }));
+
+    if (adminUserSearchQuery) {
+        users = users.filter(u => u.username.toLowerCase().includes(adminUserSearchQuery));
+    }
+
+    users.sort((a, b) => {
+        if (a.verified !== b.verified) return a.verified ? -1 : 1;
+        return a.username.localeCompare(b.username);
+    });
+
+    if (users.length === 0) {
+        cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:16px;">Tidak ada akun yang cocok.</p>`;
+        return;
+    }
+
+    let html = '';
+    users.forEach(u => {
+        const vBadge = getVerifiedBadge(u.verified);
+        const btnCls = u.verified ? 'admin-verify-toggle is-verified' : 'admin-verify-toggle';
+        const btnTxt = u.verified ? 'Verified' : 'Verifikasi';
+        html += `
+        <div class="admin-user-card">
+            <div class="admin-user-left">
+                <img src="${u.avatar}" class="admin-user-avatar" alt="${escapeHtml(u.username)}">
+                <div style="min-width:0;">
+                    <div style="font-size:13.5px; font-weight:700; color:var(--text-main); display:flex; align-items:center; flex-wrap:wrap;">
+                        <span>${escapeHtml(u.username)}</span>${vBadge}
+                    </div>
+                    <div style="font-size:11px; color:var(--text-muted);">${escapeHtml(u.role)}</div>
+                </div>
+            </div>
+            <button type="button" class="${btnCls}" onclick="window.toggleUserVerified('${u.uid}', ${u.verified ? 'false' : 'true'})">
+                <svg viewBox="0 0 24 24" style="width:14px !important; height:14px !important;" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>${btnTxt}</span>
+            </button>
+        </div>`;
+    });
+    cont.innerHTML = html;
+}
+
+window.toggleUserVerified = async (targetUid, nextState) => {
+    if (!isAdmin || !adminModeActive) {
+        window.showModalAlert('Akses ditolak: hanya Admin yang dapat mengubah status Verified.');
+        return;
+    }
+    try {
+        await update(ref(db, `profiles/${targetUid}`), { verified: !!nextState });
+    } catch (err) {
+        window.showModalAlert('Gagal memperbarui status Verified: ' + (err && err.message ? err.message : 'Periksa database rules.'));
+    }
+};
 
 function generateDefaultAvatar(name) {
     const c = document.createElement('canvas');
@@ -1519,6 +1888,7 @@ window.toggleAdminMode = () => {
 };
 
 let splashTimeout = setTimeout(() => {
+    if (authResolved) return;
     try {
         if (currentUser) {
             window.switchScreen('screen-home');
@@ -1528,7 +1898,7 @@ let splashTimeout = setTimeout(() => {
         }
         hideSplashScreen();
     } catch (e) { hideSplashScreen(); }
-}, 3000);
+}, 10000);
 
 async function proceedToHome(user, pData) {
      try {
@@ -1542,8 +1912,8 @@ async function proceedToHome(user, pData) {
          const profRoleBadge = document.getElementById('profile-role-badge');
          const sideRoleBadge = document.getElementById('sidebar-role');
          
-         if (profNameEl) profNameEl.innerText = currentUsername; 
-         if (sideNameEl) sideNameEl.innerText = currentUsername;
+         authResolved = true;
+         updateCurrentUserProfileDisplay(pData);
          
          const dp = pData.avatar || user.photoURL || generateDefaultAvatar(currentUsername);
          if (profImgEl) profImgEl.src = dp; 
@@ -1600,6 +1970,7 @@ setPersistence(auth, browserLocalPersistence).then(() => {
           window.switchScreen('screen-error'); hideSplashScreen();
       }
     } else {
+      authResolved = true;
       currentUser = null;
       currentUsername = null;
       isAdmin = false;
@@ -1900,7 +2271,38 @@ function rebuildAllItems() {
     hideSplashScreen();
 }
 
+let profilesListenerBound = false;
+function startProfilesRealtimeListener() {
+  if (profilesListenerBound) return;
+  profilesListenerBound = true;
+  onValue(ref(db, 'profiles'), (pSnap) => {
+    allProfilesMap = pSnap.exists() ? pSnap.val() : {};
+    globalProfilesCache = { ...allProfilesMap };
+    updateAdminStatsUI();
+    if (isAdmin && adminModeActive) {
+      renderAdminUsersList();
+    }
+    if (currentUser && allProfilesMap[currentUser.uid]) {
+      updateCurrentUserProfileDisplay(allProfilesMap[currentUser.uid]);
+    }
+    if (currentDetailItemId) {
+      const detailOpen = document.getElementById('screen-detail-container')?.classList.contains('active');
+      if (detailOpen) {
+        const it = globalAllItems.find(i => i.id === currentDetailItemId);
+        if (it && it.uid && allProfilesMap[it.uid]) {
+          const nameEl = document.getElementById('detail-uploader-name');
+          if (nameEl) {
+            nameEl.innerHTML = `${escapeHtml(it.username || allProfilesMap[it.uid].username || 'System')}${getVerifiedBadge(!!allProfilesMap[it.uid].verified)}`;
+          }
+        }
+      }
+    }
+  });
+}
+
 function fetchAllItemsAndRender() {
+  startProfilesRealtimeListener();
+
   onValue(ref(db, 'articles'), (artSnap) => {
     const list = [];
     if (artSnap.exists()) {
@@ -2070,23 +2472,34 @@ window.openDetail = async (itemId) => {
     const nameEl = document.getElementById('detail-uploader-name'); if (nameEl) nameEl.innerText = item.username || 'System';
     
     let uploaderRole = 'member';
+    let uploaderVerified = false;
     let avatarUrl = generateDefaultAvatar(item.username);
     if (item.uid) {
-         try {
-             const pSnap = await get(ref(db, `profiles/${item.uid}`));
-             if (pSnap.exists()) {
-                 const p = pSnap.val();
-                 uploaderRole = p.role;
-                 avatarUrl = p.avatar || generateDefaultAvatar(item.username);
-             }
-         } catch (e) {}
+         if (allProfilesMap[item.uid]) {
+             const p = allProfilesMap[item.uid];
+             uploaderRole = p.role;
+             uploaderVerified = !!p.verified;
+             avatarUrl = p.avatar || generateDefaultAvatar(item.username);
+         } else {
+             try {
+                 const pSnap = await get(ref(db, `profiles/${item.uid}`));
+                 if (pSnap.exists()) {
+                     const p = pSnap.val();
+                     allProfilesMap[item.uid] = p;
+                     uploaderRole = p.role;
+                     uploaderVerified = !!p.verified;
+                     avatarUrl = p.avatar || generateDefaultAvatar(item.username);
+                 }
+             } catch (e) {}
+         }
     } else if (item.source === 'github') {
         uploaderRole = 'dev';
+        uploaderVerified = true;
     }
     
     const badgeEl = document.getElementById('detail-uploader-badge'); if (badgeEl) badgeEl.innerHTML = getRoleBadge(uploaderRole); 
     const avatarEl = document.getElementById('detail-uploader-avatar'); if (avatarEl) avatarEl.src = avatarUrl;
-    if (nameEl) nameEl.innerHTML = `${item.username || 'System'}`;
+    if (nameEl) nameEl.innerHTML = `${escapeHtml(item.username || 'System')}${getVerifiedBadge(uploaderVerified)}`;
     
     const catEl = document.getElementById('detail-category'); if (catEl) catEl.innerText = item.category || ''; 
     const verEl = document.getElementById('detail-version'); if (verEl) verEl.innerText = item.version || 'All Vers.'; 
@@ -2108,7 +2521,7 @@ window.openDetail = async (itemId) => {
         const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
         actionContainer.innerHTML = `
         <div style="display:flex; width:100%; gap:10px;">
-             <button type="button" id="detail-download-btn" class="btn btn-primary" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>
+             <button type="button" id="detail-download-btn" data-dl-item-id="${item.id}" class="btn btn-primary" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>
              <button type="button" class="btn-star ${isVoted ? 'voted' : ''}" onclick="window.toggleVote('${item.id}')" style="padding:10px 16px;">
                  ${starIconSVG} <span>${starsCount}</span>
              </button>
@@ -2278,12 +2691,12 @@ function renderItemsToUI() {
                 ${likeBtnHTML}
                 ${adminEditBtn}
                 ${adminDeleteBtn}
-                <button class="btn-download-compact" onclick="event.stopPropagation(); window.handleDownload('${item.url_file}', '${item.id}', event)">
+                <button class="btn-download-compact" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${item.url_file}', '${item.id}', event)">
                     <svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 </button>
             </div>`;
         } else {
-            let actionBtnHTML = `<button class="btn btn-primary" onclick="event.stopPropagation(); window.handleDownload('${item.url_file}', '${item.id}', event)" style="flex:1;">${dlIconSVG} <span>${textDl}</span></button>`;
+            let actionBtnHTML = `<button class="btn btn-primary" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${item.url_file}', '${item.id}', event)" style="flex:1;">${dlIconSVG} <span>${textDl}</span></button>`;
             htmlBuf += `
             <div class="card-vertical" onclick="window.openDetail('${item.id}')">
               <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='https://via.placeholder.com/300'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
@@ -2323,6 +2736,7 @@ function renderItemsToUI() {
   
   if (container) container.innerHTML = htmlBuf;
   window.applyTranslation();
+  DownloadManager.syncAllVisibleButtons();
 }
 
 let cropperInstance = null;
@@ -2926,24 +3340,29 @@ window.openFeedbackForm = () => {
     window.openDialog('dialog-feedback');
 };
 
-window.handleFeedbackImage = (e) => {
-    const file = e.target.files[0];
+window.handleFeedbackImage = async (e) => {
+    const file = e.target.files && e.target.files[0];
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-        window.showModalAlert(currentLang==='id'?"Ukuran screenshot maksimal 3MB.":"Max screenshot size 3MB.");
+    if (file.size > 6 * 1024 * 1024) {
+        window.showModalAlert(currentLang==='id'?"Ukuran screenshot maksimal 6MB.":"Max screenshot size 6MB.");
         e.target.value = '';
         return;
     }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-        feedbackImageBase64 = ev.target.result;
-        const prev = document.getElementById('feedback-img-preview');
-        if (prev) {
-            prev.src = feedbackImageBase64;
-            prev.style.display = 'block';
-        }
-    };
-    reader.readAsDataURL(file);
+    try {
+        const compressed = await compressImageForFreeTier(file);
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            feedbackImageBase64 = ev.target.result;
+            const prev = document.getElementById('feedback-img-preview');
+            if (prev) {
+                prev.src = feedbackImageBase64;
+                prev.style.display = 'block';
+            }
+        };
+        reader.readAsDataURL(compressed);
+    } catch (err) {
+        window.showModalAlert('Gagal memproses gambar screenshot.');
+    }
 };
 
 window.submitFeedback = async () => {
@@ -2990,16 +3409,18 @@ window.switchAdminTab = (tab) => {
         return;
     }
     const queueSection = document.getElementById('admin-queue-section');
+    const usersSection = document.getElementById('admin-users-section');
     const articleSection = document.getElementById('admin-article-section');
     const feedbackSection = document.getElementById('admin-feedback-section');
     const tabQueueBtn = document.getElementById('tab-admin-queue');
+    const tabUsersBtn = document.getElementById('tab-admin-users');
     const tabArticleBtn = document.getElementById('tab-admin-article');
     const tabFeedbackBtn = document.getElementById('tab-admin-feedback');
 
-    [queueSection, articleSection, feedbackSection].forEach(sec => {
+    [queueSection, usersSection, articleSection, feedbackSection].forEach(sec => {
         if (sec) sec.classList.add('hidden');
     });
-    [tabQueueBtn, tabArticleBtn, tabFeedbackBtn].forEach(btn => {
+    [tabQueueBtn, tabUsersBtn, tabArticleBtn, tabFeedbackBtn].forEach(btn => {
         if (btn) {
             btn.classList.remove('btn-primary');
             btn.classList.add('btn-secondary');
@@ -3009,6 +3430,10 @@ window.switchAdminTab = (tab) => {
     if (tab === 'queue') {
         if (queueSection) queueSection.classList.remove('hidden');
         if (tabQueueBtn) { tabQueueBtn.classList.add('btn-primary'); tabQueueBtn.classList.remove('btn-secondary'); }
+    } else if (tab === 'users') {
+        if (usersSection) usersSection.classList.remove('hidden');
+        if (tabUsersBtn) { tabUsersBtn.classList.add('btn-primary'); tabUsersBtn.classList.remove('btn-secondary'); }
+        renderAdminUsersList();
     } else if (tab === 'article') {
         if (articleSection) articleSection.classList.remove('hidden');
         if (tabArticleBtn) { tabArticleBtn.classList.add('btn-primary'); tabArticleBtn.classList.remove('btn-secondary'); }
@@ -3113,7 +3538,7 @@ function loadPendingItems() {
           </div>`;
       });
     } else { container.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; margin-top:20px;" data-i18n="no_queue">${currentLang==='id'?'Tidak ada antrean.':'No queue.'}</p>`; }
-    const badgeCount = document.getElementById('pending-count'); if (badgeCount) badgeCount.innerText = count;
+    const badgeCount = document.getElementById('pending-count'); if (badgeCount) badgeCount.innerText = count; const statPending = document.getElementById('admin-stat-pending'); if (statPending) statPending.innerText = count;
   });
 }
 
@@ -3274,29 +3699,41 @@ function loadComments(itemId) {
         for (const comment of mainComments) {
             let avatarUrl = generateDefaultAvatar(comment.username);
             let roleBadge = getRoleBadge('member');
-            if (globalProfilesCache[comment.uid]) {
-                avatarUrl = globalProfilesCache[comment.uid].avatar || avatarUrl;
-                roleBadge = getRoleBadge(globalProfilesCache[comment.uid].role);
+            let isVerifiedUser = false;
+            const cachedProfile = allProfilesMap[comment.uid] || globalProfilesCache[comment.uid];
+            if (cachedProfile) {
+                avatarUrl = cachedProfile.avatar || avatarUrl;
+                roleBadge = getRoleBadge(cachedProfile.role);
+                isVerifiedUser = !!cachedProfile.verified;
             } else {
                 try {
                     const pSnap = await get(ref(db, `profiles/${comment.uid}`));
                     if (pSnap.exists()) {
-                        globalProfilesCache[comment.uid] = pSnap.val();
-                        avatarUrl = pSnap.val().avatar || avatarUrl;
-                        roleBadge = getRoleBadge(pSnap.val().role);
+                        const p = pSnap.val();
+                        globalProfilesCache[comment.uid] = p;
+                        allProfilesMap[comment.uid] = p;
+                        avatarUrl = p.avatar || avatarUrl;
+                        roleBadge = getRoleBadge(p.role);
+                        isVerifiedUser = !!p.verified;
                     }
                 } catch (e) {}
             }
             const isOwner = currentUser && (currentUser.uid === comment.uid || isAdmin);
-            
+            const verifiedBadge = getVerifiedBadge(isVerifiedUser);
+
             htmlBuf += `
             <div class="comment-item">
                 <div class="comment-header">
-                    <div class="comment-author-info" style="display:flex; align-items:center; gap:8px;"><img src="${avatarUrl}" class="comment-avatar"><span class="comment-author" style="font-weight:bold; font-size:14px; color:var(--text-main);">${comment.username}</span> ${roleBadge}</div>
-                    <span class="comment-date" style="font-size:11px; color:var(--text-muted);">${formatDate(comment.createdAt)}</span>
+                    <div class="comment-author-info">
+                        <img src="${avatarUrl}" class="comment-avatar" alt="${escapeHtml(comment.username)}">
+                        <div class="comment-author-meta">
+                            <span class="comment-author">${escapeHtml(comment.username)}</span>${verifiedBadge}${roleBadge}
+                        </div>
+                    </div>
+                    <span class="comment-date">${formatDate(comment.createdAt)}</span>
                 </div>
                 <p class="comment-text">${escapeHtml(comment.text)}</p>
-                ${isOwner ? `<button class="comment-action-btn danger" style="color:var(--danger);" onclick="window.deleteComment('${itemId}', '${comment.id}')">${trashIconSVG} Hapus</button>` : ''}
+                ${isOwner ? `<div class="comment-footer-actions"><button type="button" class="comment-action-btn danger" onclick="window.deleteComment('${itemId}', '${comment.id}')">${trashIconSVG} Hapus</button></div>` : ''}
             </div>`;
         }
         commentsList.innerHTML = htmlBuf;
