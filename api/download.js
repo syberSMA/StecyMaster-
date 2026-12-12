@@ -212,7 +212,15 @@ export default async function handler(req, res) {
 
     const upstreamLength = response.headers.get('content-length');
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
-    res.setHeader('Content-Type', 'application/octet-stream');
+    const lowerFn = filename.toLowerCase();
+    let properMime = 'application/octet-stream';
+    if (lowerFn.endsWith('.apk')) properMime = 'application/vnd.android.package-archive';
+    else if (lowerFn.endsWith('.zip') || lowerFn.endsWith('.mcpack') || lowerFn.endsWith('.mcworld') || lowerFn.endsWith('.mcaddon')) properMime = 'application/zip';
+    else if (lowerFn.endsWith('.js')) properMime = 'application/javascript; charset=utf-8';
+    else if (lowerFn.endsWith('.png')) properMime = 'image/png';
+    else if (lowerFn.endsWith('.jpg') || lowerFn.endsWith('.jpeg')) properMime = 'image/jpeg';
+    else if (lowerFn.endsWith('.webp')) properMime = 'image/webp';
+    res.setHeader('Content-Type', properMime);
     if (upstreamLength) {
       res.setHeader('Content-Length', String(upstreamLength));
     }
