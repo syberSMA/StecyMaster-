@@ -3,16 +3,6 @@ import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signO
 import { getDatabase, ref, onValue, off, set, get, update, remove, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
 import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-storage.js";
 import { staticItems } from "./data-static.js";
-import {
-  TEMP_HOST_BLOCKLIST,
-  TEMP_HOST_ERROR_MESSAGE,
-  DEAD_LINK_USER_MESSAGE,
-  REPORT_DEAD_THRESHOLD,
-  isTempHostUrl,
-  getTempHostMatch,
-  isUnverifiableHost,
-  looksLikeDeadHtmlText
-} from "./link-policy.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDKAeiozNSKsrt2m91D0utim2VvddzE-cw",
@@ -648,10 +638,10 @@ function renderArticlesTab(container) {
     html += `
       <article class="article-news-card" onclick="window.openArticleReader('${art.id}')">
         <div class="article-cover-wrap">
-          <img src="${coverSrc}" alt="${escapeHtml(art.title)}" class="article-cover-img" loading="lazy" decoding="async">
+          <img src="${coverSrc}" alt="${escapeHtml(art.title)}" class="article-cover-img" loading="lazy">
         </div>
         <div class="article-news-body">
-          <div><span class="card-meta cat-badge cat-artikel" style="font-size:10px; padding:2px 6px; margin:0;">${escapeHtml(art.badge || 'Artikel')}</span></div>
+          <div style="font-size:10px; color:var(--primary); font-weight:700;">${escapeHtml(art.badge || 'Artikel')}</div>
           <h3 class="article-news-title">${escapeHtml(art.title)}</h3>
           <p class="article-news-summary">${escapeHtml(descText)}</p>
           ${miniCreatorsHtml}
@@ -690,26 +680,26 @@ let currentCommentRef = null;
 let feedbackImageBase64 = null;
 
 // ==========================================
-// TEMA MANGA (DEFAULT) & GELAP (Mode Warna)
+// TEMA TERANG / GELAP (Mode Warna)
 // ==========================================
-const _savedThemePref = localStorage.getItem('theme');
-let currentTheme = (_savedThemePref === 'dark') ? 'dark' : 'manga';
+let isLightMode = localStorage.getItem('theme') === 'light';
 
 window.applyTheme = () => {
-    const activeTheme = (currentTheme === 'dark') ? 'dark' : 'manga';
-    document.documentElement.setAttribute('data-theme', activeTheme);
-    document.body.classList.remove('light-theme', 'theme-manga', 'theme-dark');
-    document.body.classList.add('theme-' + activeTheme);
-
-    const mangaCard = document.getElementById('theme-card-manga');
+    if (isLightMode) {
+        document.body.classList.add('light-theme');
+    } else {
+        document.body.classList.remove('light-theme');
+    }
+    
+    const lightCard = document.getElementById('theme-card-light');
     const darkCard = document.getElementById('theme-card-dark');
-    if (mangaCard && darkCard) {
-        if (activeTheme === 'manga') {
-            mangaCard.classList.add('active');
+    if (lightCard && darkCard) {
+        if (isLightMode) {
+            lightCard.classList.add('active');
             darkCard.classList.remove('active');
         } else {
             darkCard.classList.add('active');
-            mangaCard.classList.remove('active');
+            lightCard.classList.remove('active');
         }
     }
 };
@@ -753,8 +743,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 window.setTheme = (mode) => {
-    currentTheme = (mode === 'dark') ? 'dark' : 'manga';
-    localStorage.setItem('theme', currentTheme);
+    isLightMode = (mode === 'light');
+    localStorage.setItem('theme', mode);
     window.applyTheme();
 };
 
@@ -871,57 +861,29 @@ function formatDate(timestamp) {
 // UNIVERSAL SCROLL & TOUCH LOCK (SEMUA SIDEBAR, SHEET, MODAL)
 // ==========================================================
 const ScrollLock = (() => {
-    const lockCounts = new Map();
+    const activeKeys = new Set();
     let touchStartY = 0;
 
     const SCROLLABLE_MODAL_SEL = '.side-drawer.active, .bottom-sheet-overlay.active .bottom-sheet, .dialog-box.active, #screen-detail-container.active, #screen-article-container';
-
-    function getTotalLocks() {
-        let total = 0;
-        lockCounts.forEach(v => { total += v; });
-        return total;
-    }
-
-    function applyLockDOM(locked) {
-        if (locked) {
-            document.documentElement.classList.add('scroll-locked');
-            document.body.classList.add('scroll-locked', 'modal-open');
-        } else {
-            document.documentElement.classList.remove('scroll-locked', 'drawer-open');
-            document.body.classList.remove('scroll-locked', 'modal-open', 'drawer-open');
-            document.documentElement.style.overflow = '';
-            document.body.style.overflow = '';
-            document.body.style.top = '';
-            document.body.style.position = '';
-            document.body.style.pointerEvents = '';
-            document.body.style.touchAction = '';
-        }
-    }
-
-    function clearAllDragStates() {
-        document.querySelectorAll('.is-drag-over').forEach(el => {
-            el.classList.remove('is-drag-over');
-            if (el.style && el.style.borderColor) el.style.borderColor = '';
-        });
-    }
 
     function findAllowedScrollContainer(target) {
         if (!target || typeof target.closest !== 'function') return null;
         const container = target.closest(SCROLLABLE_MODAL_SEL);
         if (!container) return null;
+        // Untuk #screen-article-container, pastikan sedang tampil
         if (container.id === 'screen-article-container' && container.style.display !== 'flex') return null;
         return container;
     }
 
     function onTouchStart(e) {
-        if (getTotalLocks() === 0) return;
+        if (activeKeys.size === 0) return;
         if (e.touches && e.touches.length > 0) {
             touchStartY = e.touches[0].clientY;
         }
     }
 
     function onTouchMove(e) {
-        if (getTotalLocks() === 0) return;
+        if (activeKeys.size === 0) return;
         const container = findAllowedScrollContainer(e.target);
         if (!container) {
             e.preventDefault();
@@ -944,107 +906,43 @@ const ScrollLock = (() => {
     }
 
     function onWheel(e) {
-        if (getTotalLocks() === 0) return;
+        if (activeKeys.size === 0) return;
         const container = findAllowedScrollContainer(e.target);
         if (!container || container.scrollHeight <= container.clientHeight + 1) {
             e.preventDefault();
         }
     }
 
-    function syncWithDOM() {
-        const hasVisibleOverlay = Boolean(
-            document.querySelector('.side-drawer.active') ||
-            document.querySelector('.bottom-sheet-overlay.active') ||
-            document.querySelector('#dialogLayer.active .dialog-box.active') ||
-            document.querySelector('#screen-detail-container.active') ||
-            (document.getElementById('screen-article-container')?.style.display === 'flex')
-        );
-        if (!hasVisibleOverlay) {
-            lockCounts.clear();
-            applyLockDOM(false);
-            clearAllDragStates();
-        }
-    }
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('wheel', onWheel, { passive: false });
 
     function lock(key) {
         if (!key) return;
-        lockCounts.set(key, (lockCounts.get(key) || 0) + 1);
-        applyLockDOM(true);
+        const wasEmpty = activeKeys.size === 0;
+        activeKeys.add(key);
+        if (wasEmpty) {
+            document.documentElement.classList.add('scroll-locked');
+            document.body.classList.add('scroll-locked', 'modal-open');
+        }
     }
 
     function unlock(key) {
         if (!key) return;
-        const cur = lockCounts.get(key) || 0;
-        if (cur <= 1) lockCounts.delete(key);
-        else lockCounts.set(key, cur - 1);
-        if (getTotalLocks() === 0) {
-            applyLockDOM(false);
+        if (!activeKeys.has(key)) return;
+        activeKeys.delete(key);
+        if (activeKeys.size === 0) {
+            document.documentElement.classList.remove('scroll-locked', 'drawer-open');
+            document.body.classList.remove('scroll-locked', 'modal-open', 'drawer-open');
+            document.body.style.top = '';
         }
     }
 
-    function resetAll() {
-        lockCounts.clear();
-        applyLockDOM(false);
-        clearAllDragStates();
-    }
-
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
-    window.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('dragend', () => { clearAllDragStates(); syncWithDOM(); });
-    window.addEventListener('drop', () => { clearAllDragStates(); setTimeout(syncWithDOM, 60); });
-
-    return { lock, unlock, resetAll, syncWithDOM, clearAllDragStates, isLocked: () => getTotalLocks() > 0 };
+    return { lock, unlock, isLocked: () => activeKeys.size > 0 };
 })();
 window.ScrollLock = ScrollLock;
 function getSafeIcon(cat) {
     return catIcons[cat] || '';
-}
-
-function getCategoryBadgeClass(cat) {
-    const c = String(cat || '').trim().toLowerCase();
-    if (c === 'mod') return 'cat-badge cat-mod';
-    if (c === 'texture' || c === 'texture pack') return 'cat-badge cat-texture';
-    if (c === 'map') return 'cat-badge cat-map';
-    if (c === 'launcher') return 'cat-badge cat-launcher';
-    if (c === 'plugin server' || c === 'plugin') return 'cat-badge cat-plugin';
-    if (c === 'mcpe and craftman' || c === 'mcpe & craftman') return 'cat-badge cat-mcpe';
-    if (c === 'server') return 'cat-badge cat-server';
-    if (c === 'artikel' || c.includes('artikel')) return 'cat-badge cat-artikel';
-    return 'cat-badge cat-artikel';
-}
-
-function parseTimestampMs(val) {
-    if (typeof val === 'number' && Number.isFinite(val) && val > 0) return val;
-    if (typeof val === 'string' && val.trim()) {
-        const asNum = Number(val);
-        if (Number.isFinite(asNum) && asNum > 0) return asNum;
-        const parsed = Date.parse(val);
-        if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    return 0;
-}
-
-function formatRegistrationDate(val) {
-    const ms = parseTimestampMs(val);
-    if (!ms) return '-';
-    try {
-        const d = new Date(ms);
-        if (isNaN(d.getTime())) return '-';
-        const datePart = new Intl.DateTimeFormat('id-ID', {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric'
-        }).format(d);
-        const timePart = new Intl.DateTimeFormat('id-ID', {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false
-        }).format(d);
-        return `${datePart}, ${timePart}`;
-    } catch (e) {
-        return '-';
-    }
 }
 
 function renderCategoryChips() {
@@ -1323,23 +1221,7 @@ const DownloadManager = (() => {
         const ctrl = new AbortController();
         task.abortFn = () => ctrl.abort();
         const res = await fetch(targetUrl, { signal: ctrl.signal });
-        if (res.status === 404 || res.status === 410) {
-            const deadErr = new Error(DEAD_LINK_USER_MESSAGE);
-            deadErr.code = 'LINK_DEAD';
-            throw deadErr;
-        }
-        if (!res.ok) {
-            try {
-                const errClone = res.clone();
-                const errJson = await errClone.json();
-                if (errJson && errJson.code === 'LINK_DEAD') {
-                    const deadErr = new Error(errJson.error || DEAD_LINK_USER_MESSAGE);
-                    deadErr.code = 'LINK_DEAD';
-                    throw deadErr;
-                }
-            } catch {}
-            throw new Error('HTTP ' + res.status);
-        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const contentType = (res.headers.get('content-type') || '').toLowerCase();
         const total = parseInt(res.headers.get('content-length') || '0', 10) || 0;
         task.total = total;
@@ -1384,14 +1266,9 @@ const DownloadManager = (() => {
             const isHtmlOrJsonErr =
                 headText.startsWith('<!doctype html') ||
                 headText.startsWith('<html') ||
-                looksLikeDeadHtmlText(headText) ||
                 (contentType.includes('text/html') && rawExt.toLowerCase() !== 'html') ||
                 (headText.startsWith('{"error":') && rawExt.toLowerCase() !== 'json');
-            if (isHtmlOrJsonErr) {
-                const deadErr = new Error(DEAD_LINK_USER_MESSAGE);
-                deadErr.code = 'LINK_DEAD';
-                throw deadErr;
-            }
+            if (isHtmlOrJsonErr) throw new Error('Respon bukan file asli');
 
             task.loaded = loaded;
             task.total = total > 0 ? total : loaded;
@@ -1469,11 +1346,6 @@ const DownloadManager = (() => {
     }
 
     async function start(url, itemId, triggerBtn) {
-        const targetItem = globalAllItems.find(i => String(i.id) === String(itemId));
-        if (targetItem && targetItem.linkStatus === 'dead') {
-            window.showDeadLinkModal(targetItem.id, targetItem.title);
-            return;
-        }
         if (!isValidDownloadUrl(url)) {
             window.showModalAlert(currentLang === 'id' ? 'File tidak tersedia.' : 'File is not available.');
             return;
@@ -1603,23 +1475,13 @@ const DownloadManager = (() => {
 
         if (!succeeded && !task.cancelled) {
             task.status = 'error';
-            const isConfirmedDead = Boolean(
-                (lastErr && lastErr.code === 'LINK_DEAD') ||
-                isTempHostUrl(finalUrl)
-            );
-            task.errorMsg = isConfirmedDead
-                ? DEAD_LINK_USER_MESSAGE
-                : ((lastErr && lastErr.message) ? lastErr.message : 'Gagal mengunduh');
+            task.errorMsg = (lastErr && lastErr.message) ? lastErr.message : 'Gagal mengunduh';
             syncBoundButtons(task);
             renderDownloadsScreen();
-
-            if (isConfirmedDead) {
-                // Jangan arahkan pengguna ke halaman 404 host luar! Tandai item & tampilkan pesan dalam aplikasi.
-                flagItemBrokenFromClient(task.itemId, task.errorMsg);
-                window.showDeadLinkModal(task.itemId, matchedItem ? matchedItem.title : task.fileName);
-            } else {
-                openTabWithPopupGuard(finalUrl);
-            }
+            const openUrl = finalUrl.includes('tmpfiles.org/dl/')
+                ? (finalUrl.endsWith('/' + downloadName) ? finalUrl : finalUrl + '/' + downloadName)
+                : finalUrl;
+            openTabWithPopupGuard(openUrl);
         }
     }
 
@@ -1773,10 +1635,6 @@ function updateBottomNavState(screenId) {
 
 window.switchScreen = (id) => {
     window.closeAllDrawers();
-    window.closeBottomSheet();
-    window.closeHalfFilePicker();
-    ScrollLock.resetAll();
-
     document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
 
     const el = document.getElementById(id);
@@ -1787,27 +1645,15 @@ window.switchScreen = (id) => {
 
     updateBottomNavState(id);
 
-    // Lepas listener khusus Admin jika pengguna meninggalkan Panel Admin agar hemat memori & bandwidth
-    if (id !== 'screen-admin') {
-        detachAdminListeners();
-    }
-
     if (id === 'screen-add') {
         const wrap = document.getElementById('selected-category-text-wrap');
         if (wrap && wrap.innerHTML === '') window.selectCategoryForm('Mod');
         restoreAddFormDraft();
-    } else if (id === 'screen-profile') {
-        if (currentUser) loadNotifications();
-        const hasActiveTab = Boolean(document.querySelector('#screen-profile .profile-content-section.active'));
-        if (!hasActiveTab && window.innerWidth >= 900) {
-            window.switchProfileTab('content', false);
-        }
     } else if (id === 'screen-admin') {
         if (isAdmin && adminModeActive) {
             loadPendingItems();
             loadAdminFeedback();
             renderAdminUsersList();
-            loadAdminBrokenLinksTab();
         }
     } else if (id === 'screen-downloads') {
         DownloadManager.renderDownloadsScreen();
@@ -1957,7 +1803,6 @@ window.selectCountryForm = (country) => {
 
 let allProfilesMap = {};
 let adminUserSearchQuery = '';
-let adminUserSortMode = 'newest';
 let authResolved = false;
 
 function getVerifiedBadge(isVerified) {
@@ -2010,50 +1855,25 @@ window.filterAdminUsers = (q) => {
     renderAdminUsersList();
 };
 
-window.setAdminUserSort = (mode) => {
-    adminUserSortMode = mode || 'newest';
-    renderAdminUsersList();
-};
-
 function renderAdminUsersList() {
     if (!isAdmin || !adminModeActive) return;
     const cont = document.getElementById('admin-users-list');
     if (!cont) return;
 
-    let users = Object.entries(allProfilesMap || {}).map(([uid, p]) => {
-        const regMs = parseTimestampMs(p && (p.joinedAt || p.createdAt || p.registeredAt));
-        return {
-            uid,
-            username: (p && p.username) ? p.username : 'User',
-            role: (p && p.role) ? p.role : 'user',
-            avatar: (p && p.avatar) ? p.avatar : generateDefaultAvatar((p && p.username) || 'U'),
-            verified: !!(p && p.verified),
-            registeredAt: regMs,
-            registeredText: formatRegistrationDate(regMs)
-        };
-    });
+    let users = Object.entries(allProfilesMap || {}).map(([uid, p]) => ({
+        uid,
+        username: (p && p.username) ? p.username : 'User',
+        role: (p && p.role) ? p.role : 'user',
+        avatar: (p && p.avatar) ? p.avatar : generateDefaultAvatar((p && p.username) || 'U'),
+        verified: !!(p && p.verified)
+    }));
 
     if (adminUserSearchQuery) {
         users = users.filter(u => u.username.toLowerCase().includes(adminUserSearchQuery));
     }
 
     users.sort((a, b) => {
-        if (adminUserSortMode === 'oldest') {
-            const ta = a.registeredAt || Number.MAX_SAFE_INTEGER;
-            const tb = b.registeredAt || Number.MAX_SAFE_INTEGER;
-            if (ta !== tb) return ta - tb;
-            return a.username.localeCompare(b.username);
-        }
-        if (adminUserSortMode === 'verified') {
-            if (a.verified !== b.verified) return a.verified ? -1 : 1;
-            if (b.registeredAt !== a.registeredAt) return b.registeredAt - a.registeredAt;
-            return a.username.localeCompare(b.username);
-        }
-        if (adminUserSortMode === 'az') {
-            return a.username.localeCompare(b.username);
-        }
-        // Default: newest
-        if (b.registeredAt !== a.registeredAt) return b.registeredAt - a.registeredAt;
+        if (a.verified !== b.verified) return a.verified ? -1 : 1;
         return a.username.localeCompare(b.username);
     });
 
@@ -2070,16 +1890,16 @@ function renderAdminUsersList() {
         html += `
         <div class="admin-user-card">
             <div class="admin-user-left">
-                <img src="${u.avatar}" class="admin-user-avatar" loading="lazy" decoding="async" alt="${escapeHtml(u.username)}">
-                <div class="admin-user-info">
-                    <div class="admin-user-top-line">
-                        <span class="admin-user-name">${escapeHtml(u.username)}</span>${vBadge}${getRoleBadge(u.role, u.verified)}
+                <img src="${u.avatar}" class="admin-user-avatar" alt="${escapeHtml(u.username)}">
+                <div style="min-width:0;">
+                    <div style="font-size:13.5px; font-weight:700; color:var(--text-main); display:flex; align-items:center; flex-wrap:wrap;">
+                        <span>${escapeHtml(u.username)}</span>${vBadge}
                     </div>
-                    <div class="admin-user-reg-date">Terdaftar: ${escapeHtml(u.registeredText)}</div>
+                    <div style="margin-top:3px;">${getRoleBadge(u.role, u.verified)}</div>
                 </div>
             </div>
             <button type="button" class="${btnCls}" onclick="window.toggleUserVerified('${u.uid}', ${u.verified ? 'false' : 'true'})">
-                <svg viewBox="0 0 24 24" style="width:13px !important; height:13px !important;" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <svg viewBox="0 0 24 24" style="width:14px !important; height:14px !important;" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
                 <span>${btnTxt}</span>
             </button>
         </div>`;
@@ -2156,8 +1976,6 @@ window.loginGoogle = async () => {
 window.customLogout = () => {
     window.closeAllDrawers();
     window.showModalConfirm(currentLang === 'id' ? "Keluar dari Akun?" : "Logout from Account?", () => {
-        detachNotificationListener();
-        detachAdminListeners();
         signOut(auth).then(() => {
             isAdmin = false;
             currentUser = null;
@@ -2210,15 +2028,10 @@ window.toggleAdminMode = () => {
     if (currentUser && allProfilesMap[currentUser.uid]) {
         updateCurrentUserProfileDisplay(allProfilesMap[currentUser.uid]);
     }
-    renderItemsToUI(true);
+    renderItemsToUI();
     if (adminModeActive && isAdmin) {
-        const onAdminScreen = !document.getElementById('screen-admin')?.classList.contains('hidden');
-        if (onAdminScreen) {
-            loadPendingItems();
-            loadAdminFeedback();
-        }
-    } else {
-        detachAdminListeners();
+        loadPendingItems();
+        loadAdminFeedback();
     }
 };
 
@@ -2237,14 +2050,7 @@ let splashTimeout = setTimeout(() => {
 
 async function proceedToHome(user, pData) {
      try {
-         currentUsername = pData.username || 'User';
-         if (!parseTimestampMs(pData.joinedAt || pData.createdAt) && user && user.metadata && user.metadata.creationTime) {
-             const authCreatedMs = parseTimestampMs(user.metadata.creationTime);
-             if (authCreatedMs > 0) {
-                 pData.joinedAt = authCreatedMs;
-                 update(ref(db, `profiles/${user.uid}`), { joinedAt: authCreatedMs }).catch(() => {});
-             }
-         } 
+         currentUsername = pData.username || 'User'; 
          let inAdminsNode = false;
          try {
              const admSnap = await get(ref(db, `admins/${user.uid}`));
@@ -2277,7 +2083,10 @@ async function proceedToHome(user, pData) {
          
          updateHeaderAuthUI();
          updateUsernameSettingsLabelForRole();
-         // Listener admin (items_pending & feedback) akan diaktifkan saat masuk ke Panel Admin untuk menjaga performa
+         if (isAdmin && adminModeActive) {
+             loadPendingItems();
+             loadAdminFeedback();
+         }
          loadNotifications();
          
          window.switchScreen('screen-home'); 
@@ -2374,8 +2183,7 @@ window.saveUsername = async () => {
 };
 
 window.handleProfileUpload = async (event) => {
-  const file = event.target.files && event.target.files[0];
-  if (event && event.target) event.target.value = '';
+  const file = event.target.files[0];
   if (!file || !file.type.startsWith('image/')) return;
   try {
       const reader = new FileReader();
@@ -2408,38 +2216,22 @@ window.handleProfileUpload = async (event) => {
   } catch (error) {}
 };
 
-window.switchProfileTab = (tab, autoScroll = true) => {
+window.switchProfileTab = (tab) => {
     document.querySelectorAll('.profile-content-section').forEach(el => {
         el.classList.remove('active');
         el.classList.add('hidden');
     });
-    document.querySelectorAll('.profile-menu-item').forEach(item => {
-        item.classList.remove('active');
-    });
-
-    const menuEl = document.getElementById(`menu-profile-${tab}`);
-    if (menuEl) menuEl.classList.add('active');
-
+    
     const target = document.getElementById(`tab-${tab}`);
     if (target) {
         target.classList.remove('hidden');
         target.classList.add('active');
-        if (autoScroll && window.innerWidth < 900) {
-            requestAnimationFrame(() => {
-                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            });
-        }
     }
-
-    if (tab === 'content') {
-        window.loadMyContent();
-    } else if (tab === 'notif') {
-        loadNotifications(true);
-        renderNotificationsUI();
-        // Otomatis tandai notifikasi yang belum dibaca sebagai sudah dibaca setelah dibuka
-        setTimeout(() => {
-            window.markAllNotificationsRead(true);
-        }, 700);
+    
+    if (tab === 'content') window.loadMyContent();
+    if (tab === 'notif') {
+        const badge = document.getElementById('notif-badge-profile');
+        if (badge) badge.style.display = 'none';
     }
 };
 
@@ -2469,24 +2261,15 @@ window.loadMyContent = () => {
         myItems.forEach(item => {
             const statusBadge = item.status === 'Approved' ? '<span class="item-status-badge status-approved">Approved</span>' : '<span class="item-status-badge status-pending">Pending</span>';
             
-            const isSrv = String(item.category || '').toLowerCase() === 'server';
-            const linkHealthBadge = (!isSrv && (item.linkStatus === 'dead' || item.linkStatus === 'broken' || isTempHostUrl(item.url_file)))
-                ? `<span class="link-status-badge dead" style="margin-left:4px;">Link bermasalah</span>`
-                : '';
-            const editLinkBtn = !isSrv
-                ? `<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; margin-right:6px; flex-shrink:0;" onclick="event.stopPropagation(); window.openOwnerEditLink('${item.id}', '${item.status}')">Edit Link</button>`
-                : '';
-
             html += `
             <div class="card-horizontal" style="height:auto; min-height:80px; align-items:center; margin-bottom:10px;">
-                <div class="card-img-wrapper skeleton" style="width:80px; min-width:80px; height:80px;"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
+                <div class="card-img-wrapper skeleton" style="width:80px; min-width:80px; height:80px;"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
                 <div class="card-body" style="padding:8px;">
-                    <h3 style="font-size:13px; margin-bottom:4px;">${escapeHtml(item.title)}</h3>
-                    <div style="font-size:10px; margin-bottom:4px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">${statusBadge}${linkHealthBadge}</div>
-                    <div style="margin-top:4px;"><span class="card-meta ${getCategoryBadgeClass(item.category)}" style="font-size:10px; padding:2px 7px; margin:0;">${escapeHtml(item.category || 'Lainnya')}</span></div>
+                    <h3 style="font-size:13px; margin-bottom:4px;">${item.title}</h3>
+                    <div style="font-size:10px; margin-bottom:4px;">${statusBadge}</div>
+                    <div style="font-size:10px; color:var(--text-muted);">Kategori: ${item.category || ''}</div>
                 </div>
-                ${editLinkBtn}
-                <button class="icon-btn" style="color:var(--danger); border-color:var(--danger); margin-right:10px; flex-shrink:0;" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', '${item.status}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
+                <button class="icon-btn" style="color:var(--danger); border-color:var(--danger); margin-right:10px; flex-shrink:0;" onclick="window.deletePublicItem('${item.id}', '${item.title}', '${item.status}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
             </div>`;
         });
         cont.innerHTML = html;
@@ -2494,169 +2277,48 @@ window.loadMyContent = () => {
 };
 
 let notifListenerUid = null;
-let notifListenerRef = null;
-let latestNotificationsList = [];
-
-function detachNotificationListener() {
-    if (notifListenerRef) {
-        try { off(notifListenerRef); } catch (e) {}
-        notifListenerRef = null;
-    }
-    notifListenerUid = null;
-    latestNotificationsList = [];
-    updateUnreadNotificationBadges(0);
-}
-
-function updateUnreadNotificationBadges(unreadCount) {
-    const badge = document.getElementById('notif-badge-profile');
-    const navDot = document.getElementById('nav-profile-notif-dot');
-    if (badge) {
-        badge.innerText = unreadCount > 99 ? '99+' : String(unreadCount);
-        badge.style.display = unreadCount > 0 ? 'inline-flex' : 'none';
-    }
-    if (navDot) {
-        if (unreadCount > 0) navDot.classList.remove('hidden');
-        else navDot.classList.add('hidden');
-    }
-}
-
-function renderNotificationsUI() {
-    const cont = document.getElementById('notif-list-profile');
-    const markAllBtn = document.getElementById('btn-mark-all-notifs');
-    let unreadCount = 0;
-    latestNotificationsList.forEach(n => {
-        if (!n.read) unreadCount++;
-    });
-    updateUnreadNotificationBadges(unreadCount);
-
-    if (markAllBtn) {
-        markAllBtn.style.display = unreadCount > 0 ? 'inline-flex' : 'none';
-    }
-    if (!cont) return;
-
-    if (!currentUser) {
-        cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; margin-top:20px;">Silakan masuk untuk melihat notifikasi.</p>`;
-        return;
-    }
-
-    if (latestNotificationsList.length === 0) {
-        cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; margin-top:20px;">${currentLang === 'id' ? 'Belum ada notifikasi.' : 'No notifications yet.'}</p>`;
-        return;
-    }
-
-    let html = '';
-    latestNotificationsList.forEach(n => {
-        const unreadCls = n.read ? '' : ' unread';
-        const timeStr = formatDate(n.time || n.createdAt);
-        if (n.type === 'link_dead') {
-            const warnIcon = '<svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
-            const safeItemId = escapeHtml(n.itemId || '');
-            const msgText = escapeHtml(n.reason || `Link download item "${n.title || 'Item'}" tidak dapat diakses. Mohon perbarui link.`);
-            html += `
-            <div class="notif-card${unreadCls}" onclick="window.openDeadLinkNotifEdit('${n.id}', '${safeItemId}')">
-                <div style="font-weight:700; color:var(--danger); margin-bottom:4px; display:flex; align-items:center; gap:6px;">${warnIcon} Link Download Bermasalah</div>
-                <div style="font-size:13px; color:var(--text-main); margin-bottom:6px;">${msgText}</div>
-                <div style="font-size:11.5px; color:var(--primary); font-weight:700;">Ketuk untuk perbarui link item →</div>
-                <div class="notif-card-meta"><span>${timeStr}</span><span>${n.read ? 'Dibaca' : 'Baru'}</span></div>
-            </div>`;
-        } else if (n.type === 'comment_reply') {
-            const replyIcon = '<svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>';
-            const fromUser = escapeHtml(n.fromUsername || 'User');
-            const itemTitle = escapeHtml(n.title || 'Item');
-            const excerpt = escapeHtml(n.reason || n.commentText || '');
-            const safeItemId = escapeHtml(n.itemId || '');
-            html += `
-            <div class="notif-card${unreadCls}" onclick="window.openNotificationTarget('${n.id}', '${safeItemId}')">
-                <div style="font-weight:700; color:var(--info); margin-bottom:4px; display:flex; align-items:center; gap:6px;">${replyIcon} ${currentLang === 'id' ? 'Balasan Komentar' : 'Comment Reply'}</div>
-                <div style="font-size:13px; color:var(--text-main); margin-bottom:4px;"><b>@${fromUser}</b> ${currentLang === 'id' ? 'membalas komentar Anda di' : 'replied to your comment on'} <b>${itemTitle}</b></div>
-                ${excerpt ? `<div style="font-size:12px; color:var(--text-muted); background:var(--bg-dark); padding:7px 9px; border-radius:6px; margin-top:4px;">"${excerpt}"</div>` : ''}
-                <div class="notif-card-meta"><span>${timeStr}</span><span>${n.read ? 'Dibaca' : 'Baru'}</span></div>
-            </div>`;
-        } else {
-            const isAccepted = n.type === 'accepted';
-            const color = isAccepted ? 'var(--success)' : 'var(--danger)';
-            const icon = isAccepted
-                ? '<svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>'
-                : '<svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
-            const statusLbl = isAccepted
-                ? (currentLang === 'id' ? 'Item Disetujui' : 'Item Approved')
-                : (currentLang === 'id' ? 'Item Ditolak' : 'Item Rejected');
-            html += `
-            <div class="notif-card${unreadCls}" onclick="window.markNotifRead('${n.id}')">
-                <div style="font-weight:700; color:${color}; margin-bottom:4px; display:flex; align-items:center; gap:6px;">${icon} ${statusLbl}</div>
-                <div style="font-size:13px; color:var(--text-main); margin-bottom:4px;">${escapeHtml(n.title || '')}</div>
-                ${n.reason && n.reason !== '-' ? `<div style="font-size:11.5px; color:var(--text-muted); background:var(--bg-dark); padding:6px 8px; border-radius:6px; margin-top:4px;">Alasan: ${escapeHtml(n.reason)}</div>` : ''}
-                <div class="notif-card-meta"><span>${timeStr}</span><span>${n.read ? 'Dibaca' : 'Baru'}</span></div>
-            </div>`;
-        }
-    });
-    cont.innerHTML = html;
-}
-
-function loadNotifications(forceRebind = false) {
+function loadNotifications() {
     if (!currentUser) return;
-    if (!forceRebind && notifListenerUid === currentUser.uid && notifListenerRef) return;
-    if (notifListenerRef) {
-        try { off(notifListenerRef); } catch (e) {}
-    }
+    if (notifListenerUid === currentUser.uid) return;
     notifListenerUid = currentUser.uid;
-    notifListenerRef = ref(db, `notifications/${currentUser.uid}`);
-
-    onValue(
-        notifListenerRef,
-        (snapshot) => {
-            const notifs = [];
-            if (snapshot.exists()) {
-                snapshot.forEach(c => {
-                    const val = c.val();
-                    if (val && typeof val === 'object') {
-                        notifs.push({ id: c.key, ...val });
-                    }
-                });
-            }
-            notifs.sort((a, b) => (Number(b.time || b.createdAt) || 0) - (Number(a.time || a.createdAt) || 0));
-            latestNotificationsList = notifs;
-            renderNotificationsUI();
-        },
-        (err) => {
-            const cont = document.getElementById('notif-list-profile');
-            if (cont) {
-                cont.innerHTML = `<p style="text-align:center; color:var(--danger); font-size:12px; margin-top:20px;">Gagal memuat notifikasi: ${escapeHtml(err && err.message ? err.message : 'Periksa Database Rules')}</p>`;
-            }
+    onValue(ref(db, `notifications/${currentUser.uid}`), (snapshot) => {
+        const cont = document.getElementById('notif-list-profile');
+        const badge = document.getElementById('notif-badge-profile');
+        if (!cont) return;
+        if (!snapshot.exists()) {
+            cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; margin-top:20px;">${currentLang==='id'?'Belum ada notifikasi.':'No notifications yet.'}</p>`;
+            if (badge) badge.style.display = 'none';
+            return;
         }
-    );
+        let html = '';
+        let unreadCount = 0;
+        const notifs = [];
+        snapshot.forEach(c => notifs.push({ id: c.key, ...c.val() }));
+        notifs.sort((a,b) => (b.time||0) - (a.time||0));
+        
+        notifs.forEach(n => {
+            if (!n.read) unreadCount++;
+            const color = n.type === 'accepted' ? 'var(--success)' : 'var(--danger)';
+            const icon = n.type === 'accepted' ? '<svg class="icon icon-sm" style="width:14px;height:14px;" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>' : '<svg class="icon icon-sm" style="width:14px;height:14px;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+            html += `
+            <div class="notif-card" onclick="window.markNotifRead('${n.id}')">
+                <div style="font-weight:bold; color:${color}; margin-bottom:4px; display:flex; align-items:center; gap:6px;">${icon} Item ${n.type === 'accepted' ? (currentLang==='id'?'Disetujui':'Approved') : (currentLang==='id'?'Ditolak':'Rejected')}</div>
+                <div style="font-size:13px; color:var(--text-main); margin-bottom:4px;">${n.title}</div>
+                ${n.reason && n.reason !== '-' ? `<div style="font-size:11px; color:var(--text-muted); background:var(--bg-dark); padding:6px; border-radius:4px; margin-top:4px;">Alasan: ${n.reason}</div>` : ''}
+            </div>`;
+        });
+        cont.innerHTML = html;
+        if (badge) {
+            badge.innerText = unreadCount;
+            badge.style.display = unreadCount > 0 ? 'inline-block' : 'none';
+        }
+    });
 }
-
-window.openNotificationTarget = async (notifId, itemId) => {
-    await window.markNotifRead(notifId);
-    if (itemId) {
-        const exists = globalAllItems.some(i => String(i.id) === String(itemId));
-        if (exists) {
-            window.openDetail(itemId);
-        }
-    }
-};
 
 window.markNotifRead = async (id) => {
-    if (!currentUser || !id) return;
     try {
         await update(ref(db, `notifications/${currentUser.uid}/${id}`), { read: true });
     } catch (e) {}
-};
-
-window.markAllNotificationsRead = async (silent = false) => {
-    if (!currentUser) return;
-    const unreadIds = latestNotificationsList.filter(n => !n.read).map(n => n.id);
-    if (unreadIds.length === 0) return;
-    try {
-        const patch = {};
-        unreadIds.forEach(nid => {
-            patch[`notifications/${currentUser.uid}/${nid}/read`] = true;
-        });
-        await update(ref(db), patch);
-    } catch (e) {
-        if (!silent) window.showModalAlert('Gagal menandai notifikasi sebagai dibaca.');
-    }
 };
 
 window.saveBioSelf = async () => {
@@ -2805,53 +2467,16 @@ window.changeUsernameSettings = async () => {
 // ==========================================
 // RENDERING & KELOLA ITEM
 // ==========================================
-let searchDebounceTimer = null;
-const ITEMS_PER_PAGE = 20;
-let renderedItemLimit = ITEMS_PER_PAGE;
-let lastCatalogStructureSig = '';
-let catalogLoadMoreObserver = null;
-
 window.handleSearch = (query) => {
-    const normalized = String(query || '').toLowerCase();
-    clearTimeout(searchDebounceTimer);
-    searchDebounceTimer = setTimeout(() => {
-        if (currentSearchQuery === normalized) return;
-        currentSearchQuery = normalized;
-        renderedItemLimit = ITEMS_PER_PAGE;
-        renderItemsToUI(true);
-    }, 200);
+    currentSearchQuery = query.toLowerCase();
+    renderItemsToUI();
 };
 
 window.setCategoryFilter = (category, btnElement) => {
     currentCategoryFilter = category;
-    renderedItemLimit = ITEMS_PER_PAGE;
     renderCategoryChips();
-    renderItemsToUI(true);
+    renderItemsToUI();
 };
-
-function updateSingleItemStarUI(itemId) {
-    const item = globalAllItems.find(i => String(i.id) === String(itemId));
-    if (!item) return;
-    const starsCount = typeof item.stars === 'number' ? item.stars : (item.votes ? Object.keys(item.votes).length : 0);
-    const isVoted = !!(currentUser && item.votes && item.votes[currentUser.uid]);
-    const sel = `[data-star-item-id="${CSS.escape(String(itemId))}"]`;
-    document.querySelectorAll(sel).forEach(el => {
-        el.classList.toggle('voted', isVoted);
-        const span = el.querySelector('span');
-        if (span) span.innerText = String(starsCount);
-        const svg = el.querySelector('svg');
-        if (svg && el.classList.contains('badge-star')) {
-            svg.setAttribute('fill', isVoted ? '#fbc02d' : 'none');
-        }
-    });
-}
-
-function patchAllVisibleStarCounts() {
-    document.querySelectorAll('[data-star-item-id]').forEach(el => {
-        const iid = el.getAttribute('data-star-item-id');
-        if (iid) updateSingleItemStarUI(iid);
-    });
-}
 
 let latestDynamicItems = [];
 let latestStaticVotes = {};
@@ -2948,9 +2573,6 @@ function rebuildAllItems() {
     const cleanDynamic = latestDynamicItems.filter(isValidCatalogItem);
     globalAllItems = [...mergedStatic, ...cleanDynamic];
     renderItemsToUI();
-    if (isAdmin && adminModeActive) {
-        renderAdminBrokenLinksList();
-    }
     hideSplashScreen();
 }
 
@@ -3191,7 +2813,7 @@ window.toggleVote = async (itemId) => {
         item.votes[currentUser.uid] = true;
     }
     item.stars = nextStars;
-    updateSingleItemStarUI(itemId);
+    renderItemsToUI();
 
     try {
         if (isStatic) {
@@ -3268,11 +2890,7 @@ window.openDetail = async (itemId) => {
     const avatarEl = document.getElementById('detail-uploader-avatar'); if (avatarEl) avatarEl.src = avatarUrl;
     if (nameEl) nameEl.innerHTML = `${escapeHtml(displayUploaderName)}${getVerifiedBadge(uploaderVerified)}`;
     
-    const catEl = document.getElementById('detail-category');
-    if (catEl) {
-        catEl.innerText = item.category || '';
-        catEl.className = 'card-meta ' + getCategoryBadgeClass(item.category);
-    } 
+    const catEl = document.getElementById('detail-category'); if (catEl) catEl.innerText = item.category || ''; 
     const verEl = document.getElementById('detail-version'); if (verEl) verEl.innerText = item.version || 'All Vers.'; 
     const descEl = document.getElementById('detail-desc'); if (descEl) { descEl.innerText = item.desc_id || item.desc || '-'; }
 
@@ -3289,49 +2907,25 @@ window.openDetail = async (itemId) => {
     }
 
     if (actionContainer) {
-        const isDeadLink = item.linkStatus === 'dead';
-        const isBrokenLink = item.linkStatus === 'broken' || isTempHostUrl(item.url_file);
         const hasValidFile = isValidDownloadUrl(item.url_file);
-        const textDl = isDeadLink
-            ? 'Link Bermasalah'
-            : (hasValidFile ? (currentLang === 'id' ? 'Unduh' : 'Download') : (currentLang === 'id' ? 'File tidak tersedia' : 'File unavailable'));
-
-        const deadBannerHtml = isDeadLink
-            ? `<div class="dead-link-banner"><span>${DEAD_LINK_USER_MESSAGE}</span></div>`
-            : (isBrokenLink ? `<div class="dead-link-banner"><span>Perhatian: Link download item ini dilaporkan bermasalah atau menggunakan hosting sementara.</span></div>` : '');
-
-        const dlBtnHtml = isDeadLink
-            ? `<button type="button" id="detail-download-btn" class="btn btn-secondary" style="flex:2;" onclick="window.showDeadLinkModal('${item.id}', '${escapeHtml(item.title)}')"><span>${textDl}</span></button>`
-            : (hasValidFile
-                ? `<button type="button" id="detail-download-btn" data-dl-item-id="${item.id}" class="btn btn-primary" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>`
-                : `<button type="button" id="detail-download-btn" class="btn btn-secondary" disabled style="flex:2; opacity:0.55; cursor:not-allowed;"><span>${textDl}</span></button>`);
-
-        const ownerEditSelfBtn = (currentUser && item.uid && item.uid === currentUser.uid)
-            ? `<button type="button" class="btn btn-secondary" style="width:auto; padding:5px 10px; font-size:11px; margin-right:auto;" onclick="window.openOwnerEditLink('${item.id}', 'Approved')">Perbarui Link</button>`
-            : '';
-
-        const reportBtnHtml = `
-        <div class="detail-report-row">
-            ${ownerEditSelfBtn}
-            <button type="button" class="btn-report-dead-link" onclick="window.reportDeadLink('${item.id}')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-                <span>Laporkan link mati</span>
-            </button>
-        </div>`;
+        const textDl = hasValidFile
+            ? (currentLang === 'id' ? 'Unduh' : 'Download')
+            : (currentLang === 'id' ? 'File tidak tersedia' : 'File unavailable');
+        const dlBtnHtml = hasValidFile
+            ? `<button type="button" id="detail-download-btn" data-dl-item-id="${item.id}" class="btn btn-primary" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>`
+            : `<button type="button" id="detail-download-btn" class="btn btn-secondary" disabled style="flex:2; opacity:0.55; cursor:not-allowed;"><span>${textDl}</span></button>`;
 
         actionContainer.innerHTML = `
-        ${deadBannerHtml}
         <div style="display:flex; width:100%; gap:10px;">
              ${dlBtnHtml}
-             <button type="button" data-star-item-id="${item.id}" class="btn-star ${isVoted ? 'voted' : ''}" onclick="window.toggleVote('${item.id}')" style="padding:10px 16px;">
+             <button type="button" class="btn-star ${isVoted ? 'voted' : ''}" onclick="window.toggleVote('${item.id}')" style="padding:10px 16px;">
                  ${starIconSVG} <span>${starsCount}</span>
              </button>
              ${adminActionHTML}
-        </div>
-        ${reportBtnHtml}`;
+        </div>`;
 
         const detailDlBtn = document.getElementById('detail-download-btn');
-        if (detailDlBtn && hasValidFile && !isDeadLink) {
+        if (detailDlBtn && hasValidFile) {
             detailDlBtn.addEventListener('click', (ev) => {
                 ev.preventDefault();
                 ev.stopPropagation();
@@ -3340,10 +2934,6 @@ window.openDetail = async (itemId) => {
                     return;
                 }
                 const latestItem = globalAllItems.find(i => String(i.id) === String(item.id)) || item;
-                if (latestItem && latestItem.linkStatus === 'dead') {
-                    window.showDeadLinkModal(latestItem.id, latestItem.title);
-                    return;
-                }
                 const fileUrl = latestItem && latestItem.url_file ? String(latestItem.url_file).trim() : '';
                 if (!isValidDownloadUrl(fileUrl)) {
                     window.showModalAlert(currentLang === 'id' ? 'File tidak tersedia.' : 'File is not available.');
@@ -3376,12 +2966,6 @@ window.openDetail = async (itemId) => {
 window.closeDetail = () => {
     const dContainer = document.getElementById('screen-detail-container');
     if (dContainer) dContainer.classList.remove('active');
-    if (currentCommentRef) {
-        try { off(currentCommentRef); } catch (e) {}
-        currentCommentRef = null;
-    }
-    window.cancelReplyComment();
-    currentDetailItemId = null;
     ScrollLock.unlock('detail');
 };
 
@@ -3390,210 +2974,25 @@ window.closeDetailAndLogin = () => {
     window.switchScreen('screen-login');
 };
 
-function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
-  let adminEditBtn = '';
-  let adminDeleteBtn = '';
-  if (isAdmin && adminModeActive) {
-      adminEditBtn = `<button type="button" class="btn btn-secondary" onclick="event.stopPropagation(); window.openAdminEdit('${item.id}')" style="padding:6px 10px; font-size:11px; width:auto;">Edit</button>`;
-      adminDeleteBtn = `<button type="button" class="btn btn-danger" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', 'Approved')" style="padding:6px 10px; font-size:11px; width:auto;">Hapus</button>`;
-  }
-
-  if ((item.category || '').toLowerCase() === 'server') {
-    const ipTarget = item.server_ip ? `${item.server_ip}:${item.server_port || 19132}` : item.version;
-    const countryFlag = item.country ? `<div class="server-flag-badge"><img src="https://flagcdn.com/${flagIcons[item.country] || 'id'}.svg" loading="lazy" decoding="async" style="width:16px; object-fit:contain; border-radius:2px;"></div>` : '';
-    const isVoted = currentUser && item.votes && item.votes[currentUser.uid];
-    const starClass = isVoted ? 'badge-star voted' : 'badge-star';
-    const isVideo = item.url_img && (item.url_img.includes('data:video') || item.url_img.endsWith('.mp4'));
-    const mediaHTML = isVideo
-      ? `<video src="${item.url_img}" class="server-banner-media" autoplay loop muted playsinline></video>`
-      : `<img src="${item.url_img}" class="server-banner-media lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">`;
-
-    const cachedSrv = getCachedServerStatus(item.id);
-    const initBadgeCls = cachedSrv ? (cachedSrv.online ? 'badge-status online' : 'badge-status offline') : 'badge-status checking';
-    const initBadgeText = cachedSrv ? cachedSrv.label : 'Mengecek...';
-    const initPlayersText = cachedSrv ? cachedSrv.playersText : '0 / 0';
-    setTimeout(() => fetchServerStatus(item.id, ipTarget, false), 120);
-
-    return `
-    <div class="card-server-compact">
-        <div class="server-banner-wrapper skeleton">
-            ${mediaHTML}
-            ${countryFlag}
-        </div>
-        <div class="server-body-compact">
-            <div class="server-header-row">
-                <div class="server-title-row">
-                    <span class="server-title-text">${escapeHtml(item.title)}</span>
-                    <span class="card-meta cat-badge cat-server" style="font-size:9.5px; padding:1px 6px; margin:0;">Server</span>
-                </div>
-                <button type="button" class="icon-btn btn-copy-ip" onclick="window.copyText('${ipTarget}')" style="padding:4px; border:none; background:none;">
-                    <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                </button>
-            </div>
-            <div class="server-ip-text"><svg class="icon" style="width:12px; height:12px;" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"></path><circle cx="12" cy="9" r="2.5"></circle></svg> ${escapeHtml(ipTarget)}</div>
-            <div class="server-badges-row">
-                <div class="${initBadgeCls}" id="status-${item.id}" data-target="${ipTarget}">${initBadgeText}</div>
-                <div class="${starClass}" data-star-item-id="${item.id}" onclick="window.toggleVote('${item.id}')">
-                    <svg style="width:14px; height:14px;" viewBox="0 0 24 24" fill="${isVoted ? '#fbc02d' : 'none'}" stroke="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                    <span>${item.stars || 0}</span>
-                </div>
-                <div class="badge-players">
-                    <svg style="width:14px; height:14px;" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                    <span id="players-${item.id}">${initPlayersText}</span>
-                </div>
-                ${adminEditBtn}
-                ${adminDeleteBtn}
-            </div>
-        </div>
-    </div>`;
-  }
-
-  const starsCount = item.stars || (item.votes ? Object.keys(item.votes).length : 0);
-  const isVoted = currentUser && item.votes && item.votes[currentUser.uid];
-  const likeBtnHTML = `
-      <button type="button" data-star-item-id="${item.id}" class="btn-star ${isVoted ? 'voted' : ''}" onclick="event.stopPropagation(); window.toggleVote('${item.id}')">
-          <svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-          <span>${starsCount}</span>
-      </button>`;
-
-  const hasValidDl = isValidDownloadUrl(item.url_file);
-  const safeFileArg = hasValidDl ? String(item.url_file).replace(/'/g, "\\'") : '';
-  const compactDlBtn = hasValidDl
-      ? `<button type="button" class="btn-download-compact" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${safeFileArg}', '${item.id}', event)"><svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button>`
-      : `<button type="button" class="btn-download-compact" disabled title="File tidak tersedia" style="opacity:0.45; cursor:not-allowed; background:var(--bg-elevated); color:var(--text-muted);"><svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`;
-
-  if (isSemua) {
-      return `
-      <div class="card-compact-all" onclick="window.openDetail('${item.id}')" style="cursor:pointer;">
-          <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
-          <div class="card-body">
-              <h3 class="text-main">${escapeHtml(item.title)}</h3>
-              <div class="card-meta-container">
-                  <span class="card-meta ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category)}</span>
-                  ${item.version ? `<span class="card-meta" style="background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
-              </div>
-          </div>
-          <div class="card-compact-actions">
-              ${likeBtnHTML}
-              ${adminEditBtn}
-              ${adminDeleteBtn}
-              ${compactDlBtn}
-          </div>
-      </div>`;
-  }
-
-  const actionBtnHTML = hasValidDl
-      ? `<button type="button" class="btn btn-primary" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${safeFileArg}', '${item.id}', event)" style="flex:1;">${dlIconSVG} <span>${textDl}</span></button>`
-      : `<button type="button" class="btn btn-secondary" disabled style="flex:1; opacity:0.55; cursor:not-allowed;"><span>File tidak tersedia</span></button>`;
-
-  return `
-  <div class="card-vertical" onclick="window.openDetail('${item.id}')">
-    <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
-    <div class="card-body">
-      <h3 class="font-bold text-main" style="margin-bottom:4px;">${escapeHtml(item.title)}</h3>
-      <div class="card-meta-container" style="margin-bottom:8px;">
-         <span class="card-meta ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category)}</span>
-         ${item.version ? `<span class="card-meta" style="background:none; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
-         ${adminEditBtn}
-         ${adminDeleteBtn}
-      </div>
-      <p class="card-desc">${escapeHtml(item.desc_id || item.desc || '')}</p>
-      <div class="flex" style="gap:10px; margin-top:12px;">
-          ${actionBtnHTML}
-          ${likeBtnHTML}
-      </div>
-    </div>
-  </div>`;
-}
-
-let cachedFilteredItems = [];
-
-function updateMyProfileStats() {
-  if (!currentUser) return;
-  let totalMyUploads = 0;
-  let totalMyDownloads = 0;
-  globalAllItems.forEach(it => {
-      if (it.uid === currentUser.uid) {
-          totalMyUploads++;
-          if (it.downloadsData) totalMyDownloads += Object.keys(it.downloadsData).length;
-      }
-  });
-  const statUpEl = document.getElementById('stat-upload');
-  const statDlEl = document.getElementById('stat-download');
-  if (statUpEl) statUpEl.innerText = totalMyUploads;
-  if (statDlEl) statDlEl.innerText = totalMyDownloads;
-}
-
-window.loadMoreCatalogItems = () => {
+function renderItemsToUI() {
   const container = document.getElementById('public-items-container');
   if (!container) return;
-  const prevLimit = renderedItemLimit;
-  renderedItemLimit += ITEMS_PER_PAGE;
-  const nextBatch = cachedFilteredItems.slice(prevLimit, renderedItemLimit);
-  if (nextBatch.length === 0) return;
+  container.innerHTML = '';
 
-  const isSemua = currentCategoryFilter === 'Semua';
-  const dlIconSVG = `<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`;
-  const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
-
-  const sentinel = document.getElementById('catalog-load-more-sentinel');
-  if (sentinel) sentinel.remove();
-
-  let appendHtml = '';
-  nextBatch.forEach(item => {
-      appendHtml += buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl);
-  });
-  container.insertAdjacentHTML('beforeend', appendHtml);
-  attachLoadMoreSentinel(container);
-  DownloadManager.syncAllVisibleButtons();
-};
-
-function attachLoadMoreSentinel(container) {
-  if (catalogLoadMoreObserver) {
-      catalogLoadMoreObserver.disconnect();
-      catalogLoadMoreObserver = null;
-  }
-  if (renderedItemLimit >= cachedFilteredItems.length) return;
-  const remaining = cachedFilteredItems.length - renderedItemLimit;
-  const wrap = document.createElement('div');
-  wrap.id = 'catalog-load-more-sentinel';
-  wrap.className = 'catalog-load-more-wrap';
-  wrap.innerHTML = `<button type="button" class="btn btn-secondary catalog-load-more-btn" onclick="window.loadMoreCatalogItems()">${currentLang === 'id' ? `Muat Lebih Banyak (${remaining})` : `Load More (${remaining})`}</button>`;
-  container.appendChild(wrap);
-
-  if (typeof IntersectionObserver !== 'undefined') {
-      catalogLoadMoreObserver = new IntersectionObserver((entries) => {
-          if (entries.some(e => e.isIntersecting)) {
-              window.loadMoreCatalogItems();
-          }
-      }, { rootMargin: '220px 0px' });
-      catalogLoadMoreObserver.observe(wrap);
-  }
-}
-
-function renderItemsToUI(forceFullRender = false) {
-  const container = document.getElementById('public-items-container');
-  if (!container) return;
-
-  updateMyProfileStats();
-
+  container.classList.remove('articles-grid-layout');
   if ((currentCategoryFilter || '').toLowerCase() === 'artikel') {
-    lastCatalogStructureSig = 'artikel:' + currentSearchQuery + ':' + dynamicArticlesList.length + ':' + (isAdmin && adminModeActive);
-    container.classList.remove('grid-mode', 'all-grid-mode', 'server-grid-mode');
-    container.innerHTML = '';
     renderArticlesTab(container);
     return;
   }
 
-  container.classList.remove('articles-grid-layout');
-  let displayItems = globalAllItems.filter(it => isValidCatalogItem(it) && (!it.isHidden || (isAdmin && adminModeActive)));
+  let displayItems = globalAllItems.filter(isValidCatalogItem);
   const isSemua = currentCategoryFilter === 'Semua';
-  const isServerTab = currentCategoryFilter === 'Server';
-
-  container.classList.toggle('all-grid-mode', isSemua);
-  container.classList.toggle('server-grid-mode', isServerTab);
-  container.classList.toggle('grid-mode', !isSemua && !isServerTab);
-
+  if (!isSemua && currentCategoryFilter !== 'Server') {
+      container.classList.add('grid-mode');
+  } else {
+      container.classList.remove('grid-mode');
+  }
+  
   if (isSemua) {
       displayItems = displayItems.filter(item => (item.category || '').toLowerCase() !== 'server');
   } else {
@@ -3603,46 +3002,149 @@ function renderItemsToUI(forceFullRender = false) {
   if (currentSearchQuery.trim() !== '') {
       displayItems = displayItems.filter(item => (item.title || '').toLowerCase().includes(currentSearchQuery));
   }
-
-  if (isServerTab) {
-      displayItems.sort((a, b) => (b.stars || 0) - (a.stars || 0));
+  
+  if (currentCategoryFilter === 'Server') {
+      displayItems.sort((a,b) => (b.stars || 0) - (a.stars || 0));
   } else {
-      displayItems.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      displayItems.sort((a,b) => (b.createdAt || 0) - (a.createdAt || 0));
   }
-
-  // Cek apakah struktur daftar sama persis (misal hanya update vote/star realtime) -> hindari re-render penuh!
-  const structSig = [
-      currentCategoryFilter,
-      currentSearchQuery,
-      currentLang,
-      isAdmin && adminModeActive ? '1' : '0',
-      displayItems.map(i => `${i.id}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}`).join('|')
-  ].join('::');
-
-  if (!forceFullRender && structSig === lastCatalogStructureSig && container.children.length > 0) {
-      cachedFilteredItems = displayItems;
-      patchAllVisibleStarCounts();
-      return;
-  }
-  lastCatalogStructureSig = structSig;
-  cachedFilteredItems = displayItems;
-
-  if (displayItems.length === 0) {
-      container.innerHTML = `<p style="grid-column:1/-1; text-align:center; color: var(--text-muted); padding:28px;" data-i18n="no_content">${currentLang === 'id' ? 'Tidak ditemukan.' : 'No items found.'}</p>`;
-      return;
+  
+  if (displayItems.length === 0 && container) {
+      container.innerHTML = `<p style="text-align:center; color: var(--text-muted); padding:20px;" data-i18n="no_content">${currentLang==='id'?'Tidak ditemukan.':'No items found.'}</p>`;
   }
 
   const dlIconSVG = `<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`;
-  const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
-
-  const visibleSlice = displayItems.slice(0, renderedItemLimit);
   let htmlBuf = '';
-  visibleSlice.forEach(item => {
-      htmlBuf += buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl);
+  
+  displayItems.forEach(item => {
+      let adminEditBtn = '';
+      let adminDeleteBtn = '';
+      if (isAdmin && adminModeActive) {
+          adminEditBtn = `<button class="btn btn-secondary" onclick="event.stopPropagation(); window.openAdminEdit('${item.id}')" style="padding:6px 10px; margin-left:auto; font-size:11px;">Edit</button>`;
+          adminDeleteBtn = `<button class="btn btn-danger" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', 'Approved')" style="padding:6px 10px; font-size:11px; margin-left:6px;">Hapus</button>`;
+      }
+
+      if ((item.category || '').toLowerCase() === 'server') {
+        const ipTarget = item.server_ip ? `${item.server_ip}:${item.server_port || 19132}` : item.version; 
+        const countryFlag = item.country ? `<div class="server-flag-badge"><img src="https://flagcdn.com/${flagIcons[item.country] || 'id'}.svg" style="width:16px; object-fit:contain; border-radius:2px;"></div>` : '';
+        const isVoted = currentUser && item.votes && item.votes[currentUser.uid];
+        const starClass = isVoted ? 'badge-star voted' : 'badge-star';
+        const isVideo = item.url_img && (item.url_img.includes('data:video') || item.url_img.endsWith('.mp4'));
+        const mediaHTML = isVideo ? `<video src="${item.url_img}" class="server-banner-media" autoplay loop muted playsinline></video>` : `<img src="${item.url_img}" class="server-banner-media lazy-img" loading="lazy" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='https://via.placeholder.com/468x60'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">`;
+        
+        const cachedSrv = getCachedServerStatus(item.id);
+        const initBadgeCls = cachedSrv ? (cachedSrv.online ? 'badge-status online' : 'badge-status offline') : 'badge-status checking';
+        const initBadgeText = cachedSrv ? cachedSrv.label : 'Mengecek...';
+        const initPlayersText = cachedSrv ? cachedSrv.playersText : '0 / 0';
+        setTimeout(() => fetchServerStatus(item.id, ipTarget, false), 120);
+
+        htmlBuf += `
+        <div class="card-server-compact">
+            <div class="server-banner-wrapper skeleton">
+                ${mediaHTML}
+                ${countryFlag}
+            </div>
+            <div class="server-body-compact">
+                <div class="server-header-row">
+                    <div class="server-title-row">
+                        <span class="server-title-text">${item.title}</span>
+                    </div>
+                    <button class="icon-btn btn-copy-ip" onclick="window.copyText('${ipTarget}')" style="padding:4px; border:none; background:none;">
+                        <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                    </button>
+                </div>
+                <div class="server-ip-text"><svg class="icon" style="width:12px; height:12px;" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"></path><circle cx="12" cy="9" r="2.5"></circle></svg> ${ipTarget}</div>
+                
+                <div class="server-badges-row">
+                    <div class="${initBadgeCls}" id="status-${item.id}" data-target="${ipTarget}">${initBadgeText}</div>
+                    <div class="${starClass}" onclick="window.toggleVote('${item.id}')">
+                        <svg style="width:14px; height:14px;" viewBox="0 0 24 24" fill="${isVoted ? '#fbc02d' : 'none'}" stroke="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                        <span>${item.stars || 0}</span>
+                    </div>
+                    <div class="badge-players">
+                        <svg style="width:14px; height:14px;" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                        <span id="players-${item.id}">${initPlayersText}</span>
+                    </div>
+                    ${adminEditBtn}
+                    ${adminDeleteBtn}
+                </div>
+            </div>
+        </div>`;
+      } else {
+        const starsCount = item.stars || (item.votes ? Object.keys(item.votes).length : 0);
+        const isVoted = currentUser && item.votes && item.votes[currentUser.uid];
+        const likeBtnHTML = `
+            <button class="btn-star ${isVoted ? 'voted' : ''}" onclick="event.stopPropagation(); window.toggleVote('${item.id}')">
+                <svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                <span>${starsCount}</span>
+            </button>`;
+
+        const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
+
+        const hasValidDl = isValidDownloadUrl(item.url_file);
+        const safeFileArg = hasValidDl ? String(item.url_file).replace(/'/g, "\\'") : '';
+        const compactDlBtn = hasValidDl
+            ? `<button type="button" class="btn-download-compact" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${safeFileArg}', '${item.id}', event)"><svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button>`
+            : `<button type="button" class="btn-download-compact" disabled title="File tidak tersedia" style="opacity:0.45; cursor:not-allowed; background:var(--bg-elevated); color:var(--text-muted);"><svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`;
+
+        if (isSemua) {
+            htmlBuf += `
+            <div class="card-compact-all" onclick="window.openDetail('${item.id}')" style="cursor:pointer;">
+                <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
+                <div class="card-body">
+                    <h3 class="text-main">${escapeHtml(item.title)}</h3>
+                    <div class="card-meta-container">
+                        <span class="card-meta">${escapeHtml(item.category)}</span>
+                        ${item.version ? `<span class="card-meta" style="background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
+                    </div>
+                </div>
+                ${likeBtnHTML}
+                ${adminEditBtn}
+                ${adminDeleteBtn}
+                ${compactDlBtn}
+            </div>`;
+        } else {
+            let actionBtnHTML = hasValidDl
+                ? `<button type="button" class="btn btn-primary" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${safeFileArg}', '${item.id}', event)" style="flex:1;">${dlIconSVG} <span>${textDl}</span></button>`
+                : `<button type="button" class="btn btn-secondary" disabled style="flex:1; opacity:0.55; cursor:not-allowed;"><span>File tidak tersedia</span></button>`;
+            htmlBuf += `
+            <div class="card-vertical" onclick="window.openDetail('${item.id}')">
+              <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
+              <div class="card-body">
+                <h3 class="font-bold text-main" style="margin-bottom:4px;">${escapeHtml(item.title)}</h3>
+                <div class="card-meta-container" style="margin-bottom:8px;">
+                   <span class="card-meta">${escapeHtml(item.category)}</span> 
+                   ${item.version ? `<span class="card-meta" style="background:none; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
+                   ${adminEditBtn}
+                   ${adminDeleteBtn}
+                </div>
+                <p class="card-desc">${escapeHtml(item.desc_id || item.desc || '')}</p>
+                <div class="flex" style="gap:10px; margin-top:12px;">
+                    ${actionBtnHTML}
+                    ${likeBtnHTML}
+                </div>
+              </div>
+            </div>`;
+        }
+      }
   });
 
-  container.innerHTML = htmlBuf;
-  attachLoadMoreSentinel(container);
+  if (currentUser) {
+      let totalMyUploads = 0;
+      let totalMyDownloads = 0;
+      globalAllItems.forEach(it => {
+          if (it.uid === currentUser.uid) {
+              totalMyUploads++;
+              if (it.downloadsData) totalMyDownloads += Object.keys(it.downloadsData).length;
+          }
+      });
+      const statUpEl = document.getElementById('stat-upload');
+      const statDlEl = document.getElementById('stat-download');
+      if (statUpEl) statUpEl.innerText = totalMyUploads;
+      if (statDlEl) statDlEl.innerText = totalMyDownloads;
+  }
+  
+  if (container) container.innerHTML = htmlBuf;
   window.applyTranslation();
   DownloadManager.syncAllVisibleButtons();
 }
@@ -3662,103 +3164,65 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([arr], { type: mime });
 }
 
-// Lazy-load Cropper.js hanya saat pengguna memotong banner Server (menghemat load awal)
-let cropperLoadPromise = null;
-function ensureCropperLoaded() {
-  if (typeof window.Cropper !== 'undefined') return Promise.resolve(true);
-  if (cropperLoadPromise) return cropperLoadPromise;
-  cropperLoadPromise = new Promise((resolve, reject) => {
-    const tid = setTimeout(() => reject(new Error('Timeout memuat Cropper.js')), 12000);
-    if (!document.getElementById('stecy-cropper-css')) {
-      const link = document.createElement('link');
-      link.id = 'stecy-cropper-css';
-      link.rel = 'stylesheet';
-      link.href = 'https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css';
-      document.head.appendChild(link);
-    }
-    const script = document.createElement('script');
-    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js';
-    script.async = true;
-    script.onload = () => { clearTimeout(tid); resolve(true); };
-    script.onerror = () => { clearTimeout(tid); cropperLoadPromise = null; reject(new Error('Gagal memuat Cropper.js')); };
-    document.head.appendChild(script);
-  });
-  return cropperLoadPromise;
-}
-
-// Kompres gambar preview secara otomatis dengan pengaman timeout 12 detik agar tidak pernah menggantung
+// Kompres gambar preview secara otomatis agar tampil jelas & cepat di kartu/detail item
 function compressImageForFreeTier(fileOrBlob) {
   return new Promise((resolve) => {
-    let settled = false;
-    const finish = (res) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(guardTimer);
-      resolve(res);
-    };
-    const guardTimer = setTimeout(() => finish(fileOrBlob), 12000);
-
     try {
       if (!fileOrBlob || !fileOrBlob.type || !fileOrBlob.type.startsWith('image/') || fileOrBlob.type === 'image/gif') {
-        finish(fileOrBlob);
+        resolve(fileOrBlob);
         return;
       }
       const reader = new FileReader();
       reader.onload = (ev) => {
         const img = new Image();
         img.onload = () => {
-          try {
-            const maxDim = 640;
-            let w = img.width;
-            let h = img.height;
-            if (w > maxDim || h > maxDim) {
-              if (w > h) {
-                h = Math.round((h * maxDim) / w);
-                w = maxDim;
-              } else {
-                w = Math.round((w * maxDim) / h);
-                h = maxDim;
-              }
+          const maxDim = 640;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
             }
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
-            canvas.toBlob(
-              (compressed) => {
-                if (compressed) {
-                  compressed._origName = fileOrBlob._origName || fileOrBlob.name || 'preview.jpg';
-                  finish(compressed);
-                } else {
-                  finish(fileOrBlob);
-                }
-              },
-              'image/jpeg',
-              0.74
-            );
-          } catch (cErr) {
-            finish(fileOrBlob);
           }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          canvas.toBlob(
+            (compressed) => {
+              if (compressed) {
+                compressed._origName = fileOrBlob._origName || 'preview.jpg';
+                resolve(compressed);
+              } else {
+                resolve(fileOrBlob);
+              }
+            },
+            'image/jpeg',
+            0.72
+          );
         };
-        img.onerror = () => finish(fileOrBlob);
+        img.onerror = () => resolve(fileOrBlob);
         img.src = ev.target.result;
       };
-      reader.onerror = () => finish(fileOrBlob);
-      reader.onabort = () => finish(fileOrBlob);
+      reader.onerror = () => resolve(fileOrBlob);
       reader.readAsDataURL(fileOrBlob);
     } catch (e) {
-      finish(fileOrBlob);
+      resolve(fileOrBlob);
     }
   });
 }
 
-// Upload via XHR dengan progres persen nyata + timeout terkontrol (tidak macet 90 detik)
-function xhrFormUpload(endpointUrl, formData, onProgressPct, parseResponseFn, timeoutMs = 30000) {
+// Upload via XHR dengan progres persen nyata (0% -> 100%)
+function xhrFormUpload(endpointUrl, formData, onProgressPct, parseResponseFn) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', endpointUrl, true);
-    xhr.timeout = timeoutMs;
+    xhr.timeout = 90000;
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable && typeof onProgressPct === 'function') {
         const pct = Math.min(96, Math.max(5, Math.round((ev.loaded / ev.total) * 100)));
@@ -3792,17 +3256,13 @@ function xhrFormUpload(endpointUrl, formData, onProgressPct, parseResponseFn, ti
 // 2) Gofile.io (CORS aktif, support file besar gratis)
 // 3) Serverless /api/upload -> Catbox permanen (untuk file <= 4MB)
 // 4) Inline Data URL untuk gambar terkompresi / skrip .js kecil (<= 1.8MB)
-// Upload permanen (TIDAK lagi menggunakan tmpfiles.org / gofile.io yang kedaluwarsa!):
-// 1) Untuk gambar preview <= 700KB -> Data URL terkompresi (permanen di DB, bebas 404)
-// 2) Serverless /api/upload -> Catbox permanen (files.catbox.moe, BUKAN litterbox) untuk file <= 4MB
-// 3) Firebase Storage resmi (jika storage bucket aktif)
-// 4) Inline Data URL untuk file kecil <= 1.8MB
 async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, onProgressPct) {
   const safeName = (originalName || 'file.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
   let targetBlob = fileOrBlob;
 
   if (folder === 'previews' && targetBlob && targetBlob.type && targetBlob.type.startsWith('image/')) {
     targetBlob = await compressImageForFreeTier(targetBlob);
+    // Untuk gambar preview, gunakan data URL terkompresi jika ukurannya <= 700KB agar <img> tidak pernah gagal/300x300
     if (targetBlob.size <= 700 * 1024) {
       if (typeof onProgressPct === 'function') onProgressPct(65);
       const previewDataUrl = await new Promise((resolve, reject) => {
@@ -3816,6 +3276,7 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
     }
   }
 
+  // Pastikan file masih bisa dibaca sebelum dikirim
   try {
     if (targetBlob && typeof targetBlob.slice === 'function') {
       await targetBlob.slice(0, Math.min(512, targetBlob.size || 0)).arrayBuffer();
@@ -3824,82 +3285,88 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
     throw new Error('Izin baca file terputus. Pilih ulang file lalu segera tekan Upload Sekarang.');
   }
 
-  if (typeof onProgressPct === 'function') onProgressPct(10);
+  if (typeof onProgressPct === 'function') onProgressPct(5);
 
-  // Jalur 1: Serverless /api/upload -> Catbox permanen (files.catbox.moe, untuk file <= 4MB)
-  if (targetBlob.size <= 4 * 1024 * 1024) {
-    try {
-      if (typeof onProgressPct === 'function') onProgressPct(35);
-      const b64Payload = await new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-        r.readAsDataURL(targetBlob);
-      });
-      if (typeof onProgressPct === 'function') onProgressPct(65);
-      const proxyRes = await fetch('/api/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: safeName, dataUrl: b64Payload })
-      });
-      if (proxyRes.ok) {
-        const pJson = await proxyRes.json();
-        if (pJson && pJson.url && pJson.url.startsWith('https://') && !isTempHostUrl(pJson.url)) {
-          if (typeof onProgressPct === 'function') onProgressPct(100);
-          return pJson.url;
-        }
-      }
-    } catch (apiErr) {}
-  }
-
-  // Jalur 2: Firebase Storage permanen (jika aktif)
+  // Jalur 1: Tmpfiles.org (Mendukung CORS langsung dari browser/WebView & file besar hingga 100MB)
   try {
-    const storagePath = `${folder}/${Date.now()}_${safeName}`;
-    const storageRef = sRef(storage, storagePath);
-    const fbUrl = await new Promise((resolve, reject) => {
-      const task = uploadBytesResumable(storageRef, targetBlob);
-      const guard = setTimeout(() => {
-        try { task.cancel(); } catch {}
-        reject(new Error('Timeout Firebase Storage'));
-      }, 25000);
-      task.on(
-        'state_changed',
-        (snap) => {
-          if (snap.totalBytes > 0 && typeof onProgressPct === 'function') {
-            const pct = Math.min(95, Math.max(15, Math.round((snap.bytesTransferred / snap.totalBytes) * 100)));
-            onProgressPct(pct);
-          }
-        },
-        (err) => { clearTimeout(guard); reject(err); },
-        async () => {
-          clearTimeout(guard);
-          try {
-            const url = await getDownloadURL(task.snapshot.ref);
-            resolve(url);
-          } catch (e) { reject(e); }
+    const fdTmp = new FormData();
+    fdTmp.append('file', targetBlob, safeName);
+    const tmpUrl = await xhrFormUpload(
+      'https://tmpfiles.org/api/v1/upload',
+      fdTmp,
+      onProgressPct,
+      (raw) => {
+        const json = JSON.parse(raw);
+        let pageUrl = json && json.data && json.data.url ? String(json.data.url).trim() : '';
+        if (!pageUrl) return '';
+        pageUrl = pageUrl.replace('http://', 'https://');
+        if (pageUrl.includes('tmpfiles.org/') && !pageUrl.includes('tmpfiles.org/dl/')) {
+          pageUrl = pageUrl.replace('tmpfiles.org/', 'tmpfiles.org/dl/') + '/' + safeName;
+        }
+        return pageUrl;
+      }
+    );
+    if (typeof onProgressPct === 'function') onProgressPct(100);
+    return tmpUrl;
+  } catch (tmpErr) {
+    // Jalur 2: Gofile.io (Mendukung CORS langsung & file besar)
+    try {
+      const fdGo = new FormData();
+      fdGo.append('file', targetBlob, safeName);
+      const goUrl = await xhrFormUpload(
+        'https://upload.gofile.io/uploadfile',
+        fdGo,
+        onProgressPct,
+        (raw) => {
+          const json = JSON.parse(raw);
+          return (json && json.data && json.data.downloadPage) ? String(json.data.downloadPage).trim() : '';
         }
       );
-    });
-    if (fbUrl && fbUrl.startsWith('https://')) {
       if (typeof onProgressPct === 'function') onProgressPct(100);
-      return fbUrl;
+      return goUrl;
+    } catch (goErr) {
+      // Jalur 3: Serverless /api/upload -> Catbox permanen (untuk file <= 4MB)
+      if (targetBlob.size <= 4 * 1024 * 1024) {
+        try {
+          if (typeof onProgressPct === 'function') onProgressPct(40);
+          const b64Payload = await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+            r.readAsDataURL(targetBlob);
+          });
+          if (typeof onProgressPct === 'function') onProgressPct(70);
+          const proxyRes = await fetch('/api/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fileName: safeName, dataUrl: b64Payload })
+          });
+          if (proxyRes.ok) {
+            const pJson = await proxyRes.json();
+            if (pJson && pJson.url && pJson.url.startsWith('https://')) {
+              if (typeof onProgressPct === 'function') onProgressPct(100);
+              return pJson.url;
+            }
+          }
+        } catch (apiErr) {}
+      }
+
+      // Jalur 4: Fallback Data URL langsung di Realtime Database (agar gambar preview selalu tampil tanpa 300x300)
+      if (targetBlob.size <= 1.8 * 1024 * 1024) {
+        if (typeof onProgressPct === 'function') onProgressPct(85);
+        const inlineDataUrl = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = () => reject(r.error);
+          r.readAsDataURL(targetBlob);
+        });
+        if (typeof onProgressPct === 'function') onProgressPct(100);
+        return inlineDataUrl;
+      }
+
+      throw new Error('Gagal mengunggah file besar dari jaringan ini. Silakan unggah APK/ZIP ke MediaFire/Catbox/Gofile lalu tempel linknya di kolom URL File Download.');
     }
-  } catch (fbErr) {}
-
-  // Jalur 3: Fallback Data URL permanen untuk file kecil <= 1.8MB
-  if (targetBlob.size <= 1.8 * 1024 * 1024) {
-    if (typeof onProgressPct === 'function') onProgressPct(85);
-    const inlineDataUrl = await new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-      r.readAsDataURL(targetBlob);
-    });
-    if (typeof onProgressPct === 'function') onProgressPct(100);
-    return inlineDataUrl;
   }
-
-  throw new Error('File melebihi batas unggah langsung (> 4MB). Unggah file ke hosting permanen (MediaFire, Google Drive, Catbox permanen, atau GitHub) lalu tempel linknya di kolom URL File Download.');
 }
 
 // ==========================================================
@@ -3991,293 +3458,90 @@ window.triggerNativeHalfPickerInput = () => {
   else if (mode === 'edit_file') document.getElementById('edit-file-doc')?.click();
 };
 
-let localImageSeq = 0;
-let lastFailedImageFile = null;
-let lastFailedDocFile = null;
-
-window.handleUploadDragOver = (e, zoneEl) => {
-  e.preventDefault();
-  e.stopPropagation();
-  if (zoneEl) {
-    zoneEl.classList.add('is-drag-over');
-  }
-};
-
-window.handleUploadDragLeave = (e, zoneEl) => {
-  e.preventDefault();
-  e.stopPropagation();
-  if (zoneEl && (!e.relatedTarget || !zoneEl.contains(e.relatedTarget))) {
-    zoneEl.classList.remove('is-drag-over');
-  }
-};
-
-window.handleDirectUploadDrop = (e, kind, zoneEl) => {
-  e.preventDefault();
-  e.stopPropagation();
-  if (zoneEl) zoneEl.classList.remove('is-drag-over');
-  try {
-    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (!file) return;
-    const fakeEvent = { target: { files: [file], value: '' } };
-    if (kind === 'img') window.handleLocalImage(fakeEvent);
-    else if (kind === 'file') window.handleLocalFile(fakeEvent);
-  } finally {
-    ScrollLock.clearAllDragStates();
-    ScrollLock.syncWithDOM();
-  }
-};
-
-window.retryLastUploadMedia = (kind) => {
-  if (kind === 'img') {
-    const btn = document.getElementById('img-retry-btn');
-    if (btn) btn.classList.add('hidden');
-    if (lastFailedImageFile) {
-      window.handleLocalImage({ target: { files: [lastFailedImageFile], value: '' } });
-    } else {
-      window.openHalfFilePicker('upload_img');
-    }
-  } else {
-    const btn = document.getElementById('file-retry-btn');
-    if (btn) btn.classList.add('hidden');
-    if (lastFailedDocFile) {
-      window.handleLocalFile({ target: { files: [lastFailedDocFile], value: '' } });
-    } else {
-      window.openHalfFilePicker('upload_file');
-    }
-  }
-};
-
 window.handleHalfPickerDrop = (e) => {
   e.preventDefault();
-  e.stopPropagation();
-  if (e.currentTarget) {
-    e.currentTarget.classList.remove('is-drag-over');
-    e.currentTarget.style.borderColor = '';
-  }
+  if (e.currentTarget) e.currentTarget.style.borderColor = 'var(--border-color)';
   const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
   const mode = activeHalfPickerMode;
-  try {
-    window.closeHalfFilePicker();
-    if (!file) return;
-    const fakeEvent = { target: { files: [file], value: '' } };
-    if (mode === 'upload_img') window.handleLocalImage(fakeEvent);
-    else if (mode === 'upload_file') window.handleLocalFile(fakeEvent);
-    else if (mode === 'edit_img') window.handleEditFileSelect(fakeEvent, 'img');
-    else if (mode === 'edit_file') window.handleEditFileSelect(fakeEvent, 'file');
-  } finally {
-    ScrollLock.clearAllDragStates();
-    ScrollLock.unlock('file-picker');
-    setTimeout(() => ScrollLock.syncWithDOM(), 50);
-  }
+  window.closeHalfFilePicker();
+  if (!file) return;
+  const fakeEvent = { target: { files: [file], value: '' } };
+  if (mode === 'upload_img') window.handleLocalImage(fakeEvent);
+  else if (mode === 'upload_file') window.handleLocalFile(fakeEvent);
+  else if (mode === 'edit_img') window.handleEditFileSelect(fakeEvent, 'img');
+  else if (mode === 'edit_file') window.handleEditFileSelect(fakeEvent, 'file');
 };
 
 window.handleLocalImage = (e) => {
-  const file = e && e.target && e.target.files && e.target.files[0];
-  // Selalu kosongkan value input agar memilih/drop file yang sama tetap memicu event change
-  if (e && e.target && 'value' in e.target) {
-    try { e.target.value = ''; } catch {}
-  }
-  if (!file) {
-    ScrollLock.syncWithDOM();
-    return;
-  }
-
-  const seq = ++localImageSeq;
-  const retryBtn = document.getElementById('img-retry-btn');
-  if (retryBtn) retryBtn.classList.add('hidden');
-  lastFailedImageFile = null;
-
-  // Reset state bersih sebelum memproses file baru
-  isReadingLocalImage = false;
-  localImageBase64 = null;
-  localImageFileObj = null;
-
+  const file = e.target.files[0]; if (!file) return;
   saveAddFormDraft();
   const currentCatWrap = document.getElementById('selected-category-text-wrap')?.querySelector('span');
   const currentCat = currentCatWrap ? currentCatWrap.innerText.trim() : 'Mod';
   const isServer = currentCat === 'Server';
   const maxSizeMB = isServer ? 8 : 5;
+  if (file.size > maxSizeMB * 1024 * 1024) { window.showModalAlert(`Ukuran maksimal gambar/video preview adalah ${maxSizeMB}MB!`); e.target.value = ''; return; }
 
-  const isAllowedType = isServer
-    ? (file.type.startsWith('image/') || file.type === 'video/mp4' || file.type === 'video/webm')
-    : file.type.startsWith('image/');
-
+  localImageBase64 = null;
+  localImageFileObj = file;
   const statEl = document.getElementById('img-status');
   const progWrap = document.getElementById('img-progress-wrap');
   const progBar = document.getElementById('img-progress-bar');
 
-  if (!isAllowedType) {
-    if (statEl) {
-      statEl.style.color = 'var(--danger)';
-      statEl.innerText = 'Format file tidak didukung (gunakan JPG/PNG/WEBP).';
-    }
-    window.showModalAlert('Format gambar tidak didukung. Pilih file JPG, PNG, atau WEBP.');
-    ScrollLock.syncWithDOM();
-    return;
-  }
-
-  if (file.size > maxSizeMB * 1024 * 1024) {
-    if (statEl) {
-      statEl.style.color = 'var(--danger)';
-      statEl.innerText = `Ukuran melebihi batas ${maxSizeMB}MB.`;
-    }
-    window.showModalAlert(`Ukuran maksimal gambar/video preview adalah ${maxSizeMB}MB!`);
-    ScrollLock.syncWithDOM();
-    return;
-  }
-
   if (isServer && !(file.type === 'image/gif' || file.type.startsWith('video/'))) {
     isReadingLocalImage = true;
     if (progWrap) progWrap.style.display = 'block';
-    if (progBar) progBar.style.width = '25%';
+    if (progBar) progBar.style.width = '20%';
     if (statEl) {
       statEl.style.color = 'var(--primary)';
       statEl.innerText = 'Menyiapkan crop banner...';
     }
-
     const reader = new FileReader();
-    const readTimeout = setTimeout(() => {
-      if (seq !== localImageSeq) return;
-      try { reader.abort(); } catch {}
+    reader.onload = (ev) => {
       isReadingLocalImage = false;
-      lastFailedImageFile = file;
-      if (progWrap) progWrap.style.display = 'none';
+      if (progBar) progBar.style.width = '100%';
+      setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 200);
       if (statEl) {
-        statEl.style.color = 'var(--danger)';
-        statEl.innerText = 'Waktu baca gambar habis (timeout).';
+        statEl.style.color = 'var(--success)';
+        statEl.innerText = `✓ Gambar dimuat (${formatFileSizeMB(file.size)})`;
       }
-      if (retryBtn) retryBtn.classList.remove('hidden');
-      ScrollLock.syncWithDOM();
-    }, 15000);
-
-    reader.onload = async (ev) => {
-      clearTimeout(readTimeout);
-      if (seq !== localImageSeq) return;
-      try {
-        localImageFileObj = file;
-        if (progBar) progBar.style.width = '100%';
-        await ensureCropperLoaded();
-        if (seq !== localImageSeq) return;
-        const cImg = document.getElementById('cropper-image');
-        if (cImg) cImg.src = ev.target.result;
-        window.openDialog('dialog-cropper');
-        if (cropperInstance) {
-          try { cropperInstance.destroy(); } catch {}
-          cropperInstance = null;
-        }
-        if (cImg && typeof window.Cropper !== 'undefined') {
-          cropperInstance = new window.Cropper(cImg, { aspectRatio: 468 / 60, viewMode: 1, background: false, zoomable: true });
-        }
-        if (statEl) {
-          statEl.style.color = 'var(--success)';
-          statEl.innerText = `✓ Gambar dimuat (${formatFileSizeMB(file.size)})`;
-        }
-      } catch (cropErr) {
-        // Fallback aman jika CDN Cropper gagal: tetap gunakan gambar langsung tanpa macet
-        localImageFileObj = file;
-        if (statEl) {
-          statEl.style.color = 'var(--success)';
-          statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
-        }
-        ScrollLock.syncWithDOM();
-      } finally {
-        isReadingLocalImage = false;
-        setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 180);
-      }
+      const cImg = document.getElementById('cropper-image'); if (cImg) cImg.src = ev.target.result;
+      window.openDialog('dialog-cropper');
+      if (cropperInstance) cropperInstance.destroy();
+      const cImg2 = document.getElementById('cropper-image');
+      if (cImg2) cropperInstance = new Cropper(cImg2, { aspectRatio: 468 / 60, viewMode: 1, background: false, zoomable: true });
     };
-
-    const onReadFail = () => {
-      clearTimeout(readTimeout);
-      if (seq !== localImageSeq) return;
-      isReadingLocalImage = false;
-      lastFailedImageFile = file;
-      if (progWrap) progWrap.style.display = 'none';
-      if (statEl) {
-        statEl.style.color = 'var(--danger)';
-        statEl.innerText = 'Gagal membaca file gambar. Coba lagi.';
-      }
-      if (retryBtn) retryBtn.classList.remove('hidden');
-      ScrollLock.syncWithDOM();
-    };
-    reader.onerror = onReadFail;
-    reader.onabort = onReadFail;
     reader.readAsDataURL(file);
   } else {
-    // Validasi akses baca ringan dengan timeout agar pasti siap sebelum Upload Sekarang
-    isReadingLocalImage = true;
-    if (progWrap) progWrap.style.display = 'block';
-    if (progBar) progBar.style.width = '40%';
+    isReadingLocalImage = false;
+    if (progWrap) progWrap.style.display = 'none';
     if (statEl) {
-      statEl.style.color = 'var(--primary)';
-      statEl.innerText = 'Memverifikasi gambar...';
+      statEl.style.color = 'var(--success)';
+      statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
     }
-    file.slice(0, Math.min(256, file.size)).arrayBuffer()
-      .then(() => {
-        if (seq !== localImageSeq) return;
-        localImageFileObj = file;
-        if (progBar) progBar.style.width = '100%';
-        if (statEl) {
-          statEl.style.color = 'var(--success)';
-          statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
-        }
-        const imgEl = document.getElementById('add-img');
-        if (imgEl) imgEl.value = '';
-      })
-      .catch(() => {
-        if (seq !== localImageSeq) return;
-        lastFailedImageFile = file;
-        if (statEl) {
-          statEl.style.color = 'var(--danger)';
-          statEl.innerText = 'Gagal membaca gambar. Klik Coba Lagi atau drop ulang.';
-        }
-        if (retryBtn) retryBtn.classList.remove('hidden');
-      })
-      .finally(() => {
-        if (seq !== localImageSeq) return;
-        isReadingLocalImage = false;
-        setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 180);
-        ScrollLock.syncWithDOM();
-      });
+    const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = "";
   }
 };
 
 window.confirmCrop = () => {
-  try {
-    if (!cropperInstance) return;
-    const canvas = cropperInstance.getCroppedCanvas({ width: 468, height: 60 });
-    localImageBase64 = canvas.toDataURL('image/jpeg', 0.9);
-    localImageFileObj = dataUrlToBlob(localImageBase64);
-    const statEl = document.getElementById('img-status');
-    if (statEl) {
-      statEl.style.color = 'var(--success)';
-      statEl.innerText = '✓ Banner di-crop & siap diupload (468x60)';
-    }
-  } finally {
-    if (cropperInstance) {
-      try { cropperInstance.destroy(); } catch {}
-      cropperInstance = null;
-    }
-    window.closeDialog('dialog-cropper');
-    ScrollLock.syncWithDOM();
+  if (!cropperInstance) return;
+  const canvas = cropperInstance.getCroppedCanvas({ width: 468, height: 60 });
+  localImageBase64 = canvas.toDataURL('image/jpeg', 0.9);
+  localImageFileObj = dataUrlToBlob(localImageBase64);
+  const statEl = document.getElementById('img-status');
+  if (statEl) {
+    statEl.style.color = 'var(--success)';
+    statEl.innerText = '✓ Banner di-crop & siap diupload (468x60)';
   }
+  window.closeDialog('dialog-cropper');
 };
 
 window.cancelCrop = () => {
-  try {
-    if (cropperInstance) {
-      try { cropperInstance.destroy(); } catch {}
-      cropperInstance = null;
-    }
-    localImageBase64 = null;
-    localImageFileObj = null;
-    isReadingLocalImage = false;
-    const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = '';
-    const fileEl = document.getElementById('file-img'); if (fileEl) fileEl.value = '';
-    const statEl = document.getElementById('img-status'); if (statEl) statEl.innerText = '';
-  } finally {
-    window.closeDialog('dialog-cropper');
-    ScrollLock.syncWithDOM();
-  }
+  window.closeDialog('dialog-cropper');
+  localImageBase64 = null;
+  localImageFileObj = null;
+  const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = '';
+  const fileEl = document.getElementById('file-img'); if (fileEl) fileEl.value = '';
+  const statEl = document.getElementById('img-status'); if (statEl) statEl.innerText = '';
 };
 
 window.handleLocalFile = (e) => {
@@ -4349,16 +3613,6 @@ window.submitItem = async () => {
 
   if (!version) {
     window.showModalAlert(currentLang==='id'?"Versi MCPE wajib dipilih!":"MCPE version is required!");
-    return;
-  }
-
-  // Lapisan 1: Tolak hosting sementara sejak di form Upload
-  if (!localImageFileObj && manualImgUrl && isTempHostUrl(manualImgUrl)) {
-    window.showModalAlert(TEMP_HOST_ERROR_MESSAGE);
-    return;
-  }
-  if (cat !== 'Server' && !localDocFileObj && manualFileUrl && isTempHostUrl(manualFileUrl)) {
-    window.showModalAlert(TEMP_HOST_ERROR_MESSAGE);
     return;
   }
 
@@ -4438,36 +3692,6 @@ window.submitItem = async () => {
       }
     }
 
-    // Lapisan 2: Cek ketersediaan link ringan via backend /api/check-link sebelum simpan
-    let checkedLinkStatus = 'active';
-    let checkedLinkLabel = 'Link aktif';
-    if (btnSubmit) btnSubmit.innerText = 'Memverifikasi ketersediaan link...';
-    const checkTargets = {
-      fileUrl: (cat !== 'Server' && finalFileUrl && finalFileUrl.startsWith('http')) ? finalFileUrl : null,
-      imgUrl: (finalImgUrl && finalImgUrl.startsWith('http')) ? finalImgUrl : null
-    };
-    if (checkTargets.fileUrl || checkTargets.imgUrl) {
-      const checkRes = await checkLinksViaBackend(checkTargets.fileUrl, checkTargets.imgUrl);
-      if (checkRes.file) {
-        if (checkRes.file.status === 'blocked_temp_host') {
-          throw new Error(TEMP_HOST_ERROR_MESSAGE);
-        }
-        if (checkRes.file.status === 'broken') {
-          throw new Error('URL file tidak dapat diakses (' + (checkRes.file.reason || '404 / Kedaluwarsa') + '). Pastikan link aktif sebelum dikirim.');
-        }
-        checkedLinkStatus = checkRes.file.status || 'active';
-        checkedLinkLabel = checkRes.file.label || 'Link aktif';
-      }
-      if (checkRes.image) {
-        if (checkRes.image.status === 'blocked_temp_host') {
-          throw new Error(TEMP_HOST_ERROR_MESSAGE);
-        }
-        if (checkRes.image.status === 'broken') {
-          throw new Error('URL gambar preview tidak dapat diakses (' + (checkRes.image.reason || '404') + ').');
-        }
-      }
-    }
-
     const data = {
       title,
       category: cat,
@@ -4478,10 +3702,6 @@ window.submitItem = async () => {
       uid: currentUser.uid,
       username: currentUsername,
       createdAt: serverTimestamp(),
-      linkStatus: checkedLinkStatus,
-      linkStatusLabel: checkedLinkLabel,
-      linkCheckedAt: Date.now(),
-      linkFailCount: 0,
       stars: 0,
       likes: {}
     };
@@ -4525,24 +3745,11 @@ window.submitItem = async () => {
     localImageBase64 = null; localFileBase64 = null;
     localImageFileObj = null; localDocFileObj = null;
   } catch (e) {
-    if (localImageFileObj) {
-      lastFailedImageFile = localImageFileObj;
-      document.getElementById('img-retry-btn')?.classList.remove('hidden');
-    }
-    if (localDocFileObj) {
-      lastFailedDocFile = localDocFileObj;
-      document.getElementById('file-retry-btn')?.classList.remove('hidden');
-    }
-    window.showModalAlert((currentLang==='id'?"Gagal mengirim data: ":"Failed sending data: ") + (e && e.message ? e.message : "Periksa koneksi atau coba lagi."));
-  } finally {
-    const ipw = document.getElementById('img-progress-wrap'); if (ipw) ipw.style.display = 'none';
-    const fpw = document.getElementById('file-progress-wrap'); if (fpw) fpw.style.display = 'none';
-    if (btnSubmit) {
-      btnSubmit.disabled = false;
-      btnSubmit.innerText = origBtnText;
-    }
-    ScrollLock.clearAllDragStates();
-    ScrollLock.syncWithDOM();
+    window.showModalAlert((currentLang==='id'?"Gagal mengirim data: ":"Failed sending data: ") + (e && e.message ? e.message : "Periksa Firebase Storage Rules atau koneksi."));
+  }
+  if (btnSubmit) {
+    btnSubmit.disabled = false;
+    btnSubmit.innerText = origBtnText;
   }
 };
 
@@ -4573,7 +3780,6 @@ window.openFeedbackForm = () => {
 
 window.handleFeedbackImage = async (e) => {
     const file = e.target.files && e.target.files[0];
-    if (e && e.target) e.target.value = '';
     if (!file) return;
     if (file.size > 6 * 1024 * 1024) {
         window.showModalAlert(currentLang==='id'?"Ukuran screenshot maksimal 6MB.":"Max screenshot size 6MB.");
@@ -4644,17 +3850,15 @@ window.switchAdminTab = (tab) => {
     const usersSection = document.getElementById('admin-users-section');
     const articleSection = document.getElementById('admin-article-section');
     const feedbackSection = document.getElementById('admin-feedback-section');
-    const brokenSection = document.getElementById('admin-broken-section');
     const tabQueueBtn = document.getElementById('tab-admin-queue');
     const tabUsersBtn = document.getElementById('tab-admin-users');
     const tabArticleBtn = document.getElementById('tab-admin-article');
     const tabFeedbackBtn = document.getElementById('tab-admin-feedback');
-    const tabBrokenBtn = document.getElementById('tab-admin-broken');
 
-    [queueSection, usersSection, articleSection, feedbackSection, brokenSection].forEach(sec => {
+    [queueSection, usersSection, articleSection, feedbackSection].forEach(sec => {
         if (sec) sec.classList.add('hidden');
     });
-    [tabQueueBtn, tabUsersBtn, tabArticleBtn, tabFeedbackBtn, tabBrokenBtn].forEach(btn => {
+    [tabQueueBtn, tabUsersBtn, tabArticleBtn, tabFeedbackBtn].forEach(btn => {
         if (btn) {
             btn.classList.remove('btn-primary');
             btn.classList.add('btn-secondary');
@@ -4671,10 +3875,6 @@ window.switchAdminTab = (tab) => {
     } else if (tab === 'article') {
         if (articleSection) articleSection.classList.remove('hidden');
         if (tabArticleBtn) { tabArticleBtn.classList.add('btn-primary'); tabArticleBtn.classList.remove('btn-secondary'); }
-    } else if (tab === 'broken') {
-        if (brokenSection) brokenSection.classList.remove('hidden');
-        if (tabBrokenBtn) { tabBrokenBtn.classList.add('btn-primary'); tabBrokenBtn.classList.remove('btn-secondary'); }
-        loadAdminBrokenLinksTab();
     } else {
         if (feedbackSection) feedbackSection.classList.remove('hidden');
         if (tabFeedbackBtn) { tabFeedbackBtn.classList.add('btn-primary'); tabFeedbackBtn.classList.remove('btn-secondary'); }
@@ -4683,26 +3883,6 @@ window.switchAdminTab = (tab) => {
 };
 
 let adminFeedbackListenerBound = false;
-let adminFeedbackRef = null;
-let pendingListenerRef = null;
-
-function detachAdminListeners() {
-    if (adminFeedbackRef) {
-        try { off(adminFeedbackRef); } catch (e) {}
-        adminFeedbackRef = null;
-    }
-    adminFeedbackListenerBound = false;
-    if (pendingListenerRef) {
-        try { off(pendingListenerRef); } catch (e) {}
-        pendingListenerRef = null;
-    }
-    pendingListenerBound = false;
-    if (linkReportsListenerRef) {
-        try { off(linkReportsListenerRef); } catch (e) {}
-        linkReportsListenerRef = null;
-    }
-    linkReportsListenerBound = false;
-}
 let latestFeedbackList = [];
 let feedbackImagesById = {};
 
@@ -4782,9 +3962,8 @@ function loadAdminFeedback() {
         cont.innerHTML = '<div class="loader" style="margin-top: 30px;"></div>';
     }
 
-    adminFeedbackRef = ref(db, 'feedback');
     onValue(
-        adminFeedbackRef,
+        ref(db, 'feedback'),
         (snapshot) => {
             const list = [];
             feedbackImagesById = {};
@@ -4833,8 +4012,7 @@ function loadPendingItems() {
   if (!isAdmin || !adminModeActive) return;
   if (pendingListenerBound) return;
   pendingListenerBound = true;
-  pendingListenerRef = ref(db, 'items_pending');
-  onValue(pendingListenerRef, (snapshot) => {
+  onValue(ref(db, 'items_pending'), (snapshot) => {
     const container = document.getElementById('pending-items-container'); if (!container) return; container.innerHTML = ''; let count = 0;
     adminQueueMemory = {}; 
     
@@ -4849,27 +4027,15 @@ function loadPendingItems() {
                  <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> Test File
               </button>`;
               
-        const isSrvPending = String(item.category || '').toLowerCase() === 'server';
-        const linkBadgeHtml = isSrvPending ? '' : buildLinkStatusBadgeHTML(item);
-        const mirrorPendingBtn = (!isSrvPending && item.url_file && String(item.url_file).startsWith('http'))
-            ? `<button type="button" class="btn btn-secondary" id="btn-mirror-pending-${child.key}" onclick="window.mirrorItemFile('${child.key}', 'items_pending')">Amankan File</button>`
-            : '';
-        const checkPendingBtn = (!isSrvPending && item.url_file && String(item.url_file).startsWith('http'))
-            ? `<button type="button" class="btn btn-secondary" onclick="window.checkPendingItemLink('${child.key}')">Cek Link</button>`
-            : '';
-
         container.innerHTML += `
           <div class="admin-queue-card">
               <div class="admin-queue-header">
                   <div style="flex:1;">
-                      <h4 class="font-bold text-main" style="margin-bottom:4px; font-size:16px;">${escapeHtml(item.title || 'Tanpa Judul')}</h4>
-                      <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
-                          <span class="card-meta ${getCategoryBadgeClass(item.category)}" style="margin:0;">${escapeHtml(item.category || 'Lainnya')}</span>
-                          <span id="pending-link-badge-${child.key}">${linkBadgeHtml}</span>
-                      </div>
+                      <h4 class="font-bold text-main" style="margin-bottom:4px; font-size:16px;">${item.title || 'Tanpa Judul'}</h4>
+                      <span class="card-meta" style="margin:0;">${item.category || 'Lainnya'}</span>
                   </div>
                   <div style="text-align:right; font-size:11px; color:var(--text-muted);">
-                      Pengirim:<br><span class="text-main font-bold">${escapeHtml(item.username || 'Anonim')}</span>
+                      Pengirim:<br><span class="text-main font-bold">${item.username || 'Anonim'}</span>
                   </div>
               </div>
               <div class="admin-queue-actions">
@@ -4878,7 +4044,6 @@ function loadPendingItems() {
                 </button>
                 ${testBtnHTML}
               </div>
-              ${(checkPendingBtn || mirrorPendingBtn) ? `<div class="admin-queue-actions" style="margin-top:8px;">${checkPendingBtn}${mirrorPendingBtn}</div>` : ''}
               <div class="admin-queue-actions" style="margin-top:12px; border-top:1px dashed var(--border-color); padding-top:12px;">
                 <button class="btn btn-danger" onclick="window.promptReject('${child.key}', '${item.uid}', '${escapeHtml(item.title)}')">Tolak</button>
                 <button class="btn btn-success" onclick="window.approveItem('${child.key}', '${item.uid}', '${escapeHtml(item.title)}')">Terima & Publikasi</button>
@@ -4992,10 +4157,6 @@ window.saveAdminEdit = async () => {
     const imgUrl = (document.getElementById('edit-img-url').value || '').trim();
     const fileUrl = isSrv ? '#' : (document.getElementById('edit-file-url').value || '').trim();
 
-    if (isTempHostUrl(imgUrl) || (!isSrv && isTempHostUrl(fileUrl))) {
-        window.showModalAlert(TEMP_HOST_ERROR_MESSAGE);
-        return;
-    }
     if (!title || !desc || !isSafeMediaOrFileUrl(imgUrl) || (!isSrv && !isSafeMediaOrFileUrl(fileUrl))) {
         window.showModalAlert(currentLang==='id'?'Semua field wajib diisi dengan URL/file valid.':'All fields required with valid URL/file.');
         return;
@@ -5005,12 +4166,7 @@ window.saveAdminEdit = async () => {
         title: title,
         desc_id: desc,
         url_img: imgUrl,
-        url_file: fileUrl,
-        linkStatus: 'active',
-        linkFailCount: 0,
-        linkLastError: null,
-        linkCheckedAt: Date.now(),
-        isHidden: false
+        url_file: fileUrl
     };
 
     if (isSrv) {
@@ -5031,269 +4187,100 @@ window.saveAdminEdit = async () => {
     } catch (e) { window.showModalAlert('Gagal update: ' + e.message); }
 };
 
-const COMMENT_MAX_LEN = 160;
-let activeReplyTarget = null; // { parentId, replyToUid, replyToUsername, depth }
-
-window.updateCommentCounter = (inputId, counterId) => {
-    const inEl = document.getElementById(inputId);
-    const cEl = document.getElementById(counterId);
-    if (!inEl) return;
-    if (inEl.value.length > COMMENT_MAX_LEN) inEl.value = inEl.value.slice(0, COMMENT_MAX_LEN);
-    if (cEl) cEl.innerText = `${inEl.value.length}/${COMMENT_MAX_LEN}`;
-    // Auto-resize textarea dari 2 baris secara halus saat mengetik
-    inEl.style.height = 'auto';
-    const nextH = Math.min(Math.max(inEl.scrollHeight, 46), 140);
-    inEl.style.height = nextH + 'px';
-    inEl.style.overflowY = inEl.scrollHeight > 140 ? 'auto' : 'hidden';
-};
-
-window.startReplyComment = (commentId, rootParentId, targetUid, targetUsername, currentDepth = 0) => {
-    if (!currentUser) {
-        window.showModalAlert(currentLang === 'id' ? 'Silakan masuk untuk membalas komentar.' : 'Please login to reply to comments.');
-        return;
-    }
-    // Batasi kedalaman maksimal 2 level agar tampilan tetap rapi
-    const nextParentId = currentDepth >= 2 && rootParentId ? rootParentId : commentId;
-    activeReplyTarget = {
-        parentId: nextParentId,
-        replyToUid: targetUid || '',
-        replyToUsername: targetUsername || 'User',
-        depth: Math.min(2, currentDepth + 1)
-    };
-    const banner = document.getElementById('comment-reply-banner');
-    const bannerText = document.getElementById('comment-reply-banner-text');
-    if (bannerText) {
-        bannerText.innerText = currentLang === 'id'
-            ? `Membalas @${activeReplyTarget.replyToUsername}`
-            : `Replying to @${activeReplyTarget.replyToUsername}`;
-    }
-    if (banner) banner.classList.remove('hidden');
-
-    const inputEl = document.getElementById('new-comment-text');
-    if (inputEl) {
-        inputEl.focus();
-        inputEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-};
-
-window.cancelReplyComment = () => {
-    activeReplyTarget = null;
-    const banner = document.getElementById('comment-reply-banner');
-    if (banner) banner.classList.add('hidden');
-};
-
-const trashIconSVG = `<svg class="icon" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
-const replyIconSVG = `<svg class="icon" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="9 17 4 12 9 7"></polyline><path d="M20 18v-2a4 4 0 0 0-4-4H4"></path></svg>`;
+window.updateCommentCounter = (inputId, counterId) => { const inEl = document.getElementById(inputId); const cEl = document.getElementById(counterId); if (!inEl || !cEl) return; if (inEl.value.length > 64) inEl.value = inEl.value.slice(0, 64); cEl.innerText = `${inEl.value.length}/64`; };
+const trashIconSVG = `<svg class="icon" style="width:14px; height:14px;" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
 
 let globalProfilesCache = {};
-
-async function resolveCommentAuthorProfile(uid, fallbackName) {
-    let avatarUrl = generateDefaultAvatar(fallbackName);
-    let roleBadge = getRoleBadge('member', false);
-    let isVerifiedUser = false;
-    const cachedProfile = allProfilesMap[uid] || globalProfilesCache[uid];
-    if (cachedProfile) {
-        avatarUrl = cachedProfile.avatar || avatarUrl;
-        isVerifiedUser = !!cachedProfile.verified;
-        roleBadge = getRoleBadge(cachedProfile.role, isVerifiedUser);
-    } else if (uid) {
-        try {
-            const pSnap = await get(ref(db, `profiles/${uid}`));
-            if (pSnap.exists()) {
-                const p = pSnap.val();
-                globalProfilesCache[uid] = p;
-                allProfilesMap[uid] = p;
-                avatarUrl = p.avatar || avatarUrl;
-                isVerifiedUser = !!p.verified;
-                roleBadge = getRoleBadge(p.role, isVerifiedUser);
-            }
-        } catch (e) {}
-    }
-    return { avatarUrl, roleBadge, verifiedBadge: getVerifiedBadge(isVerifiedUser) };
-}
-
 function loadComments(itemId) {
-    const commentsList = document.getElementById('comments-list');
-    if (!commentsList) return;
+    const commentsList = document.getElementById('comments-list'); if (!commentsList) return; 
     commentsList.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px;" data-i18n="loading_comments">Memuat...</p>`;
-
-    if (currentCommentRef) {
-        try { off(currentCommentRef); } catch (e) {}
-    }
+    
+    if (currentCommentRef) { off(currentCommentRef); }
     currentCommentRef = ref(db, `comments/${itemId}`);
-
+    
     onValue(currentCommentRef, async (snapshot) => {
-        commentsList.innerHTML = '';
-        if (!snapshot.exists()) {
-            commentsList.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px;">${currentLang === 'id' ? 'Belum ada komentar.' : 'No comments yet.'}</p>`;
-            return;
-        }
+        commentsList.innerHTML = ''; 
+        if (!snapshot.exists()) { commentsList.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px;">${currentLang==='id'?'Belum ada komentar.':'No comments yet.'}</p>`; return; }
+        
+        const allComments = []; 
+        snapshot.forEach(child => { allComments.push({ id: child.key, ...child.val() }); });
+        const mainComments = allComments.filter(c => !c.parentId).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        
+        if (mainComments.length === 0) return;
 
-        const allComments = [];
-        snapshot.forEach(child => {
-            const val = child.val();
-            if (val && typeof val === 'object') {
-                allComments.push({ id: child.key, ...val });
-            }
-        });
-
-        const byId = new Map(allComments.map(c => [c.id, c]));
-        const childrenByParent = new Map();
-        const rootComments = [];
-
-        allComments.forEach(c => {
-            if (c.parentId && byId.has(c.parentId)) {
-                if (!childrenByParent.has(c.parentId)) childrenByParent.set(c.parentId, []);
-                childrenByParent.get(c.parentId).push(c);
+        let htmlBuf = '';
+        for (const comment of mainComments) {
+            let avatarUrl = generateDefaultAvatar(comment.username);
+            let roleBadge = getRoleBadge('member');
+            let isVerifiedUser = false;
+            const cachedProfile = allProfilesMap[comment.uid] || globalProfilesCache[comment.uid];
+            if (cachedProfile) {
+                avatarUrl = cachedProfile.avatar || avatarUrl;
+                isVerifiedUser = !!cachedProfile.verified;
+                roleBadge = getRoleBadge(cachedProfile.role, isVerifiedUser);
             } else {
-                rootComments.push(c);
+                try {
+                    const pSnap = await get(ref(db, `profiles/${comment.uid}`));
+                    if (pSnap.exists()) {
+                        const p = pSnap.val();
+                        globalProfilesCache[comment.uid] = p;
+                        allProfilesMap[comment.uid] = p;
+                        avatarUrl = p.avatar || avatarUrl;
+                        isVerifiedUser = !!p.verified;
+                        roleBadge = getRoleBadge(p.role, isVerifiedUser);
+                    }
+                } catch (e) {}
             }
-        });
-
-        rootComments.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
-
-        if (rootComments.length === 0) {
-            commentsList.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px;">${currentLang === 'id' ? 'Belum ada komentar.' : 'No comments yet.'}</p>`;
-            return;
-        }
-
-        const renderCommentCard = async (comment, depth, parentRootId) => {
-            const { avatarUrl, roleBadge, verifiedBadge } = await resolveCommentAuthorProfile(comment.uid, comment.username);
             const isOwner = currentUser && (currentUser.uid === comment.uid || isAdmin);
-            const safeUnameArg = String(comment.username || 'User').replace(/'/g, "\\'");
-            const safeUidArg = String(comment.uid || '').replace(/'/g, "\\'");
-            const safeRootArg = String(parentRootId || comment.id).replace(/'/g, "\\'");
+            const verifiedBadge = getVerifiedBadge(isVerifiedUser);
 
-            const replyBtnHtml = currentUser
-                ? `<button type="button" class="comment-inline-action" onclick="window.startReplyComment('${comment.id}', '${safeRootArg}', '${safeUidArg}', '${safeUnameArg}', ${depth})">${replyIconSVG} <span>${currentLang === 'id' ? 'Balas' : 'Reply'}</span></button>`
-                : '';
-            const deleteBtnHtml = isOwner
-                ? `<button type="button" class="comment-inline-action danger" onclick="window.deleteComment('${itemId}', '${comment.id}')">${trashIconSVG} <span>${currentLang === 'id' ? 'Hapus' : 'Delete'}</span></button>`
-                : '';
-
-            const mentionPrefix = (depth > 0 && comment.replyToUsername)
-                ? `<span class="comment-reply-mention">@${escapeHtml(comment.replyToUsername)}</span>`
-                : '';
-
-            const directReplies = (childrenByParent.get(comment.id) || [])
-                .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
-
-            let nestedRepliesHtml = '';
-            if (directReplies.length > 0) {
-                let inner = '';
-                for (const rep of directReplies) {
-                    inner += await renderCommentCard(rep, Math.min(2, depth + 1), depth === 0 ? comment.id : parentRootId);
-                }
-                nestedRepliesHtml = `<div class="comment-replies-list">${inner}</div>`;
-            }
-
-            const depthCls = depth > 0 ? ` comment-reply-item depth-${Math.min(2, depth)}` : '';
-
-            return `
-            <div class="comment-item${depthCls}">
+            htmlBuf += `
+            <div class="comment-item">
                 <div class="comment-header">
                     <div class="comment-author-info">
-                        <img src="${avatarUrl}" class="comment-avatar" loading="lazy" decoding="async" alt="${escapeHtml(comment.username)}">
+                        <img src="${avatarUrl}" class="comment-avatar" alt="${escapeHtml(comment.username)}">
                         <div class="comment-author-meta">
                             <span class="comment-author">${escapeHtml(comment.username)}</span>${verifiedBadge}${roleBadge}
                         </div>
                     </div>
                     <span class="comment-date">${formatDate(comment.createdAt)}</span>
                 </div>
-                <p class="comment-text">${mentionPrefix}${escapeHtml(comment.text)}</p>
-                ${(replyBtnHtml || deleteBtnHtml) ? `<div class="comment-footer-actions">${replyBtnHtml}${deleteBtnHtml}</div>` : ''}
-                ${nestedRepliesHtml}
+                <p class="comment-text">${escapeHtml(comment.text)}</p>
+                ${isOwner ? `<div class="comment-footer-actions"><button type="button" class="comment-action-btn danger" onclick="window.deleteComment('${itemId}', '${comment.id}')">${trashIconSVG} Hapus</button></div>` : ''}
             </div>`;
-        };
-
-        let htmlBuf = '';
-        for (const rootC of rootComments) {
-            htmlBuf += await renderCommentCard(rootC, 0, rootC.id);
         }
         commentsList.innerHTML = htmlBuf;
     });
 }
 
 window.postComment = async () => {
-    if (!currentUser || !currentDetailItemId) return;
+    if (!currentUser) return;
     const tEl = document.getElementById('new-comment-text');
     if (!tEl) return;
-    const txt = sanitizePlainText(tEl.value || '', COMMENT_MAX_LEN);
+    const txt = sanitizePlainText(tEl.value || '', 64);
     if (!txt) return;
-
     const now = Date.now();
-    if (now - lastCommentTime < 8000) {
-        window.showModalAlert(currentLang === 'id' ? "Tunggu beberapa detik sebelum berkomentar lagi." : "Wait a few seconds before commenting again.");
+    if (now - lastCommentTime < 30000) {
+        window.showModalAlert(currentLang==='id'?"Tunggu sebentar sebelum berkomentar lagi.":"Wait a moment before commenting again.");
         return;
     }
-
-    const replySnapshot = activeReplyTarget ? { ...activeReplyTarget } : null;
     try {
         const refC = push(ref(db, `comments/${currentDetailItemId}`));
-        const commentPayload = {
-            uid: currentUser.uid,
-            username: currentUsername || 'User',
-            text: txt,
-            createdAt: serverTimestamp(),
-            parentId: replySnapshot ? replySnapshot.parentId : null
-        };
-        if (replySnapshot) {
-            commentPayload.replyToUid = replySnapshot.replyToUid || '';
-            commentPayload.replyToUsername = replySnapshot.replyToUsername || '';
-        }
-
         const updates = {};
-        updates[`comments/${currentDetailItemId}/${refC.key}`] = commentPayload;
+        updates[`comments/${currentDetailItemId}/${refC.key}`] = { uid: currentUser.uid, username: currentUsername, text: txt, createdAt: serverTimestamp(), parentId: null };
         updates[`users/${currentUser.uid}/lastCommentAt`] = serverTimestamp();
         await update(ref(db), updates);
-
-        // Kirim notifikasi ke pemilik komentar induk (bukan untuk balasan ke komentar sendiri)
-        if (replySnapshot && replySnapshot.replyToUid && replySnapshot.replyToUid !== currentUser.uid) {
-            const matchedItem = globalAllItems.find(i => String(i.id) === String(currentDetailItemId));
-            const itemTitle = (matchedItem && matchedItem.title) ? matchedItem.title : 'Item';
-            try {
-                await push(ref(db, `notifications/${replySnapshot.replyToUid}`), {
-                    type: 'comment_reply',
-                    fromUid: currentUser.uid,
-                    fromUsername: currentUsername || 'User',
-                    itemId: currentDetailItemId,
-                    title: itemTitle,
-                    reason: txt,
-                    time: serverTimestamp(),
-                    read: false
-                });
-            } catch (notifErr) {}
-        }
-
         lastCommentTime = now;
         tEl.value = '';
-        tEl.style.height = '';
-        tEl.style.overflowY = 'hidden';
         window.updateCommentCounter('new-comment-text', 'new-comment-counter');
-        window.cancelReplyComment();
-    } catch (e) {
-        window.showModalAlert((currentLang === 'id' ? 'Gagal mengirim komentar: ' : 'Failed posting comment: ') + (e && e.message ? e.message : ''));
-    }
+    } catch (e) {}
 };
 
 window.deleteComment = async (itemId, commentId) => {
-    window.showModalConfirm(currentLang === 'id' ? "Yakin menghapus komentar ini?" : "Are you sure you want to delete this comment?", async () => {
+    window.showModalConfirm(currentLang==='id'?"Yakin menghapus komentar ini?":"Are you sure you want to delete this comment?", async () => {
         try {
-            const snap = await get(ref(db, `comments/${itemId}`));
-            const delPatch = { [`comments/${itemId}/${commentId}`]: null };
-            // Ikut hapus balasan langsung di bawah komentar yang dihapus agar tidak yatim
-            if (snap.exists()) {
-                snap.forEach(c => {
-                    const v = c.val();
-                    if (v && v.parentId === commentId) {
-                        delPatch[`comments/${itemId}/${c.key}`] = null;
-                    }
-                });
-            }
-            await update(ref(db), delPatch);
-        } catch (e) {
-            window.showModalAlert('Gagal menghapus komentar.');
-        }
+            await update(ref(db), { [`comments/${itemId}/${commentId}`]: null });
+        } catch (e) {}
     });
 };
 
@@ -5303,6 +4290,14 @@ window.deleteComment = async (itemId, commentId) => {
 // ==========================================================
 const ALLOWED_MEDIA_HOSTS = new Set([
   'files.catbox.moe',
+  'litter.catbox.moe',
+  'tmpfiles.org',
+  'gofile.io',
+  'store1.gofile.io',
+  'store2.gofile.io',
+  'store3.gofile.io',
+  'store4.gofile.io',
+  'store5.gofile.io',
   'mediafire.com',
   'www.mediafire.com',
   'download.mediafire.com',
@@ -5350,16 +4345,10 @@ function isSafeMediaOrFileUrl(val) {
   if (val.startsWith('data:') && val.includes(';base64,')) {
     return true;
   }
-  if (isTempHostUrl(val)) return false;
   try {
     const u = new URL(val);
     if (u.protocol !== 'https:') return false;
-    const h = u.hostname.toLowerCase();
-    if (ALLOWED_MEDIA_HOSTS.has(h)) return true;
-    if (/^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/i.test(h)) return true;
-    if (/^download\d*\.mediafire\.com$/i.test(h)) return true;
-    if (h === 'drive.usercontent.google.com') return true;
-    return false;
+    return ALLOWED_MEDIA_HOSTS.has(u.hostname.toLowerCase());
   } catch {
     return false;
   }
@@ -5601,562 +4590,6 @@ window.auditAndCleanBrokenItems = async () => {
         if (btn) {
             btn.disabled = false;
             btn.innerHTML = origHtml;
-        }
-    }
-};
-
-
-// ==========================================================
-// PENCEGAHAN BERLAPIS LINK DOWNLOAD MATI (7 LAPISAN)
-// ==========================================================
-let allLinkReportsMap = {};
-let linkReportsListenerBound = false;
-let linkReportsListenerRef = null;
-
-function buildLinkStatusBadgeHTML(item) {
-    if (!item) return '';
-    const tempDomain = getTempHostMatch(item.url_file) || getTempHostMatch(item.url_img);
-    if (tempDomain) {
-        return `<span class="link-status-badge temp" title="Domain sementara: ${escapeHtml(tempDomain)}">Host sementara (${escapeHtml(tempDomain)})</span>`;
-    }
-    const st = String(item.linkStatus || '').toLowerCase();
-    if (st === 'dead') {
-        return `<span class="link-status-badge dead">Link mati</span>`;
-    }
-    if (st === 'broken') {
-        return `<span class="link-status-badge broken">Link bermasalah</span>`;
-    }
-    if (st === 'unverifiable' || isUnverifiableHost(item.url_file)) {
-        return `<span class="link-status-badge unverifiable">Tidak dapat diverifikasi</span>`;
-    }
-    return `<span class="link-status-badge active">Link aktif</span>`;
-}
-
-async function checkLinksViaBackend(fileUrl, imgUrl) {
-    try {
-        const res = await fetch('/api/check-link', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ fileUrl: fileUrl || null, imgUrl: imgUrl || null })
-        });
-        if (!res.ok) return { file: null, image: null };
-        return await res.json();
-    } catch {
-        return {
-            file: fileUrl ? { ok: true, status: 'unverifiable', label: 'Tidak dapat diverifikasi' } : null,
-            image: imgUrl ? { ok: true, status: 'unverifiable', label: 'Tidak dapat diverifikasi' } : null
-        };
-    }
-}
-
-window.showDeadLinkModal = (itemId, itemTitle) => {
-    const msgEl = document.getElementById('dialog-dead-link-msg');
-    const idEl = document.getElementById('dialog-dead-link-item-id');
-    if (idEl) idEl.value = itemId || '';
-    if (msgEl) {
-        const titlePart = itemTitle ? ` ("${itemTitle}")` : '';
-        msgEl.innerText = `Link download item${titlePart} sedang bermasalah. Admin sudah diberi tahu.`;
-    }
-    window.openDialog('dialog-dead-link');
-};
-
-window.reportDeadLinkFromDialog = () => {
-    const itemId = document.getElementById('dialog-dead-link-item-id')?.value;
-    window.closeDialog('dialog-dead-link');
-    if (itemId) window.reportDeadLink(itemId);
-};
-
-async function flagItemBrokenFromClient(itemId, reason) {
-    if (!currentUser || !itemId || String(itemId).startsWith('git_')) return;
-    try {
-        await update(ref(db, `items_public/${itemId}`), {
-            linkStatus: 'broken',
-            linkLastError: String(reason || '404 / File expired').slice(0, 180),
-            linkCheckedAt: Date.now()
-        });
-    } catch {}
-}
-
-window.reportDeadLink = async (itemId) => {
-    if (!currentUser) {
-        window.showModalAlert('Silakan masuk terlebih dahulu untuk melaporkan link mati.');
-        window.switchScreen('screen-login');
-        return;
-    }
-    if (!itemId || String(itemId).startsWith('git_')) {
-        window.showModalAlert('Terima kasih, laporan Anda sudah dicatat.');
-        return;
-    }
-    if (!allowClientAction('report_dead_' + itemId, 4000)) return;
-
-    try {
-        const repRef = ref(db, `link_reports/${itemId}/${currentUser.uid}`);
-        const existing = await get(repRef);
-        if (existing.exists()) {
-            window.showModalAlert('Anda sudah melaporkan link item ini sebelumnya. Admin sudah diberi tahu.');
-            return;
-        }
-
-        await set(repRef, {
-            uid: currentUser.uid,
-            username: currentUsername || 'User',
-            createdAt: serverTimestamp()
-        });
-
-        // Hitung jumlah pelapor unik; jika >= REPORT_DEAD_THRESHOLD, otomatis masuk daftar Link Bermasalah
-        const allRepSnap = await get(ref(db, `link_reports/${itemId}`));
-        const reportCount = allRepSnap.exists() ? Object.keys(allRepSnap.val() || {}).length : 1;
-        if (reportCount >= REPORT_DEAD_THRESHOLD) {
-            await flagItemBrokenFromClient(itemId, `Dilaporkan mati oleh ${reportCount} pengguna`);
-        }
-
-        window.showModalAlert('Terima kasih! Laporan link mati sudah dikirim ke Panel Admin.');
-    } catch (e) {
-        window.showModalAlert('Gagal mengirim laporan link mati: ' + (e && e.message ? e.message : ''));
-    }
-};
-
-// Cek link manual pada item di Antrean Review Admin
-window.checkPendingItemLink = async (key) => {
-    const item = adminQueueMemory[key];
-    if (!item || !item.url_file) return;
-    const badgeWrap = document.getElementById(`pending-link-badge-${key}`);
-    if (badgeWrap) badgeWrap.innerHTML = `<span class="link-status-badge unverifiable">Mengecek...</span>`;
-    try {
-        const res = await checkLinksViaBackend(item.url_file, item.url_img);
-        const f = res.file || { status: 'unverifiable', label: 'Tidak dapat diverifikasi' };
-        await update(ref(db, `items_pending/${key}`), {
-            linkStatus: f.status === 'blocked_temp_host' ? 'broken' : f.status,
-            linkStatusLabel: f.label || '',
-            linkLastError: f.ok ? null : (f.reason || ''),
-            linkCheckedAt: Date.now()
-        });
-        if (badgeWrap) {
-            badgeWrap.innerHTML = buildLinkStatusBadgeHTML({ ...item, linkStatus: f.status });
-        }
-        window.showModalAlert(`Hasil cek link "${item.title || 'Item'}": ${f.label || f.status}${f.reason ? ' — ' + f.reason : ''}`);
-    } catch (e) {
-        window.showModalAlert('Gagal memeriksa link: ' + (e?.message || ''));
-    }
-};
-
-// Lapisan 3: Admin "Amankan File" -> salin file ke storage permanen & simpan urlAsli
-window.mirrorItemFile = async (itemId, collectionName = 'items_public') => {
-    if (!currentUser || !isAdmin || !adminModeActive) {
-        window.showModalAlert('Akses ditolak: fitur ini khusus untuk Admin.');
-        return;
-    }
-    const item = collectionName === 'items_pending'
-        ? adminQueueMemory[itemId]
-        : globalAllItems.find(i => String(i.id) === String(itemId));
-    if (!item || !item.url_file || !String(item.url_file).startsWith('http')) {
-        window.showModalAlert('Item tidak memiliki URL file HTTP(S) untuk diamankan.');
-        return;
-    }
-
-    const btn = document.getElementById(`btn-mirror-${collectionName === 'items_pending' ? 'pending' : 'pub'}-${itemId}`);
-    const origText = btn ? btn.innerText : 'Amankan File';
-    if (btn) {
-        btn.disabled = true;
-        btn.innerText = 'Menyalin...';
-    }
-
-    try {
-        const idToken = await currentUser.getIdToken();
-        const res = await fetch('/api/mirror-file', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + idToken
-            },
-            body: JSON.stringify({
-                sourceUrl: item.url_file,
-                filename: (item.title || 'stecymaster_file').replace(/[^a-zA-Z0-9._-]/g, '_')
-            })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.mirroredUrl) {
-            throw new Error(data.error || `HTTP ${res.status}`);
-        }
-
-        const updatePatch = {
-            url_file: data.mirroredUrl,
-            urlAsli: item.urlAsli || item.url_file,
-            linkStatus: 'active',
-            linkStatusLabel: 'Link aktif',
-            linkFailCount: 0,
-            linkLastError: null,
-            linkCheckedAt: Date.now(),
-            linkMirroredAt: serverTimestamp(),
-            linkMirrorProvider: data.storageProvider || 'storage',
-            isHidden: false
-        };
-        await update(ref(db, `${collectionName}/${itemId}`), updatePatch);
-        if (collectionName === 'items_public') {
-            try { await remove(ref(db, `link_reports/${itemId}`)); } catch {}
-        }
-        window.showModalAlert(`File berhasil diamankan ke storage permanen (${data.storageProvider})! URL asli tersimpan di field urlAsli.`);
-    } catch (err) {
-        window.showModalAlert('Gagal mengamankan file: ' + (err && err.message ? err.message : ''));
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.innerText = origText;
-        }
-    }
-};
-
-// Lapisan 4: Panel Admin > Tab "Link Bermasalah"
-function loadAdminBrokenLinksTab() {
-    if (!isAdmin || !adminModeActive) return;
-    if (!linkReportsListenerBound) {
-        linkReportsListenerBound = true;
-        linkReportsListenerRef = ref(db, 'link_reports');
-        onValue(linkReportsListenerRef, (snap) => {
-            allLinkReportsMap = snap.exists() ? snap.val() : {};
-            renderAdminBrokenLinksList();
-        });
-    } else {
-        renderAdminBrokenLinksList();
-    }
-}
-
-function renderAdminBrokenLinksList() {
-    const cont = document.getElementById('admin-broken-links-list');
-    const countEl = document.getElementById('broken-links-count');
-
-    const problematic = latestDynamicItems.filter(it => {
-        if (!it || String(it.category || '').toLowerCase() === 'server') return false;
-        const repObj = allLinkReportsMap[it.id] || {};
-        const repCount = Object.keys(repObj).length;
-        const isTemp = isTempHostUrl(it.url_file) || isTempHostUrl(it.url_img);
-        return it.linkStatus === 'dead' || it.linkStatus === 'broken' || it.isHidden || isTemp || repCount > 0;
-    });
-
-    if (countEl) countEl.innerText = String(problematic.length);
-    if (!cont) return;
-
-    if (problematic.length === 0) {
-        cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:20px;">Semua link item publik dalam kondisi baik.</p>`;
-        return;
-    }
-
-    problematic.sort((a, b) => {
-        const ra = Object.keys(allLinkReportsMap[a.id] || {}).length;
-        const rb = Object.keys(allLinkReportsMap[b.id] || {}).length;
-        const sa = a.linkStatus === 'dead' ? 3 : (a.linkStatus === 'broken' ? 2 : 1);
-        const sb = b.linkStatus === 'dead' ? 3 : (b.linkStatus === 'broken' ? 2 : 1);
-        if (sb !== sa) return sb - sa;
-        return rb - ra;
-    });
-
-    let html = '';
-    problematic.forEach(item => {
-        const repCount = Object.keys(allLinkReportsMap[item.id] || {}).length;
-        const badgeHtml = buildLinkStatusBadgeHTML(item);
-        const hiddenBadge = item.isHidden ? `<span class="link-status-badge unverifiable">Disembunyikan</span>` : '';
-        const checkedStr = item.linkCheckedAt ? formatDate(item.linkCheckedAt) : '-';
-        const failInfo = item.linkFailCount ? ` • Gagal ${item.linkFailCount}x` : '';
-        const repInfo = repCount > 0 ? ` • ${repCount} laporan user` : '';
-        const errNote = item.linkLastError ? `<div style="font-size:11px; color:var(--danger);">${escapeHtml(item.linkLastError)}</div>` : '';
-        const hideToggleLbl = item.isHidden ? 'Tampilkan Lagi' : 'Sembunyikan';
-
-        html += `
-        <div class="broken-link-card">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-                <div style="min-width:0; flex:1;">
-                    <div style="font-weight:700; font-size:14px; color:var(--text-main); margin-bottom:4px;">${escapeHtml(item.title || 'Tanpa Judul')}</div>
-                    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px;">
-                        <span class="card-meta ${getCategoryBadgeClass(item.category)}" style="margin:0; font-size:10px;">${escapeHtml(item.category || '')}</span>
-                        ${badgeHtml}
-                        ${hiddenBadge}
-                    </div>
-                </div>
-                <div style="text-align:right; font-size:10.5px; color:var(--text-muted); flex-shrink:0;">
-                    <div>Uploader: <b class="text-main">${escapeHtml(item.username || '-')}</b></div>
-                    <div>Cek: ${escapeHtml(checkedStr)}${failInfo}${repInfo}</div>
-                </div>
-            </div>
-            <div class="broken-link-url">${escapeHtml(item.url_file || '-')}</div>
-            ${errNote}
-            <div class="broken-link-actions">
-                <button type="button" class="btn btn-primary" onclick="window.openAdminEdit('${item.id}')">Ganti Link</button>
-                <button type="button" class="btn btn-secondary" id="btn-mirror-pub-${item.id}" onclick="window.mirrorItemFile('${item.id}', 'items_public')">Amankan File</button>
-                <button type="button" class="btn btn-secondary" onclick="window.notifyUploaderDeadLink('${item.id}')">Hubungi Uploader</button>
-                <button type="button" class="btn btn-secondary" onclick="window.toggleHideBrokenItem('${item.id}', ${item.isHidden ? 'false' : 'true'})">${hideToggleLbl}</button>
-                <button type="button" class="btn btn-success" onclick="window.markItemLinkHealthy('${item.id}')">Tandai Aktif</button>
-            </div>
-        </div>`;
-    });
-    cont.innerHTML = html;
-}
-
-window.notifyUploaderDeadLink = async (itemId) => {
-    if (!isAdmin || !adminModeActive) return;
-    const item = latestDynamicItems.find(i => String(i.id) === String(itemId));
-    if (!item || !item.uid) {
-        window.showModalAlert('Item ini tidak memiliki UID uploader terdaftar (item sistem).');
-        return;
-    }
-    try {
-        await push(ref(db, `notifications/${item.uid}`), {
-            type: 'link_dead',
-            itemId: item.id,
-            title: item.title || 'Item',
-            reason: `Link download item "${item.title || 'Item'}" tidak dapat diakses. Mohon perbarui link.`,
-            time: serverTimestamp(),
-            read: false
-        });
-        window.showModalAlert(`Notifikasi pembaruan link berhasil dikirim ke @${item.username || 'uploader'}.`);
-    } catch (e) {
-        window.showModalAlert('Gagal mengirim notifikasi: ' + (e?.message || ''));
-    }
-};
-
-window.toggleHideBrokenItem = async (itemId, nextHidden) => {
-    if (!isAdmin || !adminModeActive) return;
-    try {
-        await update(ref(db, `items_public/${itemId}`), { isHidden: !!nextHidden });
-        window.showModalAlert(nextHidden ? 'Item disembunyikan sementara dari katalog publik.' : 'Item ditampilkan kembali di katalog publik.');
-    } catch (e) {
-        window.showModalAlert('Gagal mengubah status tampil item: ' + (e?.message || ''));
-    }
-};
-
-window.markItemLinkHealthy = async (itemId) => {
-    if (!isAdmin || !adminModeActive) return;
-    try {
-        await update(ref(db, `items_public/${itemId}`), {
-            linkStatus: 'active',
-            linkFailCount: 0,
-            linkLastError: null,
-            linkCheckedAt: Date.now(),
-            isHidden: false
-        });
-        await remove(ref(db, `link_reports/${itemId}`));
-        window.showModalAlert('Status item dikembalikan menjadi Link Aktif.');
-    } catch (e) {
-        window.showModalAlert('Gagal memperbarui status link: ' + (e?.message || ''));
-    }
-};
-
-window.triggerAdminLinkHealthCheck = async () => {
-    if (!currentUser || !isAdmin || !adminModeActive) return;
-    const btn = document.getElementById('btn-run-cron-link-check');
-    const orig = btn ? btn.innerText : 'Cek Kesehatan Link (Batch)';
-    if (btn) {
-        btn.disabled = true;
-        btn.innerText = 'Memeriksa batch link...';
-    }
-    try {
-        const idToken = await currentUser.getIdToken();
-        const res = await fetch('/api/cron-check-links', {
-            method: 'POST',
-            headers: { 'Authorization': 'Bearer ' + idToken }
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        window.showModalAlert(
-            `Pemeriksaan selesai!
-Diperiksa: ${data.checked} item
-Aktif: ${data.active} | Tidak terverifikasi: ${data.unverifiable}
-Gagal: ${data.failing} | Ditandai mati (3x gagal): ${data.markedDead}
-Notifikasi terkirim: ${data.notifiedUploaders}`
-        );
-        renderAdminBrokenLinksList();
-    } catch (err) {
-        window.showModalAlert('Gagal menjalankan pemeriksaan batch: ' + (err?.message || ''));
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.innerText = orig;
-        }
-    }
-};
-
-// Lapisan 7: Audit Dry-Run di dalam Panel Admin (hanya membaca & melaporkan, TIDAK menghapus apa pun)
-window.runInAppDryRunLinkAudit = async () => {
-    if (!currentUser || !isAdmin || !adminModeActive) return;
-    const btn = document.getElementById('btn-run-dryrun-audit');
-    const outBox = document.getElementById('admin-dryrun-output');
-    const orig = btn ? btn.innerText : 'Audit Dry-Run (Tanpa Hapus)';
-    if (btn) {
-        btn.disabled = true;
-        btn.innerText = 'Mengaudit (Dry-Run)...';
-    }
-    try {
-        const [pubSnap, pendSnap] = await Promise.all([
-            get(ref(db, 'items_public')),
-            get(ref(db, 'items_pending'))
-        ]);
-        const findings = [];
-        const inspect = async (snap, colName) => {
-            if (!snap.exists()) return;
-            const entries = [];
-            snap.forEach(c => entries.push([c.key, c.val()]));
-            for (const [id, it] of entries) {
-                if (!it || typeof it !== 'object') continue;
-                const isSrv = String(it.category || '').toLowerCase() === 'server';
-                const tempF = isSrv ? null : getTempHostMatch(it.url_file);
-                const tempI = getTempHostMatch(it.url_img);
-                let liveStatus = '-';
-                if (!isSrv && typeof it.url_file === 'string' && it.url_file.startsWith('http') && !isUnverifiableHost(it.url_file)) {
-                    const pr = await checkLinksViaBackend(it.url_file, null);
-                    liveStatus = pr?.file?.status || 'unverifiable';
-                }
-                if (tempF || tempI || liveStatus === 'broken' || liveStatus === 'blocked_temp_host') {
-                    findings.push({
-                        col: colName,
-                        id,
-                        title: it.title || '(Tanpa Judul)',
-                        tempF: tempF || '-',
-                        tempI: tempI || '-',
-                        liveStatus
-                    });
-                }
-            }
-        };
-        await inspect(pubSnap, 'items_public');
-        await inspect(pendSnap, 'items_pending');
-
-        if (outBox) {
-            outBox.classList.remove('hidden');
-            if (findings.length === 0) {
-                outBox.innerHTML = `<div class="dryrun-report-box"><b>Hasil Audit Dry-Run:</b> Tidak ditemukan item dengan host sementara atau link 404.</div>`;
-            } else {
-                const rows = findings.map(f =>
-                    `<div style="padding:6px 0; border-bottom:1px dashed var(--border-color);">
-                        <b>${escapeHtml(f.title)}</b> <span style="color:var(--text-muted);">(${f.col}/${f.id})</span><br>
-                        Host sementara File: <b>${escapeHtml(f.tempF)}</b> | Img: <b>${escapeHtml(f.tempI)}</b> | Status: <b style="color:var(--danger);">${escapeHtml(f.liveStatus)}</b>
-                    </div>`
-                ).join('');
-                outBox.innerHTML = `<div class="dryrun-report-box">
-                    <div style="font-weight:700; margin-bottom:6px;">Hasil Audit Dry-Run: ${findings.length} item perlu ditinjau (TIDAK ada data dihapus)</div>
-                    ${rows}
-                </div>`;
-            }
-        }
-    } catch (e) {
-        window.showModalAlert('Gagal menjalankan audit dry-run: ' + (e?.message || ''));
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.innerText = orig;
-        }
-    }
-};
-
-// Lapisan 6: Edit Link oleh Pemilik Item (tanpa hapus & upload ulang)
-window.openDeadLinkNotifEdit = async (notifId, itemId) => {
-    await window.markNotifRead(notifId);
-    if (itemId) {
-        window.openOwnerEditLink(itemId, 'Approved');
-    }
-};
-
-window.openOwnerEditLink = async (itemId, status = 'Approved') => {
-    if (!currentUser || !itemId) return;
-    let item = globalAllItems.find(i => String(i.id) === String(itemId));
-    let resolvedStatus = status;
-
-    if (!item) {
-        try {
-            const pubSnap = await get(ref(db, `items_public/${itemId}`));
-            if (pubSnap.exists()) {
-                item = { id: itemId, ...pubSnap.val() };
-                resolvedStatus = 'Approved';
-            } else {
-                const pendSnap = await get(ref(db, `items_pending/${itemId}`));
-                if (pendSnap.exists()) {
-                    item = { id: itemId, ...pendSnap.val() };
-                    resolvedStatus = 'Pending';
-                }
-            }
-        } catch {}
-    }
-
-    if (!item) {
-        window.showModalAlert('Item tidak ditemukan.');
-        return;
-    }
-    if (item.uid !== currentUser.uid && !isAdmin) {
-        window.showModalAlert('Anda hanya dapat memperbarui link pada item milik Anda sendiri.');
-        return;
-    }
-
-    document.getElementById('owner-edit-item-id').value = itemId;
-    document.getElementById('owner-edit-item-status').value = resolvedStatus;
-    const titleEl = document.getElementById('owner-edit-item-title');
-    if (titleEl) titleEl.innerText = item.title || 'Item';
-    const fileEl = document.getElementById('owner-edit-file-url');
-    if (fileEl) fileEl.value = isTempHostUrl(item.url_file) ? '' : (item.url_file || '');
-    const imgEl = document.getElementById('owner-edit-img-url');
-    if (imgEl) imgEl.value = (item.url_img && String(item.url_img).startsWith('http') && !isTempHostUrl(item.url_img)) ? item.url_img : '';
-
-    window.openDialog('dialog-owner-edit-link');
-};
-
-window.saveOwnerLinkEdit = async () => {
-    if (!currentUser) return;
-    const itemId = document.getElementById('owner-edit-item-id')?.value;
-    const status = document.getElementById('owner-edit-item-status')?.value || 'Approved';
-    const newFileUrl = (document.getElementById('owner-edit-file-url')?.value || '').trim();
-    const newImgUrl = (document.getElementById('owner-edit-img-url')?.value || '').trim();
-
-    if (!itemId) return;
-    if (isTempHostUrl(newFileUrl) || (newImgUrl && isTempHostUrl(newImgUrl))) {
-        window.showModalAlert(TEMP_HOST_ERROR_MESSAGE);
-        return;
-    }
-    if (!isSafeMediaOrFileUrl(newFileUrl) || !isValidDownloadUrl(newFileUrl)) {
-        window.showModalAlert('Masukkan URL file HTTPS dari hosting permanen yang valid (MediaFire, Google Drive, Catbox permanen, GitHub, Dropbox).');
-        return;
-    }
-    if (newImgUrl && !isSafeMediaOrFileUrl(newImgUrl)) {
-        window.showModalAlert('URL gambar preview tidak valid.');
-        return;
-    }
-
-    const btn = document.getElementById('btn-save-owner-link');
-    const orig = btn ? btn.innerText : 'Simpan Link';
-    if (btn) {
-        btn.disabled = true;
-        btn.innerText = 'Memeriksa link...';
-    }
-
-    try {
-        const checkRes = await checkLinksViaBackend(newFileUrl, newImgUrl || null);
-        if (checkRes.file) {
-            if (checkRes.file.status === 'blocked_temp_host') throw new Error(TEMP_HOST_ERROR_MESSAGE);
-            if (checkRes.file.status === 'broken') throw new Error('Link file baru tidak dapat diakses: ' + (checkRes.file.reason || '404'));
-        }
-        if (checkRes.image) {
-            if (checkRes.image.status === 'blocked_temp_host') throw new Error(TEMP_HOST_ERROR_MESSAGE);
-            if (checkRes.image.status === 'broken') throw new Error('URL gambar baru tidak dapat diakses.');
-        }
-
-        const nodePath = status === 'Pending' ? `items_pending/${itemId}` : `items_public/${itemId}`;
-        const patch = {
-            url_file: newFileUrl,
-            linkStatus: checkRes?.file?.status || 'active',
-            linkStatusLabel: checkRes?.file?.label || 'Link aktif',
-            linkFailCount: 0,
-            linkLastError: null,
-            linkCheckedAt: Date.now(),
-            isHidden: false
-        };
-        if (newImgUrl) patch.url_img = newImgUrl;
-
-        await update(ref(db, nodePath), patch);
-        window.closeDialog('dialog-owner-edit-link');
-        window.showModalAlert('Link item berhasil diperbarui! Terima kasih.');
-        if (window.loadMyContent) window.loadMyContent();
-    } catch (err) {
-        window.showModalAlert('Gagal memperbarui link: ' + (err && err.message ? err.message : ''));
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.innerText = orig;
         }
     }
 };
