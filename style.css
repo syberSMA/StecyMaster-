@@ -764,21 +764,23 @@ body.light-theme .article-cover-wrap {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-width: 38px;
-  min-height: 38px;
-  padding: 8px 12px !important;
-  border-radius: 10px;
-  background-color: var(--bg-elevated) !important;
-  color: #F3F4F6 !important;
-  border: 1px solid #4B5563 !important;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 11px !important;
+  border-radius: var(--panel-radius-sm, 8px);
+  background-color: var(--bg-surface) !important;
+  color: var(--text-main) !important;
+  border: var(--panel-border-sm, 1px solid var(--border-color)) !important;
+  box-shadow: var(--shadow-sm, none);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.12s ease, box-shadow 0.12s ease;
 }
 .header-btn svg {
-  stroke: #F3F4F6 !important;
-  color: #F3F4F6 !important;
+  stroke: var(--text-main) !important;
+  color: var(--text-main) !important;
+  stroke-width: 2.5 !important;
 }
 .header-btn:hover {
   border-color: var(--primary) !important;
@@ -1811,7 +1813,7 @@ body.light-theme .badge-official {
 /* ==========================================================
    UPGRADE v8: SISTEM TEMA BERBASIS CSS VARIABLES
    - TEMA MANGA (DEFAULT): Kertas Krem, Tinta Hitam, Halftone,
-     Speed Lines, Panel Komik, Speech Bubble, Font Komik Anton
+     Speed Lines, Panel Komik, Speech Bubble, Font Display Bangers
    - TEMA GELAP (OPSI 2): Mode Gelap Bersih
    ========================================================== */
 
@@ -1857,7 +1859,7 @@ body.theme-manga {
     transparent 11px
   );
 
-  --font-display: 'Anton', 'Poppins', sans-serif;
+  --font-display: 'Bangers', 'Poppins', sans-serif;
   --font-body: 'Poppins', sans-serif;
   --display-tracking: 0.03em;
   --icon-stroke-width: 2.3;
@@ -1976,20 +1978,41 @@ body.theme-manga .category-container {
   border-bottom: 2.5px solid var(--ink) !important;
 }
 
-/* 3. Tipografi Display Komik untuk Judul & Tombol (Kontras Tinggi WCAG AA) */
-body.theme-manga h1,
-body.theme-manga h2,
-body.theme-manga h3,
-body.theme-manga h4,
+/* 3. Tipografi Display Khas Manga HANYA untuk Branding, Judul Halaman & Section */
+body.theme-manga header .logo,
+body.theme-manga #detail-title,
+body.theme-manga #article-reader-title,
+body.theme-manga #screen-login h2,
+body.theme-manga #screen-username h2,
+body.theme-manga #screen-error h2,
+body.theme-manga .dialog-box h3,
+body.theme-manga .detail-section-title,
+body.theme-manga .comments-section > h3,
+body.theme-manga #tab-content > h3,
+body.theme-manga #tab-notif h3,
+body.theme-manga .sidebar-app-info-header {
+  font-family: var(--font-display);
+  letter-spacing: 0.06em;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+/* Judul Card Item, Tombol, Label, Statistik, & Badge menggunakan Poppins bersih (600-700) */
+body.theme-manga .card-compact-all h3,
+body.theme-manga .card-vertical h3,
+body.theme-manga .card-horizontal h3,
 body.theme-manga .server-title-text,
 body.theme-manga .article-news-title,
 body.theme-manga .dl-manager-title,
+body.theme-manga .admin-queue-card h4,
+body.theme-manga .feedback-card h4,
 body.theme-manga .admin-stat-value,
 body.theme-manga .stat-box .val,
-body.theme-manga .sidebar-app-info-header {
-  font-family: var(--font-display);
-  letter-spacing: var(--display-tracking);
-  font-weight: 400;
+body.theme-manga #profile-name,
+body.theme-manga #sidebar-name {
+  font-family: var(--font-body) !important;
+  letter-spacing: -0.01em !important;
+  font-weight: 700 !important;
   color: var(--ink);
 }
 body.theme-manga h2.text-primary,
@@ -2115,9 +2138,9 @@ body.theme-manga .btn,
 body.theme-manga .btn-download-compact,
 body.theme-manga .chip,
 body.theme-manga .header-btn {
-  font-family: var(--font-display);
-  letter-spacing: 0.04em;
-  font-weight: 400;
+  font-family: var(--font-body);
+  letter-spacing: 0.01em;
+  font-weight: 700;
 }
 
 body.theme-manga .btn-primary,
@@ -2399,9 +2422,9 @@ body.theme-manga #main-bottom-nav .nav-item {
 }
 body.theme-manga #main-bottom-nav .nav-item.active {
   color: #111111 !important;
-  font-family: var(--font-display);
-  letter-spacing: 0.04em;
-  font-weight: 400;
+  font-family: var(--font-body);
+  letter-spacing: 0.01em;
+  font-weight: 700;
 }
 body.theme-manga #main-bottom-nav .nav-item.active svg {
   stroke: #111111 !important;
@@ -2487,4 +2510,445 @@ body.theme-manga .admin-verify-toggle.is-verified {
   background: #111111 !important;
   color: #FFFFFF !important;
   border-color: #111111 !important;
+}
+
+/* ==========================================================
+   UPGRADE v9: INK SPLATTER HEADER, DETAIL PANEL CARDS,
+   COMPACT COMMENTS, MATTE CATEGORY BADGES, ADMIN SORT &
+   HIGH-CONTRAST 44x44 ICON BUTTONS
+   ========================================================== */
+
+/* --- 1. VARIABEL WARNA MATTE PER KATEGORI (KONTRAST WCAG AA/AAA) --- */
+:root {
+  --cat-mod: #E8A15A;
+  --cat-texture: #8DB48E;
+  --cat-map: #7FA3C7;
+  --cat-launcher: #A793C4;
+  --cat-plugin: #D9BE6A;
+  --cat-mcpe: #D98B7A;
+  --cat-server: #7DB5B0;
+  --cat-artikel: #B8AFA0;
+}
+
+.card-meta.cat-badge {
+  background-image: none !important;
+  color: #111111 !important;
+  border: 1.5px solid #111111 !important;
+  box-shadow: none !important;
+  font-family: var(--font-body) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+}
+.cat-badge.cat-mod      { background-color: var(--cat-mod) !important; }
+.cat-badge.cat-texture  { background-color: var(--cat-texture) !important; }
+.cat-badge.cat-map      { background-color: var(--cat-map) !important; }
+.cat-badge.cat-launcher { background-color: var(--cat-launcher) !important; }
+.cat-badge.cat-plugin   { background-color: var(--cat-plugin) !important; }
+.cat-badge.cat-mcpe     { background-color: var(--cat-mcpe) !important; }
+.cat-badge.cat-server   { background-color: var(--cat-server) !important; }
+.cat-badge.cat-artikel  { background-color: var(--cat-artikel) !important; }
+
+/* --- 2. HEADER INK SPLATTER (MANGA ONLY, NON-BLOCKING) --- */
+.header-brand-ink {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 6px 12px;
+  min-height: 46px;
+}
+.header-brand-inner {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.header-ink-splatter {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: clamp(205px, 58vw, 268px);
+  height: 58px;
+  pointer-events: none;
+  z-index: 1;
+  overflow: visible;
+}
+body.theme-manga .header-ink-splatter {
+  display: block;
+}
+body.theme-manga .header-brand-icon {
+  filter: drop-shadow(0 0 1.8px #F4F1EA) drop-shadow(0 0 0.7px #FFFFFF) !important;
+}
+body.theme-manga .header-brand-text-img {
+  filter: brightness(1.12) contrast(1.15) drop-shadow(0 1px 0 rgba(244, 241, 234, 0.45)) !important;
+}
+body.theme-dark .header-ink-splatter {
+  display: none !important;
+}
+
+/* --- 3. DETAIL ITEM: CARD PEMBEDA UNTUK CREATOR & DESKRIPSI --- */
+.detail-meta-card,
+.detail-desc-card {
+  background-color: var(--bg-surface);
+  border: var(--panel-border-sm);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow-sm);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+body.theme-manga .detail-meta-card,
+body.theme-manga .detail-desc-card {
+  background-color: #FFFFFF !important;
+  background-image: none !important;
+  border: 2px solid #111111 !important;
+  border-radius: 4px !important;
+  box-shadow: 3px 3px 0px #111111 !important;
+}
+.detail-uploader-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.detail-badges-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.detail-badges-row .card-meta {
+  margin-bottom: 0;
+}
+.detail-version-badge {
+  background: var(--bg-elevated) !important;
+  color: var(--text-main) !important;
+  border: 1.5px solid var(--border-color) !important;
+  font-weight: 600 !important;
+}
+.detail-desc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1.5px dashed var(--border-color);
+}
+.detail-section-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.2;
+  color: var(--text-main);
+}
+.detail-desc-text {
+  font-size: 13.5px;
+  color: var(--text-main);
+  line-height: 1.58;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text !important;
+}
+.detail-translate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--panel-radius-sm, 6px);
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  border: 1.5px solid var(--border-color);
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+body.theme-manga .detail-translate-btn {
+  background: #FAF7F0;
+  color: #111111;
+  border: 2px solid #111111;
+  border-radius: 3px;
+  box-shadow: 2px 2px 0px #111111;
+}
+body.theme-manga .detail-translate-btn:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 0 0 0 #111111;
+}
+
+/* --- 4. KOMENTAR PADAT & HEMAT RUANG + AUTO-GROW 2 BARIS --- */
+.comments-section {
+  margin-top: 14px;
+  padding-top: 14px;
+}
+#comments-list {
+  gap: 8px !important;
+  margin-top: 10px !important;
+}
+.comment-textarea {
+  min-height: 46px !important;
+  max-height: 140px;
+  padding: 8px 11px !important;
+  font-size: 13px !important;
+  line-height: 1.4;
+  resize: none !important;
+  overflow-y: hidden;
+}
+.comment-item {
+  padding: 8px 10px !important;
+  gap: 4px !important;
+}
+.comment-header {
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+.comment-author-info {
+  gap: 7px !important;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap !important;
+}
+.comment-avatar {
+  width: 32px !important;
+  height: 32px !important;
+}
+.comment-author-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+}
+.comment-author {
+  font-size: 12.5px !important;
+  line-height: 1.2;
+}
+.comment-date {
+  font-size: 10px !important;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.comment-text {
+  font-size: 12.5px !important;
+  line-height: 1.42 !important;
+  padding-left: 39px;
+}
+body.theme-manga .comment-text {
+  margin-top: 4px !important;
+  margin-left: 36px !important;
+  padding: 6px 10px !important;
+  border-radius: 5px !important;
+  box-shadow: 1.5px 1.5px 0px #111111 !important;
+}
+body.theme-manga .comment-text::before {
+  top: -7px !important;
+  left: 8px !important;
+  border-width: 0 6px 7px 3px !important;
+}
+body.theme-manga .comment-text::after {
+  top: -4.5px !important;
+  left: 9.5px !important;
+  border-width: 0 4.5px 5.5px 2px !important;
+}
+.comment-footer-actions {
+  display: flex !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  gap: 14px !important;
+  padding-left: 39px !important;
+  padding-top: 2px !important;
+}
+body.theme-manga .comment-footer-actions {
+  padding-left: 36px !important;
+}
+.comment-inline-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--text-muted) !important;
+  font-family: var(--font-body) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+}
+.comment-inline-action:hover {
+  color: var(--primary) !important;
+}
+.comment-inline-action.danger {
+  color: var(--danger) !important;
+}
+.comment-inline-action svg {
+  width: 12px !important;
+  height: 12px !important;
+}
+.comment-replies-list {
+  gap: 6px !important;
+  margin-top: 6px !important;
+  padding-left: 12px !important;
+  border-left: 1.5px solid var(--border-color) !important;
+}
+body.theme-manga .comment-replies-list {
+  border-left: 1.5px solid #111111 !important;
+}
+.comment-reply-item.depth-2 {
+  margin-left: 8px !important;
+}
+
+/* --- 5. ADMIN PANEL: KELOLA VERIFIED TOOLBAR & BARIS RINGKAS --- */
+.admin-users-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.admin-sort-select {
+  height: 44px;
+  padding: 0 10px;
+  border-radius: var(--panel-radius-sm, 8px);
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  border: var(--panel-border-sm, 1px solid var(--border-color));
+  box-shadow: var(--shadow-sm, none);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  outline: none;
+}
+body.theme-manga .admin-sort-select {
+  background-color: #FFFFFF;
+  color: #111111;
+  border: 2px solid #111111;
+  border-radius: 3px;
+  box-shadow: 2px 2px 0px #111111;
+}
+.admin-user-card {
+  padding: 9px 11px !important;
+  gap: 8px !important;
+}
+.admin-user-left {
+  gap: 9px !important;
+}
+.admin-user-avatar {
+  width: 36px !important;
+  height: 36px !important;
+}
+.admin-user-info {
+  min-width: 0;
+  flex: 1;
+}
+.admin-user-top-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  line-height: 1.25;
+}
+.admin-user-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  word-break: break-word;
+}
+.admin-user-reg-date {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-verify-toggle {
+  padding: 6px 9px !important;
+  font-size: 11px !important;
+  gap: 4px !important;
+  white-space: nowrap;
+}
+
+/* --- 6. AUDIT KONTRAS & AREA SENTUH MIN 44x44px SEMUA TOMBOL IKON --- */
+.header-menu-btn,
+.detail-close-btn,
+header .icon-btn,
+header .header-btn,
+#screen-login > .header-btn {
+  min-width: 44px !important;
+  min-height: 44px !important;
+  width: 44px;
+  height: 44px;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.header-btn svg,
+.icon-btn svg,
+.detail-close-btn svg {
+  stroke: var(--ink) !important;
+  color: var(--ink) !important;
+  stroke-width: 2.5 !important;
+}
+body.theme-manga .header-btn,
+body.theme-manga .icon-btn,
+body.theme-manga .detail-close-btn {
+  background-color: #FFFFFF !important;
+  color: #111111 !important;
+  border: 2.5px solid #111111 !important;
+  border-radius: 4px !important;
+  box-shadow: 2.5px 2.5px 0px #111111 !important;
+}
+body.theme-manga .header-btn svg,
+body.theme-manga .icon-btn svg,
+body.theme-manga .detail-close-btn svg {
+  stroke: #111111 !important;
+  color: #111111 !important;
+}
+body.theme-dark .header-btn,
+body.theme-dark .icon-btn {
+  background-color: var(--elevated) !important;
+  color: #FFFFFF !important;
+  border: 1px solid #4A4A4A !important;
+}
+body.theme-dark .detail-close-btn {
+  background-color: rgba(22, 22, 22, 0.82) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+body.theme-dark .header-btn svg,
+body.theme-dark .icon-btn svg,
+body.theme-dark .detail-close-btn svg {
+  stroke: #FFFFFF !important;
+  color: #FFFFFF !important;
+}
+/* Exception: compact text header button ("Batal" on Upload screen) keeps auto width with >=44px height */
+#screen-add header .header-btn {
+  width: auto !important;
+  padding: 0 14px !important;
+}
+/* Exception: compact copy IP button on server card stays clean */
+.btn-copy-ip {
+  min-width: 36px !important;
+  min-height: 36px !important;
+  width: 36px !important;
+  height: 36px !important;
+}
+/* Exception: danger delete icon button keeps danger stroke */
+.icon-btn[style*="var(--danger)"] svg {
+  stroke: var(--danger) !important;
+  color: var(--danger) !important;
 }
