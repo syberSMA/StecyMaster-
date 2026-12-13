@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, sendPasswordResetEmail, GoogleAuthProvider, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, sendPasswordResetEmail, sendEmailVerification, GoogleAuthProvider, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { getDatabase, ref, onValue, off, set, get, update, remove, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
 import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-storage.js";
 import { staticItems } from "./data-static.js";
@@ -528,39 +528,107 @@ window.deleteAdminArticle = (articleId, title, event) => {
   });
 };
 
+let currentArticleId = null;
+let currentArticleCommentRef = null;
+
+function renderSafeArticleProse(rawText) {
+  const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+  let html = '';
+  let inUl = false;
+  let inOl = false;
+
+  const closeLists = () => {
+    if (inUl) { html += '</ul>'; inUl = false; }
+    if (inOl) { html += '</ol>'; inOl = false; }
+  };
+
+  const linkifySafe = (escapedStr) => {
+    return escapedStr.replace(/(https?:\/\/[^\s<>"'()]+)/gi, (m) => {
+      return `<a href="${m}" target="_blank" rel="noopener noreferrer">${m}</a>`;
+    });
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      closeLists();
+      continue;
+    }
+    if (line.startsWith('### ')) {
+      closeLists();
+      html += `<h3>${linkifySafe(escapeHtml(line.slice(4)))}</h3>`;
+    } else if (line.startsWith('## ')) {
+      closeLists();
+      html += `<h2>${linkifySafe(escapeHtml(line.slice(3)))}</h2>`;
+    } else if (line.startsWith('> ')) {
+      closeLists();
+      html += `<blockquote>${linkifySafe(escapeHtml(line.slice(2)))}</blockquote>`;
+    } else if (/^[-*]\s+/.test(line)) {
+      if (inOl) { html += '</ol>'; inOl = false; }
+      if (!inUl) { html += '<ul>'; inUl = true; }
+      html += `<li>${linkifySafe(escapeHtml(line.replace(/^[-*]\s+/, '')))}</li>`;
+    } else if (/^\d+\.\s+/.test(line)) {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      if (!inOl) { html += '<ol>'; inOl = true; }
+      html += `<li>${linkifySafe(escapeHtml(line.replace(/^\d+\.\s+/, '')))}</li>`;
+    } else {
+      closeLists();
+      html += `<p>${linkifySafe(escapeHtml(line))}</p>`;
+    }
+  }
+  closeLists();
+  return html;
+}
+
 window.openArticleReader = (articleId) => {
   const allArticles = [...dynamicArticlesList, ...mcpeArticlesData];
   const art = allArticles.find(a => a.id === articleId);
   if (!art) return;
+  currentArticleId = articleId;
+
   const modal = document.getElementById('screen-article-container');
   const imgEl = document.getElementById('article-reader-img');
   const titleEl = document.getElementById('article-reader-title');
+  const metaEl = document.getElementById('article-reader-meta');
   const bodyEl = document.getElementById('article-reader-body');
   const srcWrap = document.getElementById('article-reader-source-wrap');
   const srcLink = document.getElementById('article-reader-source-link');
 
   if (imgEl) imgEl.src = art.isDynamic ? art.coverImageUrl : getArticleCover(art);
-  if (titleEl) titleEl.innerText = art.title;
+  if (titleEl) titleEl.textContent = art.title || '';
 
-  let bodyHtml = '';
-  if (art.isDynamic) {
-    const paras = String(art.description || '').split(/\n+/).filter(Boolean);
-    bodyHtml = paras.map(p => `<p style="margin-bottom:12px;">${escapeHtml(p)}</p>`).join('');
-  } else {
-    bodyHtml = (art.paragraphs || []).map(p => `<p style="margin-bottom:12px;">${escapeHtml(p)}</p>`).join('');
+  const rawBodyText = art.isDynamic
+    ? String(art.description || '')
+    : (art.paragraphs || []).join('\n\n');
+  const wordCount = rawBodyText.trim().split(/\s+/).filter(Boolean).length;
+  const readMins = Math.max(1, Math.round(wordCount / 180));
+
+  const authorProfile = art.authorUid && allProfilesMap[art.authorUid] ? allProfilesMap[art.authorUid] : null;
+  const authorName = authorProfile ? (authorProfile.username || art.authorName || 'StecyMaster Official') : (art.authorName || 'StecyMaster Official');
+  const authorVerified = authorProfile ? !!authorProfile.verified : !art.isDynamic;
+  const dateText = art.createdAt ? formatDate(art.createdAt) : 'Arsip Komunitas';
+
+  if (metaEl) {
+    metaEl.innerHTML = `
+      <span class="article-meta-item"><b class="text-main">${escapeHtml(authorName)}</b>${getVerifiedBadge(authorVerified)}</span>
+      <span class="article-meta-item">&bull; ${escapeHtml(dateText)}</span>
+      <span class="article-meta-item">&bull; ${readMins} menit baca</span>
+    `;
   }
 
+  let bodyHtml = renderSafeArticleProse(rawBodyText);
+
   if (Array.isArray(art.creators) && art.creators.length > 0) {
-    bodyHtml += `<div style="display:flex; flex-direction:column; gap:10px; margin-top:12px; margin-bottom:16px;">`;
+    bodyHtml += `<div style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">`;
     art.creators.forEach(cr => {
       bodyHtml += `
-        <div style="display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; background:var(--bg-surface); border:1px solid var(--border-color);">
-          <img src="${cr.avatar}" alt="${escapeHtml(cr.name)}" style="width:52px; height:52px; border-radius:50%; object-fit:cover; flex-shrink:0; border:2px solid var(--primary); background:#111;">
+        <div style="display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:6px; background:var(--elevated); border:var(--panel-border-sm);">
+          <img src="${cr.avatar}" alt="${escapeHtml(cr.name)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover; flex-shrink:0; border:2px solid var(--primary); background:#111;">
           <div style="flex:1; min-width:0;">
             <div style="font-weight:700; font-size:14px; color:var(--text-main);">${escapeHtml(cr.name)} <span style="font-size:11px; color:var(--text-muted); font-weight:500;">(${escapeHtml(cr.handle)})</span></div>
             <div style="font-size:11px; color:var(--primary); font-weight:600; margin-bottom:2px;">${escapeHtml(cr.meta || '')}</div>
-            <div style="font-size:12px; color:var(--text-muted); line-height:1.35; margin-bottom:6px;">${escapeHtml(cr.desc)}</div>
-            <a href="${cr.url}" target="_blank" rel="noopener noreferrer" style="font-size:11px; color:var(--primary); font-weight:700; text-decoration:underline;">Kunjungi Channel YouTube →</a>
+            <div style="font-size:12.5px; color:var(--text-muted); line-height:1.4; margin-bottom:6px;">${escapeHtml(cr.desc)}</div>
+            <a href="${cr.url}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;">Kunjungi Channel YouTube →</a>
           </div>
         </div>`;
     });
@@ -569,7 +637,6 @@ window.openArticleReader = (articleId) => {
 
   if (bodyEl) bodyEl.innerHTML = bodyHtml;
 
-  // Tampilkan baris "Sumber: ..." HANYA kalau field sumber diisi
   if (srcWrap && srcLink) {
     if (art.isDynamic) {
       const srcVal = (art.source || '').trim();
@@ -578,11 +645,11 @@ window.openArticleReader = (articleId) => {
         if (/^https?:\/\//i.test(srcVal)) {
           srcLink.href = srcVal;
           srcLink.style.pointerEvents = 'auto';
-          srcLink.innerText = srcVal;
+          srcLink.textContent = srcVal;
         } else {
           srcLink.removeAttribute('href');
           srcLink.style.pointerEvents = 'none';
-          srcLink.innerText = srcVal;
+          srcLink.textContent = srcVal;
         }
       } else {
         srcWrap.style.display = 'none';
@@ -591,14 +658,27 @@ window.openArticleReader = (articleId) => {
       srcWrap.style.display = 'block';
       srcLink.href = art.sourceUrl;
       srcLink.style.pointerEvents = 'auto';
-      srcLink.innerText = `${art.sourceLabel} (${art.sourceUrl})`;
+      srcLink.textContent = `${art.sourceLabel} (${art.sourceUrl})`;
     } else {
       srcWrap.style.display = 'none';
     }
   }
 
+  // Komentar Artikel
+  const artFormWrap = document.getElementById('article-comment-form-wrap');
+  const artLoginPrompt = document.getElementById('article-comment-login-prompt');
+  if (currentUser) {
+    if (artFormWrap) artFormWrap.classList.remove('hidden');
+    if (artLoginPrompt) artLoginPrompt.classList.add('hidden');
+  } else {
+    if (artFormWrap) artFormWrap.classList.add('hidden');
+    if (artLoginPrompt) artLoginPrompt.classList.remove('hidden');
+  }
+  loadArticleComments(articleId);
+
   if (modal) {
     modal.style.display = 'flex';
+    modal.scrollTop = 0;
     ScrollLock.lock('article');
   }
 };
@@ -606,7 +686,100 @@ window.openArticleReader = (articleId) => {
 window.closeArticleReader = () => {
   const modal = document.getElementById('screen-article-container');
   if (modal) modal.style.display = 'none';
+  if (currentArticleCommentRef) {
+    try { off(currentArticleCommentRef); } catch {}
+    currentArticleCommentRef = null;
+  }
+  currentArticleId = null;
   ScrollLock.unlock('article');
+};
+
+window.shareCurrentArticle = async () => {
+  const titleEl = document.getElementById('article-reader-title');
+  const shareTitle = titleEl ? titleEl.textContent : 'Artikel StecyMaster';
+  const shareUrl = window.location.origin + '/?article=' + encodeURIComponent(currentArticleId || '');
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: shareTitle, url: shareUrl });
+      return;
+    } catch {}
+  }
+  window.copyText(shareUrl);
+};
+
+function loadArticleComments(articleId) {
+  const listEl = document.getElementById('article-comments-list');
+  if (!listEl) return;
+  listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Memuat komentar...</p>`;
+  if (currentArticleCommentRef) {
+    try { off(currentArticleCommentRef); } catch {}
+  }
+  const commentNode = 'article_' + String(articleId).replace(/[^a-zA-Z0-9_-]/g, '');
+  currentArticleCommentRef = ref(db, `comments/${commentNode}`);
+  onValue(currentArticleCommentRef, async (snap) => {
+    if (!snap.exists()) {
+      listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Belum ada komentar.</p>`;
+      return;
+    }
+    const items = [];
+    snap.forEach(c => {
+      const v = c.val();
+      if (v && typeof v === 'object') items.push({ id: c.key, ...v });
+    });
+    items.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+    let html = '';
+    for (const c of items) {
+      const { avatarUrl, roleBadge, verifiedBadge } = await resolveCommentAuthorProfile(c.uid, c.username);
+      const isOwner = currentUser && (currentUser.uid === c.uid || isAdmin);
+      const delBtn = isOwner
+        ? `<div class="comment-footer-actions"><button type="button" class="comment-inline-action danger" onclick="window.deleteComment('${commentNode}', '${c.id}')">${trashIconSVG} <span>Hapus</span></button></div>`
+        : '';
+      html += `
+        <div class="comment-item">
+          <div class="comment-header">
+            <div class="comment-author-info">
+              <img src="${avatarUrl}" class="comment-avatar" loading="lazy" decoding="async" alt="${escapeHtml(c.username)}">
+              <div class="comment-author-meta">
+                <span class="comment-author">${escapeHtml(c.username)}</span>${verifiedBadge}${roleBadge}
+              </div>
+            </div>
+            <span class="comment-date">${formatDate(c.createdAt)}</span>
+          </div>
+          <p class="comment-text">${escapeHtml(c.text)}</p>
+          ${delBtn}
+        </div>`;
+    }
+    listEl.innerHTML = html;
+  });
+}
+
+window.postArticleComment = async () => {
+  if (!currentUser || !currentArticleId) return;
+  const inputEl = document.getElementById('article-comment-input');
+  if (!inputEl) return;
+  const txt = sanitizePlainText(inputEl.value || '', 160);
+  if (!txt) return;
+  const now = Date.now();
+  if (now - lastCommentTime < 8000) {
+    window.showModalAlert('Tunggu beberapa detik sebelum berkomentar lagi.');
+    return;
+  }
+  const commentNode = 'article_' + String(currentArticleId).replace(/[^a-zA-Z0-9_-]/g, '');
+  try {
+    await push(ref(db, `comments/${commentNode}`), {
+      uid: currentUser.uid,
+      username: currentUsername || 'User',
+      text: txt,
+      createdAt: serverTimestamp(),
+      parentId: null
+    });
+    lastCommentTime = now;
+    inputEl.value = '';
+    inputEl.style.height = '';
+    window.updateCommentCounter('article-comment-input', 'article-comment-counter');
+  } catch (e) {
+    window.showModalAlert('Gagal mengirim komentar artikel.');
+  }
 };
 
 function renderArticlesTab(container) {
@@ -1738,6 +1911,51 @@ window.openDownloadsScreen = () => {
     DownloadManager.renderDownloadsScreen();
 };
 
+async function trackDownloadOnServer(itemId) {
+    if (!currentUser || !itemId) return;
+    const cleanId = String(itemId).replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!cleanId) return;
+
+    // Optimistic UI +1 hanya jika belum dihitung dalam 24 jam terakhir di perangkat ini
+    const localKey = `stecy_dl_24h_${currentUser.uid}_${cleanId}`;
+    const lastLocal = Number(localStorage.getItem(localKey) || 0);
+    const shouldOptimistic = !lastLocal || (Date.now() - lastLocal >= 24 * 60 * 60 * 1000);
+    const targetItem = globalAllItems.find(i => String(i.id) === cleanId);
+
+    if (shouldOptimistic && targetItem) {
+        targetItem.downloadCount = getItemDownloadCount(targetItem) + 1;
+        renderItemsToUI(true);
+    }
+
+    try {
+        const idToken = await currentUser.getIdToken();
+        const res = await fetch('/api/track-download', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + idToken
+            },
+            body: JSON.stringify({ itemId: cleanId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            console.error('[DownloadCount] Gagal mencatat download:', res.status, data.error || '');
+            return;
+        }
+        localStorage.setItem(localKey, String(Date.now()));
+        if (targetItem && typeof data.downloadCount === 'number') {
+            targetItem.downloadCount = data.downloadCount;
+            renderItemsToUI(true);
+            if (currentDetailItemId && String(currentDetailItemId) === cleanId) {
+                const detBadge = document.querySelector('.detail-dl-count-badge span');
+                if (detBadge) detBadge.textContent = formatCompactCount(data.downloadCount);
+            }
+        }
+    } catch (err) {
+        console.error('[DownloadCount] Error jaringan saat mencatat download:', err);
+    }
+}
+
 window.handleDownload = async (url, itemId, event) => {
     if (!currentUser) {
         window.openDialog('dialog-guest-download');
@@ -1748,6 +1966,9 @@ window.handleDownload = async (url, itemId, event) => {
         return;
     }
     if (!allowClientAction('download_' + (itemId || url), 900)) return;
+
+    // Panggil pencatat download sisi server untuk SEMUA jenis download (eksternal, proxy, APK, data URL)
+    trackDownloadOnServer(itemId);
 
     const rawTarget = (event && event.currentTarget)
         || (event && event.target && event.target.closest ? event.target.closest('button') : null)
@@ -2227,7 +2448,7 @@ window.onAuthPasswordInput = (val) => {
     }
     wrap.classList.remove('hidden');
     let score = 0;
-    if (val.length >= 6) score++;
+    if (val.length >= 8) score++;
     if (val.length >= 10) score++;
     if (/[A-Z]/.test(val) && /[a-z]/.test(val)) score++;
     if (/[0-9]/.test(val) || /[^a-zA-Z0-9]/.test(val)) score++;
@@ -2323,8 +2544,8 @@ window.processEmailAuth = async () => {
         setAuthFieldError('email', 'Format email tidak valid.');
         hasErr = true;
     }
-    if (password.length < 6) {
-        setAuthFieldError('password', 'Password minimal 6 karakter.');
+    if (password.length < 8) {
+        setAuthFieldError('password', 'Password minimal 8 karakter.');
         hasErr = true;
     }
     if (isSignUpMode) {
@@ -2369,6 +2590,7 @@ window.processEmailAuth = async () => {
                     points: 0
                 };
                 await update(ref(db), updates);
+                try { await sendEmailVerification(cred.user); } catch {}
                 pendingRegisterUsername = '';
             }
         } else {
@@ -2976,7 +3198,7 @@ window.changeUserPassword = async () => {
 
     if (!oldPass || !newPass || !confPass) { window.showModalAlert(currentLang==='id'?"Harap isi semua kolom password.":"Please fill all password fields."); return; }
     if (newPass !== confPass) { window.showModalAlert(currentLang==='id'?"Password baru dan konfirmasi tidak cocok.":"Passwords do not match."); return; }
-    if (newPass.length < 6) { window.showModalAlert(currentLang==='id'?"Password baru minimal 6 karakter.":"New password must be at least 6 characters."); return; }
+    if (newPass.length < 8) { window.showModalAlert(currentLang==='id'?"Password baru minimal 8 karakter.":"New password must be at least 8 characters."); return; }
 
     try {
         const credential = EmailAuthProvider.credential(currentUser.email, oldPass);
@@ -3743,6 +3965,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
                     <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                 </button>
             </div>
+            ${item.desc_short && String(item.desc_short).trim() ? `<p class="server-short-desc">${escapeHtml(String(item.desc_short).trim().slice(0, 100))}</p>` : ''}
             <div class="server-meta-row">
                 <span class="card-meta cat-badge cat-server" style="font-size:10px; padding:2px 7px; margin:0;">Server</span>
                 ${item.version && item.version !== ipTarget ? `<span class="card-meta" style="font-size:10px; padding:2px 7px; margin:0; background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
@@ -4173,7 +4396,8 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
 
   // Jalur 2: Firebase Storage permanen (jika aktif)
   try {
-    const storagePath = `${folder}/${Date.now()}_${safeName}`;
+    const uidScope = (currentUser && currentUser.uid) ? currentUser.uid : 'anon';
+    const storagePath = `${folder}/${uidScope}/${Date.now()}_${safeName}`;
     const storageRef = sRef(storage, storagePath);
     const fbUrl = await new Promise((resolve, reject) => {
       const task = uploadBytesResumable(storageRef, targetBlob);
@@ -4808,6 +5032,9 @@ window.submitItem = async () => {
       data.server_ip = serverIp;
       data.server_port = serverPort;
       data.country = country;
+      const shortDescRaw = (document.getElementById('add-server-short-desc')?.value || '').trim();
+      const shortDescClean = sanitizePlainText(shortDescRaw, 100);
+      if (shortDescClean) data.desc_short = shortDescClean;
     }
 
     // Validasi akhir atomik sebelum menulis ke Firebase agar tidak pernah menyimpan item setengah jadi
@@ -4836,6 +5063,8 @@ window.submitItem = async () => {
     const fTitle = document.getElementById('add-title'); if (fTitle) fTitle.value = '';
     const fsrvn = document.getElementById('add-server-name'); if (fsrvn) fsrvn.value = '';
     const fsrvip = document.getElementById('add-server-ip'); if (fsrvip) fsrvip.value = '';
+    const fsrvsd = document.getElementById('add-server-short-desc'); if (fsrvsd) fsrvsd.value = '';
+    const fsrvsc = document.getElementById('add-server-short-desc-counter'); if (fsrvsc) fsrvsc.textContent = '0/100';
     const fdesc = document.getElementById('add-desc'); if (fdesc) fdesc.value = '';
     const fimg = document.getElementById('add-img'); if (fimg) fimg.value = '';
     const ffile = document.getElementById('add-file'); if (ffile) ffile.value = '';
@@ -4868,6 +5097,23 @@ window.submitItem = async () => {
 // ==========================================
 // FEEDBACK & BUG REPORT SYSTEM
 // ==========================================
+window.copyFeedbackEmail = () => {
+    const email = 'cs.stecymaster@gmail.com';
+    const lbl = document.getElementById('copy-feedback-email-label');
+    const done = () => {
+        if (lbl) {
+            lbl.textContent = 'Tersalin';
+            setTimeout(() => { lbl.textContent = 'Salin Email'; }, 2000);
+        }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(email).then(done).catch(() => window.copyText(email));
+    } else {
+        window.copyText(email);
+        done();
+    }
+};
+
 window.openFeedbackForm = () => {
     if (!currentUser) {
         window.showModalAlert(currentLang==='id'?"Silakan masuk/login untuk mengirim laporan atau masukan.":"Please login to send reports or feedback.");
@@ -5286,8 +5532,12 @@ window.openAdminEdit = (id) => {
         if (fileGroup) fileGroup.classList.add('hidden');
         const ipEl = document.getElementById('edit-server-ip');
         const portEl = document.getElementById('edit-server-port');
+        const sdEl = document.getElementById('edit-server-short-desc');
+        const scEl = document.getElementById('edit-server-short-desc-counter');
         if (ipEl) ipEl.value = item.server_ip || '';
         if (portEl) portEl.value = item.server_port || '19132';
+        if (sdEl) sdEl.value = item.desc_short || '';
+        if (scEl) scEl.textContent = `${(item.desc_short || '').length}/100`;
     } else {
         if (srvGroup) srvGroup.classList.add('hidden');
         if (fileGroup) fileGroup.classList.remove('hidden');
@@ -5335,6 +5585,8 @@ window.saveAdminEdit = async () => {
         }
         payload.server_ip = srvIp;
         payload.server_port = srvPort || '19132';
+        const editShortDesc = sanitizePlainText(document.getElementById('edit-server-short-desc')?.value || '', 100);
+        payload.desc_short = editShortDesc || null;
     }
 
     try {
@@ -6647,4 +6899,27 @@ window.retryImageLightbox = () => ImageLightbox.retry();
 window.handleLightboxBackdropClick = (e) => {
     const img = document.getElementById('lightbox-img');
     if (e.target !== img) ImageLightbox.close();
+};
+
+window.handleServerShortDescInput = (el, counterId, errId) => {
+    if (!el) return;
+    let val = el.value || '';
+    const errEl = document.getElementById(errId);
+    let warnMsg = '';
+
+    // Batasi maksimal 2 baris (maksimal 1 newline)
+    const lines = val.split(/\r?\n/);
+    if (lines.length > 2) {
+        val = lines.slice(0, 2).join('\n');
+        warnMsg = 'Maksimal 2 baris untuk deskripsi singkat server.';
+    }
+    if (val.length > 100) {
+        val = val.slice(0, 100);
+        warnMsg = 'Maksimal 100 karakter.';
+    }
+    if (el.value !== val) el.value = val;
+
+    const cEl = document.getElementById(counterId);
+    if (cEl) cEl.textContent = `${val.length}/100`;
+    if (errEl) errEl.textContent = warnMsg;
 };
