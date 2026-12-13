@@ -4727,3 +4727,264 @@ body.theme-manga .offline-strip-banner {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+
+/* ==========================================================
+   UPGRADE v17: COMPACT UNIFIED BADGE CARD (96-120px COLLAPSED),
+   COMPACT TOTAL UPLOADS, SEPARATE VERIFIED, CLEAN PROFILE SPACING
+   ========================================================== */
+.profile-stats-grid {
+  padding: 10px 15px 8px !important;
+}
+.profile-stats-grid .stat-box {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 9px 14px !important;
+  text-align: left !important;
+  gap: 10px;
+}
+.profile-stats-grid .stat-box svg {
+  margin-bottom: 0 !important;
+  width: 20px !important;
+  height: 20px !important;
+  flex-shrink: 0;
+}
+.profile-stats-grid .stat-box .lbl {
+  flex: 1;
+  font-size: 12.5px !important;
+  font-weight: 600;
+  color: var(--text-main) !important;
+  order: 2;
+}
+.profile-stats-grid .stat-box .val {
+  font-size: 16px !important;
+  font-weight: 800;
+  color: var(--primary) !important;
+  order: 3;
+}
+
+.profile-badge-section-wrap {
+  padding: 0 15px 10px;
+}
+.badge-compact-card {
+  background: var(--surface);
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow-sm);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.badge-compact-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+.badge-compact-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+.badge-compact-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-main);
+  flex-shrink: 0;
+}
+.badge-compact-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.badge-chevron-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  color: var(--text-main);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+.badge-chevron-btn svg {
+  width: 16px !important;
+  height: 16px !important;
+  transition: transform 0.22s ease;
+}
+.badge-compact-card.is-open .badge-chevron-btn svg {
+  transform: rotate(180deg);
+}
+
+/* Baris Tengah: 3 Ikon Badge Sejajar (36-44px), Tanpa Kotak Besar */
+.badge-icons-strip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 2px 2px;
+  min-height: 44px;
+}
+.badge-icon-pill {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 2px solid transparent;
+  padding: 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, border-color 0.15s ease;
+}
+.badge-icon-pill.tier3-pill {
+  width: 54px;
+  border-radius: 22px;
+}
+.badge-icon-pill:active {
+  transform: scale(0.93);
+}
+.badge-icon-pill.is-locked .stecy-badge {
+  opacity: 0.48;
+  filter: grayscale(1);
+}
+.badge-icon-pill.is-equipped {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(255, 140, 0, 0.25);
+}
+.badge-lock-mini {
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1.5px solid var(--border-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  pointer-events: none;
+  z-index: 5;
+}
+.badge-lock-mini svg {
+  width: 9px !important;
+  height: 9px !important;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.5;
+}
+
+/* Baris Bawah: Progress Bar Tipis + Teks + Tombol Klaim Kecil */
+.badge-compact-bottom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.badge-progress-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.badge-thin-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--elevated);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+}
+.badge-thin-fill {
+  height: 100%;
+  background: var(--primary);
+  transition: width 0.25s ease;
+}
+.badge-progress-caption {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.badge-quick-claim-btn {
+  width: auto !important;
+  padding: 5px 10px !important;
+  font-size: 11px !important;
+  min-height: 28px !important;
+  flex-shrink: 0;
+}
+
+/* Accordion Daftar Penuh (Default Tertutup) */
+.badge-expanded-list {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: max-height 0.24s ease, opacity 0.2s ease, margin-top 0.2s ease;
+  margin-top: 0;
+}
+.badge-compact-card.is-open .badge-expanded-list {
+  max-height: 460px;
+  opacity: 1;
+  margin-top: 6px;
+}
+.badge-expanded-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color);
+}
+.badge-exp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: var(--panel-radius-sm);
+  background: var(--elevated);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+}
+.badge-exp-row.is-locked .stecy-badge {
+  opacity: 0.48;
+  filter: grayscale(1);
+}
+.badge-exp-row.is-equipped {
+  border-color: var(--primary);
+}
+.badge-exp-info {
+  flex: 1;
+  min-width: 0;
+}
+.badge-exp-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+.badge-exp-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* Pastikan menu Profil di bawah tidak terpotong bottom nav */
+.profile-left-col {
+  padding-bottom: 6px;
+}
