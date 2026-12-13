@@ -5621,3 +5621,152 @@ body.theme-manga .offline-strip-banner {
     font-size: 18px;
   }
 }
+
+/* ==========================================================
+   UPGRADE v19: CREATOR CHIP (CARD LIST), CREATOR CARD (DETAIL),
+   SERVER & ARTIKEL ZERO-BY, RECALC SIMULATION & SUMMARY UI
+   ========================================================== */
+
+/* --- 1. CREATOR CHIP RINGKAS UNTUK CARD LIST (MOD, TEXTURE, MAP, DLL) --- */
+.creator-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 3px 8px 3px 4px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--elevated);
+  border: 1px solid var(--border-color);
+  box-shadow: none !important;
+  line-height: 1.2;
+}
+.creator-chip-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+}
+.creator-chip-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.creator-chip-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.creator-chip-badges .stecy-badge-sm {
+  width: 15px;
+  height: 15px;
+  margin-left: 1px;
+}
+.creator-chip-badges .stecy-badge-sm.stecy-badge-tier3 {
+  width: 22px;
+  height: 15px;
+}
+
+/* --- 2. CREATOR CARD TERSENDIRI UNTUK HALAMAN DETAIL --- */
+.creator-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  background: var(--surface);
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.creator-card-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--elevated);
+  border: 2px solid var(--border-color);
+}
+body.theme-manga .creator-card-avatar {
+  border: 2.5px solid #111111;
+  box-shadow: 2px 2px 0px #111111;
+}
+.creator-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.creator-card-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.creator-card-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.creator-card-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  line-height: 1.35;
+}
+.detail-badges-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.detail-badges-strip .card-meta {
+  margin-bottom: 0;
+}
+
+/* --- 3. TOMBOL & RINGKASAN HITUNG ULANG + SIMULASI --- */
+.admin-recalc-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-recalc-summary {
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--panel-radius-sm);
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+.admin-recalc-summary .recalc-err-detail {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(217, 30, 54, 0.1);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  font-size: 11px;
+  word-break: break-word;
+}
