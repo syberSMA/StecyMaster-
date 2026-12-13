@@ -1,14 +1,16 @@
 // File: api/download.js
+// Proxy unduhan aman: menolak HTML error (404/410/expired) agar tidak pernah diunduh sebagai file.
+import dns from 'dns/promises';
+import {
+  isPrivateOrLocalHostname,
+  isPrivateIpAddress,
+  isBinaryExpected,
+  looksLikeDeadHtmlText,
+  DEAD_LINK_USER_MESSAGE
+} from '../link-policy.js';
+
 const ALLOWED_HOSTS = new Set([
   'files.catbox.moe',
-  'litter.catbox.moe',
-  'tmpfiles.org',
-  'gofile.io',
-  'store1.gofile.io',
-  'store2.gofile.io',
-  'store3.gofile.io',
-  'store4.gofile.io',
-  'store5.gofile.io',
   'i.ibb.co',
   'i.ibb.co.com',
   'github.com',
@@ -20,15 +22,34 @@ const ALLOWED_HOSTS = new Set([
   'dl.dropboxusercontent.com',
   'www.dropbox.com',
   'mediafire.com',
-  'www.mediafire.com'
+  'www.mediafire.com',
+  'drive.google.com',
+  'docs.google.com',
+  'drive.usercontent.google.com',
+  'firebasestorage.googleapis.com',
+  'stetecymasterfire.firebasestorage.app',
+  'public.blob.vercel-storage.com',
+  'pixeldrain.com',
+  // Host lama tetap bisa dicek proxy untuk mengembalikan status LINK_DEAD (410) yang jelas ke aplikasi
+  'tmpfiles.org',
+  'litter.catbox.moe',
+  'litterbox.catbox.moe',
+  'gofile.io',
+  'store1.gofile.io',
+  'store2.gofile.io',
+  'store3.gofile.io',
+  'store4.gofile.io',
+  'store5.gofile.io'
 ]);
 
 const MEDIAFIRE_DOWNLOAD_SUBDOMAIN_RE = /^download\d*\.mediafire\.com$/i;
+const VERCEL_BLOB_SUBDOMAIN_RE = /^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/i;
 
 function isAllowedDownloadHost(hostname) {
   const h = (hostname || '').toLowerCase();
   if (ALLOWED_HOSTS.has(h)) return true;
   if (MEDIAFIRE_DOWNLOAD_SUBDOMAIN_RE.test(h)) return true;
+  if (VERCEL_BLOB_SUBDOMAIN_RE.test(h)) return true;
   return false;
 }
 
@@ -53,26 +74,18 @@ function checkRateLimit(ip) {
   return entry.count <= MAX_REQ_PER_MIN;
 }
 
-function isBlockedHostname(hostname) {
-  const h = (hostname || '').toLowerCase();
-  if (!h || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return true;
-  if (h === '127.0.0.1' || h === '0.0.0.0' || h === '::1') return true;
-  if (/^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(h)) return true;
-  if (/^169\.254\./.test(h)) return true;
-  return false;
-}
-
 function sanitizeFilename(rawName) {
-  let clean = (rawName || "download_stecymaster.zip")
-    .replace(/[\r\n"\\/]/g, "_")
-    .replace(/[^a-zA-Z0-9._-]/g, "_")
+  let clean = (rawName || 'download_stecymaster.zip')
+    .replace(/[\r\n"\\/]/g, '_')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
     .slice(0, 120);
-  if (!clean) clean = "download_stecymaster.zip";
+  if (!clean) clean = 'download_stecymaster.zip';
   if (!clean.includes('.')) clean += '.zip';
   return clean;
 }
 
-const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
 const MEDIAFIRE_HEADERS = {
   'User-Agent': BROWSER_UA,
   'Referer': 'https://www.mediafire.com/',
@@ -80,43 +93,67 @@ const MEDIAFIRE_HEADERS = {
   'Accept-Language': 'en-US,en;q=0.9,id;q=0.8'
 };
 
+async function markItemBrokenInDb(itemId, reason) {
+  const dbUrl = process.env.FIREBASE_DATABASE_URL || 'https://stetecymasterfire-default-rtdb.asia-southeast1.firebasedatabase.app';
+  const dbSecret = process.env.FIREBASE_DB_SECRET || '';
+  if (!itemId || !dbSecret) return;
+  try {
+    const cleanId = String(itemId).replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!cleanId) return;
+    await fetch(`${dbUrl}/items_public/${cleanId}.json?auth=${encodeURIComponent(dbSecret)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        linkStatus: 'broken',
+        linkLastError: String(reason || 'HTTP 404/410').slice(0, 180),
+        linkCheckedAt: Date.now()
+      })
+    });
+  } catch {}
+}
+
 async function resolveMediaFireDirectUrl(pageUrl, signal) {
-  console.log('[MediaFire Debug] Fetching page:', pageUrl);
   const pageRes = await fetch(pageUrl, {
     signal,
     redirect: 'follow',
     headers: MEDIAFIRE_HEADERS
   });
 
-  const html = await pageRes.text();
-  const preview200 = html.slice(0, 200).replace(/\s+/g, ' ');
-  console.log('[MediaFire Debug] Status:', pageRes.status, '| Final URL:', pageRes.url, '| HTML[0..200]:', preview200);
+  if (pageRes.status === 404 || pageRes.status === 410) {
+    const e = new Error('File MediaFire tidak ditemukan atau sudah dihapus.');
+    e.code = 'LINK_DEAD';
+    e.httpStatus = pageRes.status;
+    throw e;
+  }
 
+  const html = await pageRes.text();
   if (!pageRes.ok) {
     throw new Error('Gagal membuka halaman MediaFire (HTTP ' + pageRes.status + ')');
   }
 
-  // Jika MediaFire langsung redirect ke binary file
+  if (looksLikeDeadHtmlText(html.slice(0, 1800))) {
+    const e = new Error('File MediaFire sudah dihapus atau tidak tersedia.');
+    e.code = 'LINK_DEAD';
+    e.httpStatus = 410;
+    throw e;
+  }
+
   const finalLandedUrl = pageRes.url || '';
   if (finalLandedUrl) {
     try {
       const landedHost = new URL(finalLandedUrl).hostname;
       if (MEDIAFIRE_DOWNLOAD_SUBDOMAIN_RE.test(landedHost)) {
-        console.log('[MediaFire Debug] Resolved via redirect:', finalLandedUrl);
         return finalLandedUrl;
       }
     } catch {}
   }
 
   const normalizedHtml = html.replace(/\\\//g, '/');
-
-  // 1. Cari link download langsung MediaFire (download*.mediafire.com/...)
   const directMatch = normalizedHtml.match(/https?:\/\/download\d*\.mediafire\.com\/[^"'\s<>)]+/i);
   if (directMatch && directMatch[0]) {
     return directMatch[0].replace(/^http:\/\//i, 'https://').replace(/&amp;/g, '&');
   }
 
-  // 2. Cek atribut data-scrambled-url (Base64) pada tombol download MediaFire
   const scrambledMatch = normalizedHtml.match(/data-scrambled-url=["']([A-Za-z0-9+/=]+)["']/i);
   if (scrambledMatch && scrambledMatch[1]) {
     try {
@@ -127,14 +164,17 @@ async function resolveMediaFireDirectUrl(pageUrl, signal) {
     } catch {}
   }
 
-  // 3. Fallback pola href pada tombol downloadButton MediaFire
-  const btnHrefMatch = normalizedHtml.match(/id=["']downloadButton["'][^>]*href=["']([^"']+)["']/i) ||
-                       normalizedHtml.match(/href=["']([^"']+)["'][^>]*id=["']downloadButton["']/i);
+  const btnHrefMatch =
+    normalizedHtml.match(/id=["']downloadButton["'][^>]*href=["']([^"']+)["']/i) ||
+    normalizedHtml.match(/href=["']([^"']+)["'][^>]*id=["']downloadButton["']/i);
   if (btnHrefMatch && btnHrefMatch[1] && btnHrefMatch[1].startsWith('http')) {
     return btnHrefMatch[1].replace(/^http:\/\//i, 'https://').replace(/&amp;/g, '&');
   }
 
-  throw new Error('Link file asli MediaFire tidak ditemukan (file mungkin dihapus atau butuh verifikasi manual).');
+  const e = new Error('Link file asli MediaFire tidak ditemukan (file mungkin dihapus).');
+  e.code = 'LINK_DEAD';
+  e.httpStatus = 404;
+  throw e;
 }
 
 export default async function handler(req, res) {
@@ -144,36 +184,51 @@ export default async function handler(req, res) {
 
   const ip = getClientIp(req);
   if (!checkRateLimit(ip)) {
-    return res.status(429).json({ error: "Terlalu banyak permintaan unduhan. Coba lagi sebentar." });
+    return res.status(429).json({ error: 'Terlalu banyak permintaan unduhan. Coba lagi sebentar.' });
   }
 
   const { url, name, itemId } = req.query;
   const trimmedUrl = typeof url === 'string' ? url.trim() : '';
-  const invalidLiteral = !trimmedUrl || trimmedUrl === '#' || trimmedUrl.toLowerCase() === 'undefined' || trimmedUrl.toLowerCase() === 'null';
+  const invalidLiteral =
+    !trimmedUrl ||
+    trimmedUrl === '#' ||
+    trimmedUrl.toLowerCase() === 'undefined' ||
+    trimmedUrl.toLowerCase() === 'null';
   if (invalidLiteral || trimmedUrl.length > 2048) {
-    return res.status(400).json({ error: "File tidak tersedia: URL unduhan kosong atau tidak valid." });
+    return res.status(400).json({ code: 'LINK_DEAD', error: 'File tidak tersedia: URL unduhan kosong atau tidak valid.' });
   }
 
   let parsedUrl;
-  try { parsedUrl = new URL(trimmedUrl); } catch {
-    return res.status(400).json({ error: "File tidak tersedia: Format URL tidak valid." });
+  try {
+    parsedUrl = new URL(trimmedUrl);
+  } catch {
+    return res.status(400).json({ code: 'LINK_DEAD', error: 'File tidak tersedia: Format URL tidak valid.' });
   }
 
   if (itemId && typeof itemId === 'string') {
     const cleanId = itemId.trim();
     if (!cleanId || cleanId.toLowerCase() === 'undefined' || cleanId.toLowerCase() === 'null') {
-      return res.status(404).json({ error: "Item tidak ditemukan atau tidak valid." });
+      return res.status(404).json({ code: 'LINK_DEAD', error: 'Item tidak ditemukan atau tidak valid.' });
     }
   }
 
   if (parsedUrl.protocol !== 'https:') {
-    return res.status(400).json({ error: "Hanya URL HTTPS yang diizinkan" });
+    return res.status(400).json({ error: 'Hanya URL HTTPS yang diizinkan' });
   }
 
   const hostname = parsedUrl.hostname.toLowerCase();
-  if (isBlockedHostname(hostname) || !isAllowedDownloadHost(hostname)) {
-    return res.status(403).json({ error: "Sumber URL tidak diizinkan oleh kebijakan keamanan" });
+  if (isPrivateOrLocalHostname(hostname) || !isAllowedDownloadHost(hostname)) {
+    return res.status(403).json({ error: 'Sumber URL tidak diizinkan oleh kebijakan keamanan' });
   }
+
+  try {
+    const records = await dns.lookup(hostname, { all: true });
+    for (const rec of records) {
+      if (isPrivateIpAddress(rec.address)) {
+        return res.status(403).json({ error: 'IP tujuan tidak diizinkan.' });
+      }
+    }
+  } catch {}
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 180000);
@@ -181,13 +236,16 @@ export default async function handler(req, res) {
   try {
     let targetFileUrl = parsedUrl.toString();
 
-    // Jika URL mengarah ke halaman MediaFire (www.mediafire.com / mediafire.com), scrape direct file URL di server
     if (hostname === 'www.mediafire.com' || hostname === 'mediafire.com') {
       targetFileUrl = await resolveMediaFireDirectUrl(targetFileUrl, controller.signal);
       const resolvedParsed = new URL(targetFileUrl);
-      if (resolvedParsed.protocol !== 'https:' || isBlockedHostname(resolvedParsed.hostname) || !isAllowedDownloadHost(resolvedParsed.hostname)) {
+      if (
+        resolvedParsed.protocol !== 'https:' ||
+        isPrivateOrLocalHostname(resolvedParsed.hostname) ||
+        !isAllowedDownloadHost(resolvedParsed.hostname)
+      ) {
         clearTimeout(timeoutId);
-        return res.status(403).json({ error: "Host hasil ekstrak MediaFire tidak diizinkan" });
+        return res.status(403).json({ error: 'Host hasil ekstrak MediaFire tidak diizinkan' });
       }
     }
 
@@ -200,15 +258,23 @@ export default async function handler(req, res) {
       }
     });
 
-    if (!response.ok) {
+    // Tangani 404 / 410 secara eksplisit sebagai LINK_DEAD (jangan kirim halaman HTML error)
+    if (response.status === 404 || response.status === 410 || response.status === 451) {
       clearTimeout(timeoutId);
-      return res.status(502).json({ error: 'Gagal mengambil file dari sumber: ' + response.status });
+      await markItemBrokenInDb(itemId, `Upstream HTTP ${response.status}`);
+      return res.status(410).json({
+        code: 'LINK_DEAD',
+        upstreamStatus: response.status,
+        error: DEAD_LINK_USER_MESSAGE
+      });
     }
 
-    const upstreamContentType = (response.headers.get('content-type') || '').toLowerCase();
-    if (upstreamContentType.includes('text/html') && !(name && String(name).toLowerCase().endsWith('.html'))) {
+    if (!response.ok) {
       clearTimeout(timeoutId);
-      return res.status(502).json({ error: 'Sumber mengembalikan halaman HTML, bukan file binary.' });
+      return res.status(502).json({
+        error: 'Gagal mengambil file dari sumber (HTTP ' + response.status + ')',
+        upstreamStatus: response.status
+      });
     }
 
     const resolvedPathname = (() => {
@@ -219,12 +285,25 @@ export default async function handler(req, res) {
       : (decodeURIComponent(resolvedPathname.split('/').pop() || '') || 'download_stecymaster.zip');
     const filename = sanitizeFilename(rawSegment);
 
+    const upstreamContentType = (response.headers.get('content-type') || '').toLowerCase();
+    const expectsBinary = isBinaryExpected(filename) || isBinaryExpected(targetFileUrl);
+    if (upstreamContentType.includes('text/html') && (expectsBinary || !filename.toLowerCase().endsWith('.html'))) {
+      clearTimeout(timeoutId);
+      await markItemBrokenInDb(itemId, 'Sumber mengembalikan halaman HTML bukan file binary');
+      return res.status(410).json({
+        code: 'LINK_DEAD',
+        error: DEAD_LINK_USER_MESSAGE,
+        detail: 'Sumber mengembalikan halaman HTML error, bukan file unduhan.'
+      });
+    }
+
     const upstreamLength = response.headers.get('content-length');
     if (upstreamLength !== null && Number(upstreamLength) === 0) {
       clearTimeout(timeoutId);
-      return res.status(404).json({ error: 'File tidak tersedia atau kosong (0 byte).' });
+      await markItemBrokenInDb(itemId, 'File kosong 0 byte');
+      return res.status(410).json({ code: 'LINK_DEAD', error: DEAD_LINK_USER_MESSAGE });
     }
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+
     const lowerFn = filename.toLowerCase();
     let properMime = 'application/octet-stream';
     if (lowerFn.endsWith('.apk')) properMime = 'application/vnd.android.package-archive';
@@ -233,21 +312,44 @@ export default async function handler(req, res) {
     else if (lowerFn.endsWith('.png')) properMime = 'image/png';
     else if (lowerFn.endsWith('.jpg') || lowerFn.endsWith('.jpeg')) properMime = 'image/jpeg';
     else if (lowerFn.endsWith('.webp')) properMime = 'image/webp';
-    res.setHeader('Content-Type', properMime);
-    if (upstreamLength) {
-      res.setHeader('Content-Length', String(upstreamLength));
-    }
-    res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Disposition');
-    res.status(200);
-
-    res.setHeader('X-Accel-Buffering', 'no');
-    if (typeof res.flushHeaders === 'function') {
-      res.flushHeaders();
-    }
 
     if (response.body && typeof response.body.getReader === 'function') {
       const reader = response.body.getReader();
       try {
+        // Baca chunk pertama dulu sebelum flush header agar bisa mendeteksi halaman HTML 404/expired!
+        const firstRead = await reader.read();
+        if (firstRead.done || !firstRead.value || firstRead.value.length === 0) {
+          clearTimeout(timeoutId);
+          await markItemBrokenInDb(itemId, 'Stream file kosong');
+          return res.status(410).json({ code: 'LINK_DEAD', error: DEAD_LINK_USER_MESSAGE });
+        }
+
+        const headStr = Buffer.from(firstRead.value.slice(0, 512)).toString('utf8').trim();
+        const headLower = headStr.toLowerCase();
+        const isHtmlChunk =
+          (headLower.startsWith('<!doctype html') || headLower.startsWith('<html') || looksLikeDeadHtmlText(headStr)) &&
+          !lowerFn.endsWith('.html');
+
+        if (isHtmlChunk) {
+          try { await reader.cancel(); } catch {}
+          clearTimeout(timeoutId);
+          await markItemBrokenInDb(itemId, 'Isi file berupa halaman HTML error/expired');
+          return res.status(410).json({
+            code: 'LINK_DEAD',
+            error: DEAD_LINK_USER_MESSAGE,
+            detail: 'File kedaluwarsa atau halaman HTML error terdeteksi.'
+          });
+        }
+
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+        res.setHeader('Content-Type', properMime);
+        if (upstreamLength) res.setHeader('Content-Length', String(upstreamLength));
+        res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Disposition');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.status(200);
+        if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+        res.write(Buffer.from(firstRead.value));
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -266,14 +368,30 @@ export default async function handler(req, res) {
     } else {
       const arrayBuf = await response.arrayBuffer();
       const fileBuffer = Buffer.from(arrayBuf);
-      if (!upstreamLength) {
-        res.setHeader('Content-Length', String(fileBuffer.length));
+      const headStr = fileBuffer.subarray(0, 512).toString('utf8').trim();
+      const headLower = headStr.toLowerCase();
+      if (
+        fileBuffer.length === 0 ||
+        ((headLower.startsWith('<!doctype html') || headLower.startsWith('<html') || looksLikeDeadHtmlText(headStr)) &&
+          !lowerFn.endsWith('.html'))
+      ) {
+        clearTimeout(timeoutId);
+        await markItemBrokenInDb(itemId, 'Respon bukan file binary asli');
+        return res.status(410).json({ code: 'LINK_DEAD', error: DEAD_LINK_USER_MESSAGE });
       }
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+      res.setHeader('Content-Type', properMime);
+      res.setHeader('Content-Length', String(fileBuffer.length));
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Disposition');
       clearTimeout(timeoutId);
-      return res.send(fileBuffer);
+      return res.status(200).send(fileBuffer);
     }
   } catch (error) {
     clearTimeout(timeoutId);
-    return res.status(500).json({ error: error.message || "Terjadi kesalahan saat memproses unduhan." });
+    if (error && error.code === 'LINK_DEAD') {
+      await markItemBrokenInDb(itemId, error.message);
+      return res.status(410).json({ code: 'LINK_DEAD', error: DEAD_LINK_USER_MESSAGE });
+    }
+    return res.status(500).json({ error: error.message || 'Terjadi kesalahan saat memproses unduhan.' });
   }
 }
