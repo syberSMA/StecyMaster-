@@ -2952,3 +2952,168 @@ body.theme-dark .detail-close-btn svg {
   stroke: var(--danger) !important;
   color: var(--danger) !important;
 }
+
+/* ==========================================================
+   UPGRADE v10: DEAD-LINK PREVENTION UI, LINK HEALTH BADGES,
+   USER REPORT BUTTON & ADMIN BROKEN-LINKS PANEL
+   ========================================================== */
+.link-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1.5px solid var(--border-color);
+  line-height: 1.2;
+}
+.link-status-badge.active {
+  background-color: #8DB48E;
+  color: #111111;
+  border-color: #111111;
+}
+.link-status-badge.unverifiable {
+  background-color: #D9BE6A;
+  color: #111111;
+  border-color: #111111;
+}
+.link-status-badge.broken,
+.link-status-badge.dead,
+.link-status-badge.temp {
+  background-color: #D98B7A;
+  color: #111111;
+  border-color: #111111;
+}
+body.theme-dark .link-status-badge.active {
+  background-color: rgba(76, 175, 80, 0.22);
+  color: #86efac;
+  border-color: #4caf50;
+}
+body.theme-dark .link-status-badge.unverifiable {
+  background-color: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  border-color: #f59e0b;
+}
+body.theme-dark .link-status-badge.broken,
+body.theme-dark .link-status-badge.dead,
+body.theme-dark .link-status-badge.temp {
+  background-color: rgba(244, 67, 54, 0.22);
+  color: #fca5a5;
+  border-color: #f44336;
+}
+
+.dead-link-banner {
+  background-color: #FFF1F2;
+  color: #9F1239;
+  border: 2px solid #111111;
+  border-radius: 4px;
+  box-shadow: 2px 2px 0px #111111;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+body.theme-dark .dead-link-banner {
+  background-color: rgba(244, 67, 54, 0.14);
+  color: #fecaca;
+  border: 1px solid #f44336;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.detail-report-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.btn-report-dead-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--danger);
+  background: transparent;
+  border: 1.5px solid var(--danger);
+  border-radius: var(--panel-radius-sm, 6px);
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+.btn-report-dead-link:hover {
+  background: rgba(217, 30, 54, 0.08);
+}
+.btn-report-dead-link:active {
+  transform: scale(0.96);
+}
+.btn-report-dead-link svg {
+  width: 13px !important;
+  height: 13px !important;
+  stroke: var(--danger) !important;
+}
+
+.admin-broken-toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.broken-link-card {
+  background: var(--bg-surface);
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.broken-link-url {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 6px 8px;
+  word-break: break-all;
+}
+.broken-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.broken-link-actions .btn {
+  width: auto !important;
+  flex: 1 1 auto;
+  padding: 7px 10px !important;
+  font-size: 11px !important;
+}
+
+.dryrun-report-box {
+  background: var(--bg-surface);
+  border: var(--panel-border-sm);
+  border-radius: var(--panel-radius);
+  padding: 12px;
+  font-size: 11.5px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+@media (min-width: 900px) {
+  #admin-broken-links-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  #admin-broken-links-list > p {
+    grid-column: 1 / -1;
+  }
+}
