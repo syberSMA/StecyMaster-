@@ -604,11 +604,12 @@ window.openArticleReader = (articleId) => {
   const authorProfile = art.authorUid && allProfilesMap[art.authorUid] ? allProfilesMap[art.authorUid] : null;
   const authorName = authorProfile ? (authorProfile.username || art.authorName || 'StecyMaster Official') : (art.authorName || 'StecyMaster Official');
   const authorVerified = authorProfile ? !!authorProfile.verified : !art.isDynamic;
+  const authorCreator = authorProfile ? !!authorProfile.creator : false;
   const dateText = art.createdAt ? formatDate(art.createdAt) : 'Arsip Komunitas';
 
   if (metaEl) {
     metaEl.innerHTML = `
-      <span class="article-meta-item"><b class="text-main">${escapeHtml(authorName)}</b>${getVerifiedBadge(authorVerified)}</span>
+      <span class="article-meta-item"><b class="text-main">${escapeHtml(authorName)}</b>${getVerifiedBadge(authorVerified)}${getCreatorBadge(authorCreator, true)}</span>
       <span class="article-meta-item">&bull; ${escapeHtml(dateText)}</span>
       <span class="article-meta-item">&bull; ${readMins} menit baca</span>
     `;
@@ -2142,13 +2143,23 @@ window.selectCountryForm = (country) => {
 };
 
 let allProfilesMap = {};
+let creatorThreshold = 30;
 let adminUserSearchQuery = '';
 let adminUserSortMode = 'newest';
+let adminUserFilterMode = 'all';
+let adminUsersVisibleLimit = 20;
 let authResolved = false;
 
 function getVerifiedBadge(isVerified) {
     if (!isVerified) return '';
-    return `<span class="badge-verified-svg" title="Verified" aria-label="Verified"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L14.6 4.1L17.9 3.8L19.1 6.9L21.9 8.7L21.1 12L21.9 15.3L19.1 17.1L17.9 20.2L14.6 19.9L12 22L9.4 19.9L6.1 20.2L4.9 17.1L2.1 15.3L2.9 12L2.1 8.7L4.9 6.9L6.1 3.8L9.4 4.1L12 2Z" fill="#1D9BF0"/><path d="M8.6 12.2L10.9 14.5L15.6 9.8" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+    return `<span class="badge-verified-svg" aria-label="Verified"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L14.6 4.1L17.9 3.8L19.1 6.9L21.9 8.7L21.1 12L21.9 15.3L19.1 17.1L17.9 20.2L14.6 19.9L12 22L9.4 19.9L6.1 20.2L4.9 17.1L2.1 15.3L2.9 12L2.1 8.7L4.9 6.9L6.1 3.8L9.4 4.1L12 2Z" fill="#1D9BF0"/><path d="M8.6 12.2L10.9 14.5L15.6 9.8" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+}
+
+function getCreatorBadge(isCreator, iconOnly = false) {
+    if (!isCreator) return '';
+    const cls = iconOnly ? 'badge-creator-gold badge-creator-icon-only' : 'badge-creator-gold';
+    const labelHtml = iconOnly ? '' : '<span>Creator</span>';
+    return `<span class="${cls}" data-tooltip="Creator" tabindex="0" aria-label="Creator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 4v6c0 5-3.2 8.7-7 10-3.8-1.3-7-5-7-10V6l7-4z"/><polyline points="9 12 11 14 15 10" fill="none" stroke="#111111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>${labelHtml}<i class="creator-sparkle sp1"></i><i class="creator-sparkle sp2"></i></span>`;
 }
 
 function getRoleBadge(role, isVerified = false) {
@@ -2165,20 +2176,100 @@ function getRoleBadge(role, isVerified = false) {
     return `<span class="badge-role badge-user"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg> User</span>`;
 }
 
+// Urutan badge standar: Official/Dev -> Verified biru -> Creator
+function renderUserBadgesOrdered(role, isVerified, isCreator, compactCreator = false) {
+    return `${getRoleBadge(role, isVerified)}${getVerifiedBadge(isVerified)}${getCreatorBadge(isCreator, compactCreator)}`;
+}
+
+function formatShortDateOnly(val) {
+    const ms = parseTimestampMs(val);
+    if (!ms) return '-';
+    try {
+        return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(ms));
+    } catch {
+        return '-';
+    }
+}
+
+function updateCreatorMissionCard(pData) {
+    const card = document.getElementById('creator-mission-card');
+    if (!card || !pData) return;
+    const approvedCount = Math.max(0, Number(pData.approvedCount) || 0);
+    const target = Math.max(1, Number(creatorThreshold) || 30);
+    const isCreator = pData.creator === true;
+    const pct = Math.min(100, Math.round((approvedCount / target) * 100));
+
+    const pill = document.getElementById('creator-mission-status-pill');
+    const desc = document.getElementById('creator-mission-desc');
+    const track = document.getElementById('creator-mission-progress-wrap');
+    const bar = document.getElementById('creator-mission-progress-bar');
+    const sinceEl = document.getElementById('creator-mission-since');
+    const claimBtn = document.getElementById('btn-claim-creator');
+
+    if (isCreator) {
+        if (pill) pill.textContent = 'Aktif';
+        if (desc) desc.textContent = 'Lencana emas Creator aktif dan tampil di profil, komentar, serta item Anda.';
+        if (track) track.classList.add('hidden');
+        if (claimBtn) claimBtn.classList.add('hidden');
+        if (sinceEl) {
+            const sinceTxt = pData.creatorSince ? formatShortDateOnly(pData.creatorSince) : 'Resmi';
+            sinceEl.textContent = `Creator sejak ${sinceTxt}`;
+            sinceEl.classList.remove('hidden');
+        }
+    } else {
+        if (pill) pill.textContent = `${approvedCount}/${target} disetujui`;
+        if (desc) desc.textContent = `Upload ${target} item yang disetujui untuk membuka lencana emas Creator permanen.`;
+        if (track) track.classList.remove('hidden');
+        if (bar) bar.style.width = `${pct}%`;
+        if (sinceEl) sinceEl.classList.add('hidden');
+        if (claimBtn) {
+            if (approvedCount >= target) claimBtn.classList.remove('hidden');
+            else claimBtn.classList.add('hidden');
+        }
+    }
+}
+
+window.claimCreatorBadge = async () => {
+    if (!currentUser) return;
+    const btn = document.getElementById('btn-claim-creator');
+    const origTxt = btn ? btn.textContent : 'Klaim Badge Creator';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Mengklaim...';
+    }
+    try {
+        await update(ref(db, `profiles/${currentUser.uid}`), {
+            creator: true,
+            creatorSince: serverTimestamp(),
+            creatorSource: 'auto'
+        });
+        window.showModalAlert('Selamat! Badge emas Creator berhasil diklaim dan kini tampil di seluruh forum.');
+    } catch (err) {
+        console.error('[CreatorMission] Klaim ditolak:', err);
+        window.showModalAlert('Syarat Misi Creator belum terpenuhi atau gagal menyimpan ke server.');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = origTxt;
+        }
+    }
+};
+
 function updateCurrentUserProfileDisplay(pData) {
     if (!pData) return;
     const isVer = !!pData.verified;
-    const verifiedSvg = getVerifiedBadge(isVer);
-    const unameHtml = `${escapeHtml(pData.username || currentUsername || 'User')}${verifiedSvg}`;
+    const isCr = !!pData.creator;
+    const unameHtml = `${escapeHtml(pData.username || currentUsername || 'User')}${getVerifiedBadge(isVer)}${getCreatorBadge(isCr, true)}`;
     const profNameEl = document.getElementById('profile-name');
     const sideNameEl = document.getElementById('sidebar-name');
     if (profNameEl) profNameEl.innerHTML = unameHtml;
     if (sideNameEl) sideNameEl.innerHTML = unameHtml;
-    const roleHtml = getRoleBadge(pData.role, isVer);
+    const roleHtml = `${getRoleBadge(pData.role, isVer)} ${getCreatorBadge(isCr, false)}`;
     const profRoleBadge = document.getElementById('profile-role-badge');
     const sideRoleBadge = document.getElementById('sidebar-role');
     if (profRoleBadge) profRoleBadge.innerHTML = roleHtml;
     if (sideRoleBadge) sideRoleBadge.innerHTML = roleHtml;
+    updateCreatorMissionCard(pData);
 }
 
 function updateAdminStatsUI() {
@@ -2187,40 +2278,77 @@ function updateAdminStatsUI() {
     const totalVerified = entries.filter(([, p]) => p && p.verified === true).length;
     const uEl = document.getElementById('admin-stat-users');
     const vEl = document.getElementById('admin-stat-verified');
+    const totPill = document.getElementById('admin-users-total-pill');
     if (uEl) uEl.innerText = String(totalUsers);
     if (vEl) vEl.innerText = String(totalVerified);
+    if (totPill) totPill.textContent = `${totalUsers} akun`;
 }
 
 window.filterAdminUsers = (q) => {
     adminUserSearchQuery = (q || '').trim().toLowerCase();
+    adminUsersVisibleLimit = 20;
     renderAdminUsersList();
 };
 
 window.setAdminUserSort = (mode) => {
-    adminUserSortMode = mode || 'newest';
+    adminUserSortMode = mode === 'oldest' ? 'oldest' : 'newest';
+    document.getElementById('admin-sort-btn-newest')?.classList.toggle('active', adminUserSortMode === 'newest');
+    document.getElementById('admin-sort-btn-oldest')?.classList.toggle('active', adminUserSortMode === 'oldest');
+    adminUsersVisibleLimit = 20;
+    renderAdminUsersList();
+};
+
+window.setAdminUserFilter = (filterKey, btnEl) => {
+    adminUserFilterMode = filterKey || 'all';
+    adminUsersVisibleLimit = 20;
+    document.querySelectorAll('#admin-user-filter-chips .chip').forEach(c => c.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    renderAdminUsersList();
+};
+
+window.loadMoreAdminUsers = () => {
+    adminUsersVisibleLimit += 20;
     renderAdminUsersList();
 };
 
 function renderAdminUsersList() {
     if (!isAdmin || !adminModeActive) return;
     const cont = document.getElementById('admin-users-list');
+    const loadMoreWrap = document.getElementById('admin-users-load-more-wrap');
     if (!cont) return;
 
+    const threshInp = document.getElementById('admin-creator-threshold-input');
+    if (threshInp && document.activeElement !== threshInp) {
+        threshInp.value = String(creatorThreshold);
+    }
+
     let users = Object.entries(allProfilesMap || {}).map(([uid, p]) => {
-        const regMs = parseTimestampMs(p && (p.joinedAt || p.createdAt || p.registeredAt));
+        const regMs = parseTimestampMs(p && (p.createdAt || p.joinedAt || p.registeredAt));
+        const roleLower = String((p && p.role) || 'user').toLowerCase();
         return {
             uid,
             username: (p && p.username) ? p.username : 'User',
             role: (p && p.role) ? p.role : 'user',
+            isAdminRole: roleLower === 'admin' || roleLower === 'dev',
             avatar: (p && p.avatar) ? p.avatar : generateDefaultAvatar((p && p.username) || 'U'),
             verified: !!(p && p.verified),
+            creator: !!(p && p.creator),
+            approvedCount: Math.max(0, Number(p && p.approvedCount) || 0),
             registeredAt: regMs,
-            registeredText: formatRegistrationDate(regMs)
+            registeredText: formatShortDateOnly(regMs)
         };
     });
 
+    if (adminUserFilterMode === 'verified') users = users.filter(u => u.verified);
+    else if (adminUserFilterMode === 'creator') users = users.filter(u => u.creator);
+    else if (adminUserFilterMode === 'admin') users = users.filter(u => u.isAdminRole);
+    else if (adminUserFilterMode === 'unverified') users = users.filter(u => !u.verified);
+
     if (adminUserSearchQuery) {
-        users = users.filter(u => u.username.toLowerCase().includes(adminUserSearchQuery));
+        users = users.filter(u =>
+            u.username.toLowerCase().includes(adminUserSearchQuery) ||
+            u.uid.toLowerCase().includes(adminUserSearchQuery)
+        );
     }
 
     users.sort((a, b) => {
@@ -2230,47 +2358,57 @@ function renderAdminUsersList() {
             if (ta !== tb) return ta - tb;
             return a.username.localeCompare(b.username);
         }
-        if (adminUserSortMode === 'verified') {
-            if (a.verified !== b.verified) return a.verified ? -1 : 1;
-            if (b.registeredAt !== a.registeredAt) return b.registeredAt - a.registeredAt;
-            return a.username.localeCompare(b.username);
-        }
-        if (adminUserSortMode === 'az') {
-            return a.username.localeCompare(b.username);
-        }
-        // Default: newest
         if (b.registeredAt !== a.registeredAt) return b.registeredAt - a.registeredAt;
         return a.username.localeCompare(b.username);
     });
 
     if (users.length === 0) {
         cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:16px;">Tidak ada akun yang cocok.</p>`;
+        if (loadMoreWrap) loadMoreWrap.classList.add('hidden');
         return;
     }
 
+    const visibleUsers = users.slice(0, adminUsersVisibleLimit);
     let html = '';
-    users.forEach(u => {
-        const vBadge = getVerifiedBadge(u.verified);
-        const btnCls = u.verified ? 'admin-verify-toggle is-verified' : 'admin-verify-toggle';
-        const btnTxt = u.verified ? 'Verified' : 'Verifikasi';
+    visibleUsers.forEach(u => {
+        const badgesHtml = renderUserBadgesOrdered(u.role, u.verified, u.creator, false);
+        const verBtnCls = u.verified ? 'btn btn-secondary admin-user-action-btn' : 'btn btn-primary admin-user-action-btn';
+        const verBtnTxt = u.verified ? 'Cabut Verified' : 'Beri Verified';
+        const crBtnCls = u.creator ? 'btn btn-danger admin-user-action-btn' : 'btn btn-secondary admin-user-action-btn';
+        const crBtnTxt = u.creator ? 'Cabut Creator' : 'Beri Creator';
+
         html += `
         <div class="admin-user-card">
-            <div class="admin-user-left">
+            <div class="admin-user-top-row">
                 <img src="${u.avatar}" class="admin-user-avatar" loading="lazy" decoding="async" alt="${escapeHtml(u.username)}">
                 <div class="admin-user-info">
                     <div class="admin-user-top-line">
-                        <span class="admin-user-name">${escapeHtml(u.username)}</span>${vBadge}${getRoleBadge(u.role, u.verified)}
+                        <span class="admin-user-name">${escapeHtml(u.username)}</span>
+                        ${badgesHtml}
                     </div>
-                    <div class="admin-user-reg-date">Terdaftar: ${escapeHtml(u.registeredText)}</div>
+                    <div class="admin-user-meta-line">
+                        <span>Daftar: ${escapeHtml(u.registeredText)}</span>
+                        <span>Approved: <b>${u.approvedCount}</b></span>
+                    </div>
                 </div>
             </div>
-            <button type="button" class="${btnCls}" onclick="window.toggleUserVerified('${u.uid}', ${u.verified ? 'false' : 'true'})">
-                <svg viewBox="0 0 24 24" style="width:13px !important; height:13px !important;" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>${btnTxt}</span>
-            </button>
+            <div class="admin-user-actions-bar">
+                <button type="button" class="${verBtnCls}" onclick="window.toggleUserVerified('${u.uid}', ${u.verified ? 'false' : 'true'})">${verBtnTxt}</button>
+                <button type="button" class="${crBtnCls}" onclick="window.confirmToggleUserCreator('${u.uid}', '${escapeHtml(u.username)}', ${u.creator ? 'false' : 'true'})">${crBtnTxt}</button>
+            </div>
         </div>`;
     });
     cont.innerHTML = html;
+
+    if (loadMoreWrap) {
+        if (users.length > adminUsersVisibleLimit) {
+            loadMoreWrap.classList.remove('hidden');
+            const lmBtn = loadMoreWrap.querySelector('button');
+            if (lmBtn) lmBtn.textContent = `Muat lebih banyak (${users.length - adminUsersVisibleLimit} tersisa)`;
+        } else {
+            loadMoreWrap.classList.add('hidden');
+        }
+    }
 }
 
 window.toggleUserVerified = async (targetUid, nextState) => {
@@ -2282,6 +2420,83 @@ window.toggleUserVerified = async (targetUid, nextState) => {
         await update(ref(db, `profiles/${targetUid}`), { verified: !!nextState });
     } catch (err) {
         window.showModalAlert('Gagal memperbarui status Verified: ' + (err && err.message ? err.message : 'Periksa database rules.'));
+    }
+};
+
+window.confirmToggleUserCreator = (targetUid, uname, nextState) => {
+    if (!isAdmin || !adminModeActive) return;
+    const msg = nextState
+        ? `Berikan badge emas Creator kepada @${uname}?`
+        : `Cabut badge emas Creator dari @${uname}?`;
+    window.showModalConfirm(msg, async () => {
+        try {
+            if (nextState) {
+                await update(ref(db, `profiles/${targetUid}`), {
+                    creator: true,
+                    creatorSince: serverTimestamp(),
+                    creatorSource: 'admin'
+                });
+            } else {
+                await update(ref(db, `profiles/${targetUid}`), {
+                    creator: false,
+                    creatorSource: 'admin'
+                });
+            }
+            window.showModalAlert(nextState ? `Badge Creator diberikan ke @${uname}.` : `Badge Creator dicabut dari @${uname}.`);
+        } catch (err) {
+            window.showModalAlert('Gagal memperbarui status Creator: ' + (err?.message || ''));
+        }
+    });
+};
+
+window.saveCreatorThreshold = async () => {
+    if (!isAdmin || !adminModeActive) return;
+    const val = parseInt(document.getElementById('admin-creator-threshold-input')?.value || '30', 10);
+    if (!Number.isFinite(val) || val < 1 || val > 1000) {
+        window.showModalAlert('Target Creator harus antara 1 sampai 1000.');
+        return;
+    }
+    try {
+        await set(ref(db, 'config/creatorThreshold'), val);
+        creatorThreshold = val;
+        window.showModalAlert(`Target Misi Creator diperbarui menjadi ${val} item disetujui.`);
+    } catch (err) {
+        window.showModalAlert('Gagal menyimpan target Creator: ' + (err?.message || ''));
+    }
+};
+
+window.recalculateAllApprovedCounts = async () => {
+    if (!isAdmin || !adminModeActive) return;
+    const btn = document.getElementById('btn-recalc-approved');
+    const orig = btn ? btn.textContent : 'Hitung Ulang';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Menghitung...';
+    }
+    try {
+        const pubSnap = await get(ref(db, 'items_public'));
+        const counts = {};
+        if (pubSnap.exists()) {
+            pubSnap.forEach(c => {
+                const v = c.val();
+                if (v && v.uid && isValidCatalogItem(v)) {
+                    counts[v.uid] = (counts[v.uid] || 0) + 1;
+                }
+            });
+        }
+        const patch = {};
+        Object.keys(allProfilesMap || {}).forEach(uid => {
+            patch[`profiles/${uid}/approvedCount`] = counts[uid] || 0;
+        });
+        await update(ref(db), patch);
+        window.showModalAlert(`Berhasil menghitung ulang approvedCount untuk ${Object.keys(patch).length} akun.`);
+    } catch (err) {
+        window.showModalAlert('Gagal menghitung ulang: ' + (err?.message || ''));
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = orig;
+        }
     }
 };
 
@@ -3465,6 +3680,13 @@ let profilesListenerBound = false;
 function startProfilesRealtimeListener() {
   if (profilesListenerBound) return;
   profilesListenerBound = true;
+  onValue(ref(db, 'config/creatorThreshold'), (cSnap) => {
+    const v = Number(cSnap.val());
+    creatorThreshold = (Number.isFinite(v) && v >= 1) ? v : 30;
+    if (currentUser && allProfilesMap[currentUser.uid]) {
+      updateCreatorMissionCard(allProfilesMap[currentUser.uid]);
+    }
+  });
   onValue(ref(db, 'profiles'), (pSnap) => {
     allProfilesMap = pSnap.exists() ? pSnap.val() : {};
     globalProfilesCache = { ...allProfilesMap };
@@ -3784,6 +4006,7 @@ window.openDetail = async (itemId) => {
 
     let uploaderRole = isSystemUpload ? 'official' : 'member';
     let uploaderVerified = isSystemUpload;
+    let uploaderCreator = false;
     let avatarUrl = isSystemUpload ? 'https://files.catbox.moe/f7cz1u.png' : generateDefaultAvatar(displayUploaderName);
 
     if (!isSystemUpload && item.uid) {
@@ -3791,6 +4014,7 @@ window.openDetail = async (itemId) => {
              const p = allProfilesMap[item.uid];
              uploaderRole = p.role;
              uploaderVerified = !!p.verified;
+             uploaderCreator = !!p.creator;
              displayUploaderName = p.username || displayUploaderName;
              avatarUrl = p.avatar || generateDefaultAvatar(displayUploaderName);
          } else {
@@ -3801,6 +4025,7 @@ window.openDetail = async (itemId) => {
                      allProfilesMap[item.uid] = p;
                      uploaderRole = p.role;
                      uploaderVerified = !!p.verified;
+                     uploaderCreator = !!p.creator;
                      displayUploaderName = p.username || displayUploaderName;
                      avatarUrl = p.avatar || generateDefaultAvatar(displayUploaderName);
                  }
@@ -3808,9 +4033,9 @@ window.openDetail = async (itemId) => {
          }
     }
 
-    const badgeEl = document.getElementById('detail-uploader-badge'); if (badgeEl) badgeEl.innerHTML = getRoleBadge(uploaderRole, uploaderVerified);
+    const badgeEl = document.getElementById('detail-uploader-badge'); if (badgeEl) badgeEl.innerHTML = renderUserBadgesOrdered(uploaderRole, uploaderVerified, uploaderCreator, false);
     const avatarEl = document.getElementById('detail-uploader-avatar'); if (avatarEl) avatarEl.src = avatarUrl;
-    if (nameEl) nameEl.innerHTML = `${escapeHtml(displayUploaderName)}${getVerifiedBadge(uploaderVerified)}`;
+    if (nameEl) nameEl.textContent = displayUploaderName;
     
     const catEl = document.getElementById('detail-category');
     if (catEl) {
@@ -5444,7 +5669,11 @@ window.approveItem = async (id, uid, title) => {
             await push(ref(db, `notifications/${uid}`), { type: 'accepted', title: title, time: serverTimestamp(), read: false });
             const pSnap = await get(ref(db, `profiles/${uid}`));
             if (pSnap.exists()) {
-                await update(ref(db, `profiles/${uid}`), { itemCount: (pSnap.val().itemCount||0) + 1 });
+                const pv = pSnap.val();
+                await update(ref(db, `profiles/${uid}`), {
+                    itemCount: (Number(pv.itemCount) || 0) + 1,
+                    approvedCount: (Number(pv.approvedCount) || 0) + 1
+                });
             }
             window.showModalAlert(currentLang==='id'?"Disetujui dan berhasil dipublikasikan!":"Approved and published successfully!");
         }
@@ -5457,8 +5686,19 @@ window.submitReject = async () => { if (!currentRejectItem) return; try { await 
 window.deletePublicItem = (id, title, status) => { 
     window.showModalConfirm(currentLang==='id'?`Hapus permanen: "${title}"?`:`Permanently delete: "${title}"?`, async () => { 
         try { 
-            if (status === 'Pending') await remove(ref(db, `items_pending/${id}`));
-            else await remove(ref(db, `items_public/${id}`)); 
+            if (status === 'Pending') {
+                await remove(ref(db, `items_pending/${id}`));
+            } else {
+                const targetObj = globalAllItems.find(i => String(i.id) === String(id));
+                await remove(ref(db, `items_public/${id}`));
+                if (targetObj && targetObj.uid && isAdmin) {
+                    const pSnap = await get(ref(db, `profiles/${targetObj.uid}`));
+                    if (pSnap.exists()) {
+                        const curApp = Math.max(0, (Number(pSnap.val().approvedCount) || 0) - 1);
+                        await update(ref(db, `profiles/${targetObj.uid}`), { approvedCount: curApp });
+                    }
+                }
+            } 
             window.showModalAlert(currentLang==='id'?"Item berhasil dihapus.":"Item deleted successfully.");
             if (window.loadMyContent) window.loadMyContent(); 
         } catch (e) { window.showModalAlert(currentLang==='id'?"Gagal menghapus.":"Failed deleting."); } 
@@ -5694,13 +5934,15 @@ let globalProfilesCache = {};
 
 async function resolveCommentAuthorProfile(uid, fallbackName) {
     let avatarUrl = generateDefaultAvatar(fallbackName);
-    let roleBadge = getRoleBadge('member', false);
+    let role = 'member';
     let isVerifiedUser = false;
+    let isCreatorUser = false;
     const cachedProfile = allProfilesMap[uid] || globalProfilesCache[uid];
     if (cachedProfile) {
         avatarUrl = cachedProfile.avatar || avatarUrl;
         isVerifiedUser = !!cachedProfile.verified;
-        roleBadge = getRoleBadge(cachedProfile.role, isVerifiedUser);
+        isCreatorUser = !!cachedProfile.creator;
+        role = cachedProfile.role || 'member';
     } else if (uid) {
         try {
             const pSnap = await get(ref(db, `profiles/${uid}`));
@@ -5710,11 +5952,16 @@ async function resolveCommentAuthorProfile(uid, fallbackName) {
                 allProfilesMap[uid] = p;
                 avatarUrl = p.avatar || avatarUrl;
                 isVerifiedUser = !!p.verified;
-                roleBadge = getRoleBadge(p.role, isVerifiedUser);
+                isCreatorUser = !!p.creator;
+                role = p.role || 'member';
             }
         } catch (e) {}
     }
-    return { avatarUrl, roleBadge, verifiedBadge: getVerifiedBadge(isVerifiedUser) };
+    return {
+        avatarUrl,
+        roleBadge: renderUserBadgesOrdered(role, isVerifiedUser, isCreatorUser, true),
+        verifiedBadge: ''
+    };
 }
 
 function resolveRootIdForComment(c, byId) {
@@ -6590,37 +6837,132 @@ window.markItemLinkHealthy = async (itemId) => {
     }
 };
 
+let adminBatchCheckCancelled = false;
+
+window.cancelAdminLinkHealthCheck = () => {
+    adminBatchCheckCancelled = true;
+};
+
+async function safeParseJsonResponse(res) {
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    const rawText = await res.text();
+    if (!ct.includes('application/json')) {
+        console.error('[BatchCheck] Non-JSON response:', res.status, rawText.slice(0, 200));
+        return { ok: false, nonJson: true, error: 'Server pemeriksaan sedang sibuk, coba lagi.' };
+    }
+    try {
+        return JSON.parse(rawText);
+    } catch (e) {
+        console.error('[BatchCheck] JSON parse failed:', e, rawText.slice(0, 200));
+        return { ok: false, nonJson: true, error: 'Server pemeriksaan sedang sibuk, coba lagi.' };
+    }
+}
+
 window.triggerAdminLinkHealthCheck = async () => {
     if (!currentUser || !isAdmin || !adminModeActive) return;
     const btn = document.getElementById('btn-run-cron-link-check');
+    const progBox = document.getElementById('admin-batch-check-progress');
+    const progText = document.getElementById('admin-batch-progress-text');
+    const progBar = document.getElementById('admin-batch-progress-bar');
+    const progMeta = document.getElementById('admin-batch-progress-meta');
     const orig = btn ? btn.innerText : 'Cek Kesehatan Link (Batch)';
+
+    const targets = latestDynamicItems.filter(it =>
+        it && String(it.category || '').toLowerCase() !== 'server' &&
+        typeof it.url_file === 'string' && it.url_file.startsWith('http')
+    );
+
+    if (targets.length === 0) {
+        window.showModalAlert('Tidak ada item dengan link HTTP(S) untuk diperiksa.');
+        return;
+    }
+
+    adminBatchCheckCancelled = false;
     if (btn) {
         btn.disabled = true;
-        btn.innerText = 'Memeriksa batch link...';
+        btn.innerText = 'Memeriksa...';
     }
+    if (progBox) progBox.classList.remove('hidden');
+
+    let checked = 0;
+    let activeCount = 0;
+    let unvCount = 0;
+    let brokenCount = 0;
+    const CHUNK_SIZE = 5;
+
     try {
         const idToken = await currentUser.getIdToken();
-        const res = await fetch('/api/cron-check-links', {
-            method: 'POST',
-            headers: { 'Authorization': 'Bearer ' + idToken }
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        for (let i = 0; i < targets.length; i += CHUNK_SIZE) {
+            if (adminBatchCheckCancelled) break;
+            const chunk = targets.slice(i, i + CHUNK_SIZE).map(it => ({ id: it.id, url_file: it.url_file }));
+
+            let data = null;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const res = await fetch('/api/cron-check-links', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': 'Bearer ' + idToken
+                        },
+                        body: JSON.stringify({ items: chunk })
+                    });
+                    const parsed = await safeParseJsonResponse(res);
+                    if (res.ok && parsed && parsed.ok && Array.isArray(parsed.results)) {
+                        data = parsed;
+                        break;
+                    }
+                    if (attempt === 1) {
+                        console.error('[BatchCheck] Chunk gagal setelah retry:', parsed?.error || res.status);
+                    }
+                } catch (netErr) {
+                    if (attempt === 1) console.error('[BatchCheck] Network error pada chunk:', netErr);
+                }
+            }
+
+            const chunkResults = (data && Array.isArray(data.results))
+                ? data.results
+                : chunk.map(c => ({ id: c.id, status: 'unverifiable', reason: 'Server sibuk / tidak terverifikasi' }));
+
+            const dbPatch = {};
+            const nowMs = Date.now();
+            chunkResults.forEach(r => {
+                checked++;
+                if (r.status === 'active') activeCount++;
+                else if (r.status === 'broken') brokenCount++;
+                else unvCount++;
+                if (r.id) {
+                    dbPatch[`items_public/${r.id}/linkStatus`] = r.status;
+                    dbPatch[`items_public/${r.id}/linkLastError`] = r.status === 'active' ? null : String(r.reason || '').slice(0, 180);
+                    dbPatch[`items_public/${r.id}/linkCheckedAt`] = nowMs;
+                }
+            });
+            if (Object.keys(dbPatch).length > 0) {
+                await update(ref(db), dbPatch).catch(e => console.error('[BatchCheck] RTDB patch error:', e));
+            }
+
+            const pct = Math.min(100, Math.round((checked / targets.length) * 100));
+            if (progText) progText.textContent = `Memeriksa ${checked}/${targets.length}...`;
+            if (progBar) progBar.style.width = `${pct}%`;
+            if (progMeta) progMeta.textContent = `Aktif: ${activeCount} • Bermasalah: ${brokenCount} • Tidak terverifikasi: ${unvCount}`;
+        }
+
+        const statusHead = adminBatchCheckCancelled ? 'Pemeriksaan dibatalkan.' : 'Pemeriksaan selesai!';
         window.showModalAlert(
-            `Pemeriksaan selesai!
-Diperiksa: ${data.checked} item
-Aktif: ${data.active} | Tidak terverifikasi: ${data.unverifiable}
-Gagal: ${data.failing} | Ditandai mati (3x gagal): ${data.markedDead}
-Notifikasi terkirim: ${data.notifiedUploaders}`
+            `${statusHead}
+Diperiksa: ${checked}/${targets.length} item
+Aktif: ${activeCount} | Tidak terverifikasi: ${unvCount} | Bermasalah: ${brokenCount}`
         );
         renderAdminBrokenLinksList();
     } catch (err) {
-        window.showModalAlert('Gagal menjalankan pemeriksaan batch: ' + (err?.message || ''));
+        console.error('[BatchCheck] Error:', err);
+        window.showModalAlert('Server pemeriksaan sedang sibuk, coba lagi.');
     } finally {
         if (btn) {
             btn.disabled = false;
             btn.innerText = orig;
         }
+        if (progBox) progBox.classList.add('hidden');
     }
 };
 
