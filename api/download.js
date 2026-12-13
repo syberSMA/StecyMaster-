@@ -154,15 +154,7 @@ async function recordVerifiedDownload(req, itemId) {
   const isStatic = cleanId.startsWith('git_');
 
   try {
-    // 1. Abaikan unduhan oleh pemilik item sendiri
-    if (!isStatic) {
-      const ownerRes = await fetch(`${dbUrl}/items_public/${cleanId}/uid.json${authQ}`);
-      if (ownerRes.ok) {
-        const ownerUid = await ownerRes.json();
-        if (ownerUid && String(ownerUid) === String(uid)) return;
-      }
-    }
-
+    // 1. Semua user login (termasuk pemilik item) dihitung; tetap dibatasi 1x/user/item/24 jam
     // 2. Cek deduplikasi 24 jam di downloads/{itemId}/{uid}
     const dedupUrl = `${dbUrl}/downloads/${cleanId}/${encodeURIComponent(uid)}.json${authQ}`;
     const prevRes = await fetch(dedupUrl);
@@ -182,16 +174,14 @@ async function recordVerifiedDownload(req, itemId) {
       body: JSON.stringify({ at: now })
     });
 
-    const countPath = isStatic
-      ? `${dbUrl}/downloads_static/${cleanId}/downloadCount.json${authQ}`
-      : `${dbUrl}/items_public/${cleanId}/downloadCount.json${authQ}`;
+    const incPath = isStatic
+      ? `${dbUrl}/downloads_static/${cleanId}.json${authQ}`
+      : `${dbUrl}/items_public/${cleanId}.json${authQ}`;
 
-    const curRes = await fetch(countPath);
-    const curVal = curRes.ok ? (Number(await curRes.json()) || 0) : 0;
-    await fetch(countPath, {
-      method: 'PUT',
+    await fetch(incPath, {
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(curVal + 1)
+      body: JSON.stringify({ downloadCount: { '.sv': { increment: 1 } } })
     });
   } catch {}
 }
