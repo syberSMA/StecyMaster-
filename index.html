@@ -89,10 +89,20 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" rel="stylesheet">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+  <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
 </head>
 <body>
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('theme') !== 'dark') {
+          document.body.classList.add('light-theme');
+        }
+      } catch (e) {
+        document.body.classList.add('light-theme');
+      }
+    })();
+  </script>
   <!-- WEB OFFLINE / CAPTIVE PORTAL SKELETON OVERLAY -->
   <div id="web-offline-skeleton" class="web-offline-overlay hidden" role="status" aria-live="polite">
     <div class="web-offline-topbar">
@@ -296,7 +306,7 @@
         </button>
       </div>
       <p id="half-picker-rule" style="font-size:12px; color:var(--text-muted); margin-bottom:14px; line-height:1.45;"></p>
-      <div id="half-picker-drop-box" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleHalfPickerDrop(event)" style="border:2px dashed var(--border-color); border-radius:12px; padding:22px 16px; text-align:center; background:var(--bg-elevated); margin-bottom:14px; cursor:pointer;" onclick="window.triggerNativeHalfPickerInput()">
+      <div id="half-picker-drop-box" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleHalfPickerDrop(event)" style="border:2px dashed var(--border-color); border-radius:12px; padding:22px 16px; text-align:center; background:var(--bg-elevated); margin-bottom:14px; cursor:pointer;" onclick="window.triggerNativeHalfPickerInput()">
         <svg class="icon" style="width:32px !important; height:32px !important; color:var(--primary); margin:0 auto 8px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
         <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:4px;">Ketuk di sini atau Drop File</div>
         <div id="half-picker-selected-name" style="font-size:11px; color:var(--text-muted);">Data form Anda tetap tersimpan aman di latar belakang</div>
@@ -369,11 +379,15 @@
             <div class="comments-section">
                 <h3 class="font-bold text-main" style="font-size: 16px; margin-bottom: 15px;" data-i18n="comments">Komentar</h3>
                 <div id="comment-form-container">
+                    <div id="comment-reply-banner" class="comment-reply-banner hidden" role="status">
+                        <span id="comment-reply-banner-text">Membalas @user</span>
+                        <button type="button" class="comment-reply-cancel-btn" onclick="window.cancelReplyComment()">Batal</button>
+                    </div>
                     <div class="comment-input-area">
-                        <textarea id="new-comment-text" class="comment-textarea text-selectable" data-i18n="comment_placeholder" placeholder="Tulis komentar..." maxlength="64" oninput="window.updateCommentCounter('new-comment-text', 'new-comment-counter')"></textarea>
+                        <textarea id="new-comment-text" class="comment-textarea text-selectable" data-i18n="comment_placeholder" placeholder="Tulis komentar..." maxlength="160" oninput="window.updateCommentCounter('new-comment-text', 'new-comment-counter')"></textarea>
                         <div class="flex justify-between items-center" style="margin-top:8px;">
-                            <span id="new-comment-counter" class="char-counter" style="font-size: 11px; color: var(--text-muted);">0/64</span>
-                            <button class="btn-send-comment" onclick="window.postComment()" title="Kirim">
+                            <span id="new-comment-counter" class="char-counter" style="font-size: 11px; color: var(--text-muted);">0/160</span>
+                            <button type="button" class="btn-send-comment" onclick="window.postComment()" title="Kirim">
                                 <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                             </button>
                         </div>
@@ -561,6 +575,8 @@
       <div class="logo font-bold" data-i18n="my_profile">Profil Saya</div>
     </header>
     
+    <div class="profile-layout-shell">
+    <div class="profile-left-col">
     <div class="profile-header-new">
       <input type="file" id="profile-upload" accept="image/jpeg, image/png, image/webp" class="hidden" onchange="window.handleProfileUpload(event)">
       <div class="avatar-container skeleton" style="border:none;">
@@ -590,28 +606,30 @@
 
     <!-- PENGATURAN AKUN MENU LIST -->
     <div class="profile-menu-list">
-       <div class="profile-menu-item" onclick="window.switchProfileTab('content')">
+       <button type="button" id="menu-profile-content" class="profile-menu-item" onclick="window.switchProfileTab('content')">
            <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-           <span data-i18n="menu_content">Konten Saya</span>
-       </div>
+           <span style="flex:1; text-align:left;" data-i18n="menu_content">Konten Saya</span>
+       </button>
        
-       <div class="profile-menu-item" onclick="window.switchProfileTab('notif')">
+       <button type="button" id="menu-profile-notif" class="profile-menu-item" onclick="window.switchProfileTab('notif')">
            <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-           <div style="flex:1;"><span data-i18n="menu_notif">Notifikasi</span></div>
+           <span style="flex:1; text-align:left;" data-i18n="menu_notif">Notifikasi</span>
            <span id="notif-badge-profile" class="notif-badge-icon">0</span>
-       </div>
+       </button>
        
-       <div class="profile-menu-item" onclick="window.switchProfileTab('settings')">
+       <button type="button" id="menu-profile-settings" class="profile-menu-item" onclick="window.switchProfileTab('settings')">
            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-           <span data-i18n="menu_settings">Pengaturan Akun</span>
-       </div>
+           <span style="flex:1; text-align:left;" data-i18n="menu_settings">Pengaturan Akun</span>
+       </button>
        
-       <div class="profile-menu-item danger-menu" onclick="window.customLogout()">
+       <button type="button" class="profile-menu-item danger-menu" onclick="window.customLogout()">
            <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-           <span data-i18n="menu_logout">Keluar Akun</span>
-       </div>
+           <span style="flex:1; text-align:left;" data-i18n="menu_logout">Keluar Akun</span>
+       </button>
     </div>
-    
+    </div>
+
+    <div class="profile-right-col">
     <!-- SUB-TAB KONTEN SAYA -->
     <div id="tab-content" class="profile-content-section hidden">
         <h3 class="font-bold text-main" style="margin-bottom:15px; border-bottom:1px solid var(--border-color); padding-bottom:10px;" data-i18n="list_content">Daftar Konten Saya</h3>
@@ -622,7 +640,10 @@
 
     <!-- SUB-TAB NOTIFIKASI -->
     <div id="tab-notif" class="profile-content-section hidden">
-        <h3 class="font-bold text-main" style="margin-bottom:15px; border-bottom:1px solid var(--border-color); padding-bottom:10px;" data-i18n="history_notif">Riwayat Notifikasi</h3>
+        <div class="flex items-center justify-between" style="margin-bottom:15px; border-bottom:1px solid var(--border-color); padding-bottom:10px; gap:10px;">
+            <h3 class="font-bold text-main" style="margin:0;" data-i18n="history_notif">Riwayat Notifikasi</h3>
+            <button type="button" id="btn-mark-all-notifs" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px;" onclick="window.markAllNotificationsRead()">Tandai Dibaca</button>
+        </div>
         <div id="notif-list-profile" style="padding:0; gap:10px; display:flex; flex-direction:column;">
              <p style="text-align:center; color:var(--text-muted); font-size:13px;" data-i18n="loading_sys">Memuat...</p>
         </div>
@@ -661,7 +682,7 @@
                             <div class="preview-line short"></div>
                             <div class="preview-accent"></div>
                         </div>
-                        <div class="theme-label">Manga <div class="theme-radio"></div></div>
+                        <div class="theme-label">Terang <div class="theme-radio"></div></div>
                     </div>
                     <div class="theme-card dark-card" id="theme-card-dark" onclick="window.setTheme('dark')">
                         <div class="theme-preview-box">
@@ -716,9 +737,8 @@
             </div>
         </div>
     </div>
-    
-    
-
+    </div>
+    </div>
   </div>
 
   <div id="screen-add" class="app-container screen hidden">
@@ -728,7 +748,7 @@
       <div style="width:40px;"></div>
     </header>
     
-    <div style="padding: 20px; padding-bottom:120px;">
+    <div class="upload-form-shell">
       <label class="form-label" data-i18n="lbl_cat">Kategori*</label>
       <div class="input-field flex items-center justify-between" onclick="window.openCategorySheet()" style="cursor:pointer; margin-bottom:20px;">
         <div class="flex items-center" style="gap:8px; font-weight:600; color:var(--primary);" id="selected-category-text-wrap"></div>
@@ -774,8 +794,8 @@
       <textarea id="add-desc" rows="3" class="input-field text-selectable"></textarea>
       
       <label class="form-label" id="label-img-preview"><span data-i18n="lbl_img">Gambar Preview*</span> <span style="font-weight:normal; font-size:10px; display:block;">(Max 5MB, format JPG/PNG/WEBP)</span></label>
-      <div class="input-field text-selectable" style="padding:0; overflow:hidden; display:flex; margin-bottom:20px;">
-          <input type="url" id="add-img" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1;" data-i18n="url_img" placeholder="URL Gambar...">
+      <div id="upload-img-dropzone" class="input-field upload-dropzone-row text-selectable" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleDirectUploadDrop(event, 'img', this)" style="padding:0; overflow:hidden; display:flex; margin-bottom:20px;">
+          <input type="url" id="add-img" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1;" data-i18n="url_img" placeholder="URL Gambar atau drop gambar di sini...">
           <button type="button" onclick="window.openHalfFilePicker('upload_img')" style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px; border:none;">
               <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="#000"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
               File
@@ -787,12 +807,15 @@
           <div id="img-progress-bar" style="width:0%; height:100%; background:var(--primary); transition:width 0.12s linear;"></div>
         </div>
       </div>
-      <p id="img-status" style="font-size:11px; color:var(--success); margin-top:-12px; margin-bottom:15px; font-weight:600; text-align:right;"></p>
+      <div class="upload-status-bar">
+        <p id="img-status" style="font-size:11px; color:var(--success); margin:0; font-weight:600; flex:1; text-align:right;"></p>
+        <button type="button" id="img-retry-btn" class="btn btn-secondary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.retryLastUploadMedia('img')">Coba Lagi</button>
+      </div>
 
       <div id="form-file-container">
         <label class="form-label" id="label-file-download"><span data-i18n="lbl_file">File Download / Mod*</span> <span id="file-limit-hint" style="font-weight:normal; font-size:10px; display:block;">(Max 5MB)</span></label>
-        <div class="input-field text-selectable" style="padding:0; overflow:hidden; display:flex; margin-bottom:20px;">
-          <input type="url" id="add-file" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1;" data-i18n="url_file" placeholder="URL File Download...">
+        <div id="upload-file-dropzone" class="input-field upload-dropzone-row text-selectable" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleDirectUploadDrop(event, 'file', this)" style="padding:0; overflow:hidden; display:flex; margin-bottom:20px;">
+          <input type="url" id="add-file" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1;" data-i18n="url_file" placeholder="URL File Download atau drop file di sini...">
           <button type="button" onclick="window.openHalfFilePicker('upload_file')" style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px; border:none;">
               <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="#000"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
               File
@@ -804,7 +827,10 @@
             <div id="file-progress-bar" style="width:0%; height:100%; background:var(--primary); transition:width 0.12s linear;"></div>
           </div>
         </div>
-        <p id="file-status" style="font-size:11px; color:var(--success); margin-top:-12px; margin-bottom:15px; font-weight:600; text-align:right;"></p>
+        <div class="upload-status-bar">
+          <p id="file-status" style="font-size:11px; color:var(--success); margin:0; font-weight:600; flex:1; text-align:right;"></p>
+          <button type="button" id="file-retry-btn" class="btn btn-secondary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.retryLastUploadMedia('file')">Coba Lagi</button>
+        </div>
       </div>
 
       <button id="btn-submit-item" class="btn btn-primary" onclick="window.submitItem()" data-i18n="btn_upload">Upload Sekarang</button>
@@ -939,7 +965,10 @@
       <span data-i18n="nav_upload">Upload</span>
     </button>
     <button type="button" class="nav-item" id="nav-btn-profile" data-nav-index="2" onclick="window.requireLoginAndSwitch('screen-profile')">
-      <svg class="icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span style="position:relative; display:inline-flex;">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span id="nav-profile-notif-dot" class="nav-notif-dot hidden"></span>
+      </span>
       <span data-i18n="nav_profile">Profil</span>
     </button>
   </nav>
