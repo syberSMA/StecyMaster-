@@ -350,68 +350,6 @@ img.lazy-img, video.lazy-img { opacity: 0; transition: opacity 0.35s ease-in; }
    DOWNLOAD PROGRESS, SPLASH FIX, COMPACT SETTINGS, RESPONSIVE
    ========================================================== */
 
-/* 1. LIGHT MODE DEPTH & VISUAL SEPARATION */
-
-
-body.light-theme header,
-body.light-theme .search-container {
-  background-color: #ffffff;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
-}
-
-body.light-theme .search-box {
-  background-color: #f2f4f7;
-  border: 1px solid #d5dae2;
-}
-
-body.light-theme .chip {
-  background-color: #ffffff;
-  border: 1px solid #d5dae2;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-}
-body.light-theme .chip.active {
-  background-color: var(--primary);
-  border-color: var(--primary);
-  color: #000000;
-  box-shadow: 0 2px 6px rgba(255, 140, 0, 0.25);
-}
-
-body.light-theme .card-compact-all,
-body.light-theme .card-vertical,
-body.light-theme .card-horizontal,
-body.light-theme .card-server-compact,
-body.light-theme .stat-box,
-body.light-theme .admin-queue-card,
-body.light-theme .feedback-card,
-body.light-theme .settings-accordion-card {
-  background-color: #ffffff;
-  border: 1px solid #dde1e7;
-  box-shadow: var(--shadow-sm);
-}
-
-body.light-theme .card-compact-all:hover,
-body.light-theme .card-vertical:hover,
-body.light-theme .card-server-compact:hover {
-  box-shadow: var(--shadow-md);
-  border-color: var(--primary);
-}
-
-body.light-theme .input-field,
-body.light-theme .comment-textarea {
-  background-color: #ffffff;
-  border: 1px solid #cfd5de;
-}
-
-body.light-theme .bottom-nav {
-  background-color: #ffffff;
-  border-top: 1px solid #dce0e6;
-  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
-}
-
-body.light-theme .profile-menu-item {
-  background-color: #ffffff;
-}
-
 /* 2. BOTTOM NAVIGATION ACTIVE INDICATOR (DARK & LIGHT) */
 .bottom-nav {
   padding: 6px 12px 10px 12px;
@@ -654,217 +592,6 @@ body.light-theme .nav-item.active {
     gap: 16px;
   }
 }
-
-
-/* ==========================================================
-   LIGHT MODE #F2F3F5 & 1PX SOLID STROKE POLISH
-   ========================================================== */
-
-
-body.light-theme .card-compact-all,
-body.light-theme .card-vertical,
-body.light-theme .card-horizontal,
-body.light-theme .card-server-compact,
-body.light-theme .stat-box,
-body.light-theme .admin-queue-card,
-body.light-theme .feedback-card,
-body.light-theme .settings-accordion-card,
-body.light-theme .search-box,
-body.light-theme .chip,
-body.light-theme .input-field,
-body.light-theme .comment-textarea,
-body.light-theme .btn-star {
-  border: 1px solid #D5DAE2 !important;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05) !important;
-}
-
-body.light-theme .chip.active {
-  background-color: var(--primary) !important;
-  border-color: var(--primary) !important;
-  color: #000000 !important;
-}
-
-
-/* ==========================================================
-   MANGA LIGHT MODE OVERHAUL (INK BORDER, HARD SHADOW, HALFTONE)
-   ========================================================== */
-body.light-theme {
-  --bg-dark: #F4F1EA;
-  --bg-surface: #FFFFFF;
-  --bg-elevated: #FAF8F5;
-  --primary: #FF8C00;
-  --primary-hover: #E07B00;
-  --text-main: #111111;
-  --text-muted: #4A4A4A;
-  --border-color: #111111;
-  --danger: #E11D48;
-  --success: #15803D;
-  --info: #1D4ED8;
-  --ink-border: 2px solid #111111;
-  --manga-shadow: 3px 3px 0px #111111;
-  --manga-shadow-sm: 2px 2px 0px #111111;
-  --manga-shadow-lg: 5px 5px 0px #111111;
-}
-
-/* Halftone dot comic texture subtle background on Manga Light Mode */
-body.light-theme,
-body.light-theme .app-container {
-  background-color: var(--bg-dark);
-  background-image: radial-gradient(rgba(17, 17, 17, 0.08) 1px, transparent 1px);
-  background-size: 12px 12px;
-}
-
-body.light-theme header {
-  background-color: #1F2024 !important;
-  background-image: none;
-  color: #FFFFFF !important;
-  border-bottom: 2px solid #111111 !important;
-}
-body.light-theme header .logo {
-  color: #FFFFFF !important;
-}
-body.light-theme header .icon-btn {
-  background-color: #2E3036 !important;
-  color: #FFFFFF !important;
-  border: 2px solid #111111 !important;
-  box-shadow: 2px 2px 0px #111111 !important;
-}
-body.light-theme .search-container,
-body.light-theme .category-container {
-  background-color: #FFFFFF;
-  background-image: none;
-  border-color: #111111;
-}
-
-body.light-theme .search-box {
-  background-color: #FFFFFF;
-  border: 2px solid #111111;
-  border-radius: 6px;
-  box-shadow: var(--manga-shadow-sm);
-}
-
-body.light-theme .chip {
-  background-color: #FFFFFF;
-  color: #111111;
-  border: 2px solid #111111;
-  border-radius: 6px;
-  box-shadow: var(--manga-shadow-sm);
-  font-weight: 600;
-}
-body.light-theme .chip:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: var(--manga-shadow);
-}
-body.light-theme .chip.active {
-  background-color: var(--primary);
-  color: #111111;
-  border: 2px solid #111111;
-  box-shadow: var(--manga-shadow);
-  font-weight: 700;
-}
-
-body.light-theme .card-compact-all,
-body.light-theme .card-vertical,
-body.light-theme .card-horizontal,
-body.light-theme .card-server-compact,
-body.light-theme .stat-box,
-body.light-theme .admin-queue-card,
-body.light-theme .feedback-card,
-body.light-theme .settings-accordion-card,
-body.light-theme .notif-card {
-  background-color: #FFFFFF !important;
-  border: 2px solid #111111 !important;
-  border-radius: 8px !important;
-  box-shadow: var(--manga-shadow) !important;
-}
-
-body.light-theme .card-compact-all:hover,
-body.light-theme .card-vertical:hover,
-body.light-theme .card-server-compact:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: var(--manga-shadow-lg) !important;
-}
-
-body.light-theme .btn,
-body.light-theme .btn-download-compact,
-body.light-theme .btn-star {
-  border: 2px solid #111111 !important;
-  border-radius: 6px !important;
-  box-shadow: var(--manga-shadow-sm) !important;
-  font-weight: 700;
-}
-body.light-theme .btn:active,
-body.light-theme .btn-download-compact:active,
-body.light-theme .btn-star:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 0px 0px 0px #111111 !important;
-}
-
-body.light-theme .btn-star.voted {
-  background-color: #FFD43B !important;
-  color: #111111 !important;
-  border-color: #111111 !important;
-}
-body.light-theme .btn-star.voted svg,
-body.light-theme .badge-star.voted svg {
-  fill: #111111 !important;
-  stroke: #111111 !important;
-}
-body.light-theme .badge-star.voted {
-  background-color: #FFD43B !important;
-  color: #111111 !important;
-  border: 2px solid #111111 !important;
-  box-shadow: var(--manga-shadow-sm) !important;
-}
-
-body.light-theme .input-field,
-body.light-theme .comment-textarea {
-  background-color: #FFFFFF !important;
-  color: #111111 !important;
-  border: 2px solid #111111 !important;
-  border-radius: 6px !important;
-  box-shadow: var(--manga-shadow-sm) !important;
-}
-
-body.light-theme .card-meta {
-  background-color: rgba(255, 140, 0, 0.16);
-  color: #111111;
-  border: 1.5px solid #111111;
-  border-radius: 4px;
-  font-weight: 700;
-}
-
-body.light-theme .bottom-nav {
-  background-color: #FFFFFF;
-  border-top: 2px solid #111111;
-  box-shadow: 0 -3px 0px #111111;
-}
-
-body.light-theme .nav-item.active {
-  background-color: var(--primary);
-  color: #111111;
-  border: 2px solid #111111;
-  box-shadow: var(--manga-shadow-sm);
-}
-body.light-theme .nav-item.active::before {
-  display: none;
-}
-
-body.light-theme .profile-header-new,
-body.light-theme .profile-menu-item {
-  background-color: #FFFFFF;
-  border-color: #111111;
-}
-
-body.light-theme .dialog-box,
-body.light-theme .side-drawer,
-body.light-theme .bottom-sheet {
-  background-color: #FFFFFF;
-  color: #111111;
-  border: 2px solid #111111;
-  box-shadow: var(--manga-shadow-lg);
-}
-
 
 
 /* ==========================================================
@@ -1751,238 +1478,6 @@ body.light-theme .badge-official {
    RESPONSIVE LAYOUT, COMMENT REPLIES, NOTIF UI, DROPZONE POLISH
    ========================================================== */
 
-/* 1. CLEAN WHITE / LIGHT-GRAY THEME (DEFAULT) */
-body.light-theme {
-  --bg-dark: #F2F3F5;
-  --bg-surface: #FFFFFF;
-  --bg-elevated: #EBEDF0;
-  --primary: #FF8C00;
-  --primary-hover: #E07B00;
-  --text-main: #18181B;
-  --text-muted: #5A606B;
-  --border-color: #D5DAE2;
-  --danger: #DC2626;
-  --success: #16A34A;
-  --info: #2563EB;
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
-}
-
-body.light-theme,
-body.light-theme .app-container {
-  background-color: var(--bg-dark) !important;
-  background-image: none !important;
-  color: var(--text-main) !important;
-}
-
-body.light-theme header {
-  background-color: #FFFFFF !important;
-  color: var(--text-main) !important;
-  border-bottom: 1px solid var(--border-color) !important;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05) !important;
-}
-body.light-theme header .logo {
-  color: var(--text-main) !important;
-}
-body.light-theme header .icon-btn,
-body.light-theme .header-btn {
-  background-color: #F2F3F5 !important;
-  color: #18181B !important;
-  border: 1px solid #D5DAE2 !important;
-  box-shadow: none !important;
-}
-body.light-theme header .icon-btn svg,
-body.light-theme .header-btn svg {
-  stroke: #18181B !important;
-}
-
-body.light-theme .search-container,
-body.light-theme .category-container {
-  background-color: #FFFFFF !important;
-  border-color: var(--border-color) !important;
-}
-body.light-theme .search-box {
-  background-color: #F2F3F5 !important;
-  border: 1px solid #D5DAE2 !important;
-  border-radius: 10px !important;
-  box-shadow: none !important;
-}
-
-body.light-theme .chip {
-  background-color: #FFFFFF !important;
-  color: #4B5563 !important;
-  border: 1px solid #D5DAE2 !important;
-  border-radius: 999px !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
-  font-weight: 500;
-}
-body.light-theme .chip:hover {
-  border-color: var(--primary) !important;
-  color: #18181B !important;
-  transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.07) !important;
-}
-body.light-theme .chip.active {
-  background-color: var(--primary) !important;
-  color: #000000 !important;
-  border-color: var(--primary) !important;
-  box-shadow: 0 3px 10px rgba(255, 140, 0, 0.25) !important;
-  font-weight: 600;
-}
-
-body.light-theme .card-compact-all,
-body.light-theme .card-vertical,
-body.light-theme .card-horizontal,
-body.light-theme .card-server-compact,
-body.light-theme .stat-box,
-body.light-theme .admin-queue-card,
-body.light-theme .feedback-card,
-body.light-theme .settings-accordion-card,
-body.light-theme .notif-card,
-body.light-theme .comment-item,
-body.light-theme .article-news-card,
-body.light-theme .dl-manager-card,
-body.light-theme .admin-stat-card,
-body.light-theme .admin-user-card,
-body.light-theme .sidebar-app-info-card {
-  background-color: #FFFFFF !important;
-  border: 1px solid #D5DAE2 !important;
-  border-radius: 12px !important;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05) !important;
-}
-
-body.light-theme .card-compact-all:hover,
-body.light-theme .card-vertical:hover,
-body.light-theme .card-server-compact:hover,
-body.light-theme .article-news-card:hover {
-  border-color: var(--primary) !important;
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08) !important;
-}
-
-body.light-theme .btn,
-body.light-theme .btn-download-compact,
-body.light-theme .btn-star {
-  border-radius: 8px !important;
-  box-shadow: none !important;
-  font-weight: 600;
-}
-body.light-theme .btn-primary,
-body.light-theme .btn-download-compact {
-  border: 1px solid #E67E00 !important;
-  color: #000000 !important;
-}
-body.light-theme .btn-secondary,
-body.light-theme .btn-star {
-  border: 1px solid #D5DAE2 !important;
-  background-color: #F8F9FA !important;
-  color: #374151 !important;
-}
-body.light-theme .btn-danger {
-  border: 1px solid #DC2626 !important;
-}
-body.light-theme .btn-success {
-  border: 1px solid #16A34A !important;
-}
-body.light-theme .btn:active,
-body.light-theme .btn-download-compact:active,
-body.light-theme .btn-star:active {
-  transform: scale(0.97) !important;
-}
-
-body.light-theme .btn-star.voted,
-body.light-theme .badge-star.voted {
-  background-color: rgba(245, 158, 11, 0.14) !important;
-  color: #B45309 !important;
-  border: 1px solid #F59E0B !important;
-  box-shadow: none !important;
-}
-body.light-theme .btn-star.voted svg,
-body.light-theme .badge-star.voted svg {
-  fill: #F59E0B !important;
-  stroke: #D97706 !important;
-}
-
-body.light-theme .input-field,
-body.light-theme .comment-textarea {
-  background-color: #FFFFFF !important;
-  color: #18181B !important;
-  border: 1px solid #CBD2DC !important;
-  border-radius: 8px !important;
-  box-shadow: none !important;
-}
-body.light-theme .input-field:focus,
-body.light-theme .comment-textarea:focus {
-  border-color: var(--primary) !important;
-}
-
-body.light-theme .card-meta {
-  background-color: rgba(255, 140, 0, 0.12);
-  color: #B45309;
-  border: 1px solid rgba(255, 140, 0, 0.35);
-  border-radius: 6px;
-  font-weight: 600;
-}
-
-body.light-theme #main-bottom-nav {
-  background-color: rgba(255, 255, 255, 0.96) !important;
-  backdrop-filter: blur(10px);
-  border-top: 1px solid #D5DAE2 !important;
-  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06) !important;
-}
-body.light-theme .bottom-nav-slider {
-  background: rgba(255, 140, 0, 0.14) !important;
-  border: 1px solid rgba(255, 140, 0, 0.35) !important;
-  box-shadow: none !important;
-}
-body.light-theme #main-bottom-nav .nav-item {
-  color: #64748B !important;
-}
-body.light-theme #main-bottom-nav .nav-item.active {
-  color: #D97706 !important;
-}
-
-body.light-theme .dialog-box,
-body.light-theme .side-drawer,
-body.light-theme .bottom-sheet {
-  background-color: #FFFFFF !important;
-  color: #18181B !important;
-  border: 1px solid #D5DAE2 !important;
-  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16) !important;
-}
-
-body.light-theme .profile-header-new,
-body.light-theme .profile-menu-item {
-  background-color: #FFFFFF !important;
-  border-color: #E2E8F0 !important;
-}
-body.light-theme .sidebar-info-code {
-  background: rgba(255, 140, 0, 0.14) !important;
-  color: #B45309 !important;
-  border: none !important;
-}
-body.light-theme .badge-status.checking {
-  background-color: #E5E7EB !important;
-  color: #374151 !important;
-  border: 1px solid #D1D5DB !important;
-}
-body.light-theme .badge-status.online {
-  background-color: #16A34A !important;
-  color: #FFFFFF !important;
-  border: none !important;
-}
-body.light-theme .badge-status.offline {
-  background-color: #F3F4F6 !important;
-  color: #6B7280 !important;
-  border: 1px solid #D1D5DB !important;
-}
-body.light-theme .badge-official {
-  border: none !important;
-}
-body.light-theme .article-cover-wrap {
-  border-bottom: 1px solid #E2E8F0 !important;
-}
-
 /* 2. UPLOAD FORM SHELL, DROPZONE FEEDBACK & RETRY BAR */
 .upload-form-shell {
   padding: 20px 20px 120px;
@@ -2311,4 +1806,685 @@ body.light-theme .article-cover-wrap {
   .articles-grid-layout {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
+}
+
+/* ==========================================================
+   UPGRADE v8: SISTEM TEMA BERBASIS CSS VARIABLES
+   - TEMA MANGA (DEFAULT): Kertas Krem, Tinta Hitam, Halftone,
+     Speed Lines, Panel Komik, Speech Bubble, Font Komik Anton
+   - TEMA GELAP (OPSI 2): Mode Gelap Bersih
+   ========================================================== */
+
+/* --- VARIABEL TEMA MANGA (DEFAULT) --- */
+:root,
+:root[data-theme="manga"],
+body.theme-manga {
+  --bg: #F4F1EA;
+  --bg-dark: #F4F1EA;
+  --surface: #FFFFFF;
+  --bg-surface: #FFFFFF;
+  --elevated: #FAF7F0;
+  --bg-elevated: #FAF7F0;
+  --ink: #111111;
+  --text-main: #111111;
+  --ink-muted: #3F3F46;
+  --text-muted: #3F3F46;
+  --accent: #FF8C00;
+  --primary: #FF8C00;
+  --accent-hover: #E07B00;
+  --primary-hover: #E07B00;
+  --border-color: #111111;
+  --danger: #D91E36;
+  --success: #15803D;
+  --info: #1D4ED8;
+
+  --panel-border: 2.5px solid #111111;
+  --panel-border-sm: 2px solid #111111;
+  --panel-radius: 4px;
+  --panel-radius-sm: 3px;
+  --shadow: 4px 4px 0px #111111;
+  --shadow-sm: 2px 2px 0px #111111;
+  --shadow-lg: 6px 6px 0px #111111;
+
+  --tone-dots: radial-gradient(rgba(17, 17, 17, 0.12) 1.15px, transparent 1.15px);
+  --tone-dots-soft: radial-gradient(rgba(17, 17, 17, 0.075) 1px, transparent 1px);
+  --tone-size: 10px 10px;
+  --speed-lines: repeating-linear-gradient(
+    -18deg,
+    rgba(17, 17, 17, 0.045) 0px,
+    rgba(17, 17, 17, 0.045) 1px,
+    transparent 1px,
+    transparent 11px
+  );
+
+  --font-display: 'Anton', 'Poppins', sans-serif;
+  --font-body: 'Poppins', sans-serif;
+  --display-tracking: 0.03em;
+  --icon-stroke-width: 2.3;
+  --bubble-bg: #FFFFFF;
+}
+
+/* --- VARIABEL TEMA GELAP (OPSI KEDUA) --- */
+:root[data-theme="dark"],
+body.theme-dark {
+  --bg: #161616;
+  --bg-dark: #161616;
+  --surface: #222222;
+  --bg-surface: #222222;
+  --elevated: #2C2C2C;
+  --bg-elevated: #2C2C2C;
+  --ink: #FFFFFF;
+  --text-main: #FFFFFF;
+  --ink-muted: #AAAAAA;
+  --text-muted: #AAAAAA;
+  --accent: #FF8C00;
+  --primary: #FF8C00;
+  --accent-hover: #E07B00;
+  --primary-hover: #E07B00;
+  --border-color: #3A3A3A;
+  --danger: #F44336;
+  --success: #4CAF50;
+  --info: #2196F3;
+
+  --panel-border: 1px solid #3A3A3A;
+  --panel-border-sm: 1px solid #3A3A3A;
+  --panel-radius: 12px;
+  --panel-radius-sm: 8px;
+  --shadow: none;
+  --shadow-sm: none;
+  --shadow-lg: 0 16px 36px rgba(0, 0, 0, 0.45);
+
+  --tone-dots: none;
+  --tone-dots-soft: none;
+  --tone-size: auto;
+  --speed-lines: none;
+
+  --font-display: 'Poppins', sans-serif;
+  --font-body: 'Poppins', sans-serif;
+  --display-tracking: 0;
+  --icon-stroke-width: 2;
+  --bubble-bg: #222222;
+}
+
+/* --- PENERAPAN VARIABEL TEMA GLOBAL (TANPA DUPLIKASI LAYOUT) --- */
+html, body, .app-container {
+  background-color: var(--bg);
+  background-image: var(--tone-dots);
+  background-size: var(--tone-size);
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+
+/* Preview kartu tema Manga di Pengaturan > Mode Warna */
+.theme-card.manga-card .theme-preview-box {
+  background-color: #F4F1EA;
+  background-image: radial-gradient(rgba(17, 17, 17, 0.16) 1px, transparent 1px);
+  background-size: 7px 7px;
+  border: 2px solid #111111;
+  border-radius: 4px;
+  box-shadow: 2px 2px 0px #111111;
+}
+.theme-card.manga-card .preview-line {
+  background: #111111;
+  height: 5px;
+  border-radius: 1px;
+}
+.theme-card.manga-card .preview-accent {
+  border: 2px solid #111111;
+  border-radius: 3px;
+  background: #FF8C00;
+}
+
+/* --- SEMUA KOMPONEN MENGGUNAKAN TOKEN VARIABEL TEMA --- */
+
+/* 1. Header & Speed Lines Tipis */
+body.theme-manga header,
+body.theme-manga #screen-splash {
+  background-color: var(--surface) !important;
+  background-image: var(--speed-lines), var(--tone-dots-soft) !important;
+  background-size: auto, var(--tone-size) !important;
+  color: var(--ink) !important;
+  border-bottom: 3px solid var(--ink) !important;
+  box-shadow: 0 3px 0 var(--ink);
+}
+body.theme-manga #screen-splash {
+  border-bottom: none !important;
+  box-shadow: none !important;
+  background-color: var(--bg) !important;
+}
+body.theme-manga header .logo {
+  font-family: var(--font-display);
+  letter-spacing: var(--display-tracking);
+  color: var(--ink) !important;
+  font-weight: 400;
+}
+
+/* 2. Area Sekunder dengan Screentone Halus (Search, Category Strip, Profile Stats, Admin Stats) */
+body.theme-manga .search-container,
+body.theme-manga .category-container,
+body.theme-manga .profile-stats-grid,
+body.theme-manga .admin-stats-grid {
+  background-color: var(--elevated) !important;
+  background-image: var(--tone-dots-soft) !important;
+  background-size: var(--tone-size) !important;
+  border-color: var(--ink) !important;
+}
+body.theme-manga .search-container {
+  border-bottom: 2px solid var(--ink) !important;
+}
+body.theme-manga .category-container {
+  border-bottom: 2.5px solid var(--ink) !important;
+}
+
+/* 3. Tipografi Display Komik untuk Judul & Tombol (Kontras Tinggi WCAG AA) */
+body.theme-manga h1,
+body.theme-manga h2,
+body.theme-manga h3,
+body.theme-manga h4,
+body.theme-manga .server-title-text,
+body.theme-manga .article-news-title,
+body.theme-manga .dl-manager-title,
+body.theme-manga .admin-stat-value,
+body.theme-manga .stat-box .val,
+body.theme-manga .sidebar-app-info-header {
+  font-family: var(--font-display);
+  letter-spacing: var(--display-tracking);
+  font-weight: 400;
+  color: var(--ink);
+}
+body.theme-manga h2.text-primary,
+body.theme-manga h3.text-primary {
+  color: #111111;
+  text-shadow: 1.5px 1.5px 0 rgba(255, 140, 0, 0.55);
+}
+
+/* 4. Ikon SVG Vektor Tinta Hitam Tebal Seragam */
+body.theme-manga .icon,
+body.theme-manga .chip svg,
+body.theme-manga .sheet-option svg,
+body.theme-manga .input-field svg,
+body.theme-manga .profile-menu-item svg,
+body.theme-manga .sidebar-section li svg,
+body.theme-manga .nav-item svg,
+body.theme-manga .btn-star svg,
+body.theme-manga .badge-star svg {
+  stroke-width: var(--icon-stroke-width) !important;
+}
+body.theme-manga .profile-menu-item svg,
+body.theme-manga .sidebar-section li svg,
+body.theme-manga .search-box svg {
+  color: var(--ink);
+}
+body.theme-manga .profile-menu-item.danger-menu svg {
+  color: var(--danger) !important;
+}
+
+/* 5. Garis Panel Komik & Hard Shadow untuk Semua Card & Container */
+.card-compact-all,
+.card-vertical,
+.card-horizontal,
+.card-server-compact,
+.article-news-card,
+.stat-box,
+.admin-stat-card,
+.admin-queue-card,
+.admin-user-card,
+.feedback-card,
+.settings-accordion-card,
+.notif-card,
+.dl-manager-card,
+.sidebar-app-info-card,
+.sidebar-section {
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow);
+  background-color: var(--surface);
+}
+body.theme-dark .sidebar-section,
+body.theme-dark .sidebar-app-info-card,
+body.theme-dark .notif-card {
+  background-color: var(--elevated);
+}
+
+body.theme-manga .card-compact-all:hover,
+body.theme-manga .card-vertical:hover,
+body.theme-manga .card-horizontal:hover,
+body.theme-manga .card-server-compact:hover,
+body.theme-manga .article-news-card:hover {
+  transform: translate(-1.5px, -1.5px);
+  box-shadow: 5.5px 5.5px 0px #111111 !important;
+  border-color: var(--ink) !important;
+}
+
+/* Bingkai Panel Hitam untuk Gambar Preview, Banner Server (468x60) & Avatar */
+body.theme-manga .card-img-wrapper,
+body.theme-manga .article-cover-wrap,
+body.theme-manga .server-banner-wrapper,
+body.theme-manga .detail-header-img-wrapper {
+  border: 2px solid var(--ink) !important;
+  border-radius: var(--panel-radius-sm) !important;
+  background-color: var(--elevated);
+}
+body.theme-manga .card-vertical .card-img-wrapper,
+body.theme-manga .article-cover-wrap,
+body.theme-manga .server-banner-wrapper {
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-radius: 0 !important;
+}
+body.theme-manga .detail-header-img-wrapper {
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-bottom: 3px solid var(--ink) !important;
+  border-radius: 0 !important;
+}
+body.theme-manga .avatar-container,
+body.theme-manga .comment-avatar,
+body.theme-manga .admin-user-avatar,
+body.theme-manga #detail-uploader-avatar,
+body.theme-manga .article-creator-mini-avatar {
+  border: 2.5px solid var(--ink) !important;
+  box-shadow: 2px 2px 0px var(--ink);
+}
+body.theme-manga .skeleton {
+  background: #E5E0D5;
+  background-image: linear-gradient(90deg, #E5E0D5 0px, #F4F1EA 40px, #E5E0D5 80px);
+}
+
+/* 6. Tombol Kotak Tinta Hitam + Efek Ditekan Menggeser ke Arah Bayangan */
+body.theme-manga .btn,
+body.theme-manga .btn-download-compact,
+body.theme-manga .btn-star,
+body.theme-manga .header-btn,
+body.theme-manga .icon-btn,
+body.theme-manga .chip,
+body.theme-manga .admin-verify-toggle,
+body.theme-manga .header-dl-pill,
+body.theme-manga .comment-reply-btn,
+body.theme-manga .comment-action-btn.danger,
+body.theme-manga .comment-reply-cancel-btn {
+  border: var(--panel-border-sm) !important;
+  border-radius: var(--panel-radius-sm) !important;
+  box-shadow: var(--shadow-sm) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease !important;
+}
+
+body.theme-manga .btn,
+body.theme-manga .btn-download-compact,
+body.theme-manga .chip,
+body.theme-manga .header-btn {
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  font-weight: 400;
+}
+
+body.theme-manga .btn-primary,
+body.theme-manga .btn-download-compact {
+  background-color: var(--accent) !important;
+  color: #111111 !important;
+  border: 2.5px solid #111111 !important;
+  box-shadow: 3px 3px 0px #111111 !important;
+}
+body.theme-manga .btn-primary svg,
+body.theme-manga .btn-download-compact svg {
+  stroke: #111111 !important;
+  color: #111111 !important;
+}
+
+body.theme-manga .btn-secondary,
+body.theme-manga .btn-star,
+body.theme-manga .chip,
+body.theme-manga .header-btn,
+body.theme-manga .icon-btn,
+body.theme-manga .admin-verify-toggle {
+  background-color: var(--surface) !important;
+  color: var(--ink) !important;
+}
+body.theme-manga .btn-danger {
+  background-color: var(--danger) !important;
+  color: #FFFFFF !important;
+}
+body.theme-manga .btn-success {
+  background-color: var(--success) !important;
+  color: #FFFFFF !important;
+}
+
+body.theme-manga .chip.active {
+  background-color: var(--accent) !important;
+  color: #111111 !important;
+  border: 2.5px solid #111111 !important;
+  box-shadow: 3px 3px 0px #111111 !important;
+}
+
+body.theme-manga .btn:active,
+body.theme-manga .btn-download-compact:active,
+body.theme-manga .btn-star:active,
+body.theme-manga .header-btn:active,
+body.theme-manga .icon-btn:active,
+body.theme-manga .chip:active,
+body.theme-manga .admin-verify-toggle:active,
+body.theme-manga .comment-reply-btn:active,
+body.theme-manga .comment-action-btn.danger:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 0px 0px 0px #111111 !important;
+}
+
+/* 7. Badge Ledakan Manga (Burst Accent) untuk Bintang Aktif & Label Status */
+body.theme-manga .card-meta {
+  background-color: var(--elevated);
+  background-image: var(--tone-dots-soft);
+  background-size: 6px 6px;
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+body.theme-manga .btn-star.voted,
+body.theme-manga .badge-star.voted {
+  position: relative;
+  background-color: var(--accent) !important;
+  color: #111111 !important;
+  border: 2px solid #111111 !important;
+  box-shadow: 2.5px 2.5px 0px #111111 !important;
+}
+body.theme-manga .btn-star.voted svg,
+body.theme-manga .badge-star.voted svg {
+  fill: #111111 !important;
+  stroke: #111111 !important;
+}
+body.theme-manga .btn-star.voted::after,
+body.theme-manga .badge-star.voted::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 14px;
+  height: 14px;
+  background: #111111;
+  clip-path: polygon(
+    50% 0%, 63% 26%, 95% 15%, 77% 44%,
+    100% 62%, 70% 68%, 74% 98%, 50% 78%,
+    26% 98%, 30% 68%, 0% 62%, 23% 44%,
+    5% 15%, 37% 26%
+  );
+  pointer-events: none;
+}
+
+body.theme-manga .feedback-badge.baru,
+body.theme-manga .notif-badge-icon,
+body.theme-manga .sidebar-dl-badge {
+  background-color: var(--accent) !important;
+  color: #111111 !important;
+  border: 2px solid #111111 !important;
+  border-radius: 3px !important;
+  box-shadow: 2px 2px 0px #111111;
+  font-weight: 800;
+}
+body.theme-manga .feedback-badge.baru {
+  background-color: var(--danger) !important;
+  color: #FFFFFF !important;
+}
+
+body.theme-manga .badge-status.online {
+  background-color: var(--success) !important;
+  color: #FFFFFF !important;
+  border: 1.5px solid #111111 !important;
+  border-radius: 3px;
+}
+body.theme-manga .badge-status.offline,
+body.theme-manga .badge-status.checking {
+  background-color: var(--elevated) !important;
+  color: var(--ink) !important;
+  border: 1.5px solid #111111 !important;
+  border-radius: 3px;
+}
+body.theme-manga .badge-official {
+  background: #111111 !important;
+  color: #FFFFFF !important;
+  border: 1.5px solid #111111 !important;
+  border-radius: 3px;
+}
+body.theme-manga .badge-dev {
+  background: var(--accent) !important;
+  color: #111111 !important;
+  border: 1.5px solid #111111 !important;
+  border-radius: 3px;
+}
+body.theme-manga .badge-user {
+  background: var(--surface) !important;
+  color: #111111 !important;
+  border: 1.5px solid #111111 !important;
+  border-radius: 3px;
+}
+
+/* 8. Komentar Gaya Balon Bicara (Speech Bubble) dengan Ekor Menuju Avatar */
+body.theme-manga .comment-item {
+  background-color: var(--elevated) !important;
+  background-image: var(--tone-dots-soft);
+  background-size: 8px 8px;
+  border: 2px solid var(--ink) !important;
+  border-radius: var(--panel-radius) !important;
+  box-shadow: 3px 3px 0px var(--ink) !important;
+}
+body.theme-manga .comment-text {
+  position: relative;
+  margin-top: 6px;
+  margin-left: 44px;
+  padding: 10px 13px !important;
+  background: var(--bubble-bg);
+  color: var(--ink) !important;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 2px 2px 0px var(--ink);
+  font-family: var(--font-body);
+}
+body.theme-manga .comment-text::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: 10px;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 8px 10px 4px;
+  border-color: transparent transparent #111111 transparent;
+}
+body.theme-manga .comment-text::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 12px;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 6px 8px 2.5px;
+  border-color: transparent transparent #FFFFFF transparent;
+}
+body.theme-manga .comment-replies-list {
+  border-left: 2.5px dashed var(--ink);
+}
+body.theme-manga .comment-reply-banner {
+  background: var(--accent);
+  color: #111111;
+  border: 2px solid #111111;
+  border-radius: 4px;
+  box-shadow: 2px 2px 0px #111111;
+}
+body.theme-manga .comment-reply-btn {
+  background: var(--surface) !important;
+  color: #111111 !important;
+}
+body.theme-manga .comment-action-btn.danger {
+  background: #FFF1F2 !important;
+  color: var(--danger) !important;
+}
+body.theme-manga .btn-send-comment {
+  border: 2.5px solid #111111 !important;
+  box-shadow: 2px 2px 0px #111111;
+  border-radius: 4px;
+}
+body.theme-manga .btn-send-comment:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 #111111;
+}
+
+/* 9. Form Input, Search Box, Sidebar, Dialog, Bottom Sheet & Bottom Nav */
+body.theme-manga .input-field,
+body.theme-manga .comment-textarea,
+body.theme-manga .search-box {
+  background-color: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 2px solid var(--ink) !important;
+  border-radius: var(--panel-radius-sm) !important;
+  box-shadow: 2px 2px 0px var(--ink) !important;
+}
+body.theme-manga .input-field:focus,
+body.theme-manga .comment-textarea:focus,
+body.theme-manga .search-box:focus-within {
+  border-color: var(--accent) !important;
+  box-shadow: 3px 3px 0px #111111 !important;
+}
+
+body.theme-manga .dialog-box,
+body.theme-manga .side-drawer,
+body.theme-manga .bottom-sheet {
+  background-color: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 3px solid var(--ink) !important;
+  border-radius: 6px !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+body.theme-manga .side-drawer {
+  border-radius: 0 !important;
+  border-top: none !important;
+  border-left: none !important;
+  border-bottom: none !important;
+  background-color: var(--bg) !important;
+  background-image: var(--tone-dots-soft) !important;
+  background-size: var(--tone-size) !important;
+}
+body.theme-manga .bottom-sheet {
+  border-bottom: none !important;
+  border-radius: 8px 8px 0 0 !important;
+}
+body.theme-manga .sidebar-app-info-card {
+  background-color: var(--surface) !important;
+  background-image: var(--tone-dots-soft) !important;
+  background-size: 8px 8px !important;
+}
+body.theme-manga .sidebar-info-code {
+  background: var(--accent) !important;
+  color: #111111 !important;
+  border: 1.5px solid #111111 !important;
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+body.theme-manga #main-bottom-nav {
+  background-color: var(--surface) !important;
+  border-top: 3px solid var(--ink) !important;
+  box-shadow: 0 -3px 0px var(--ink) !important;
+}
+body.theme-manga .bottom-nav-slider {
+  background: var(--accent) !important;
+  border: 2.5px solid #111111 !important;
+  border-radius: 4px !important;
+  box-shadow: 2px 2px 0px #111111 !important;
+}
+body.theme-manga #main-bottom-nav .nav-item {
+  color: #3F3F46 !important;
+}
+body.theme-manga #main-bottom-nav .nav-item.active {
+  color: #111111 !important;
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  font-weight: 400;
+}
+body.theme-manga #main-bottom-nav .nav-item.active svg {
+  stroke: #111111 !important;
+}
+
+/* 10. Profil, Upload Shell, Detail, & Panel Admin Konsisten dengan Manga */
+body.theme-manga .profile-header-new,
+body.theme-manga .profile-menu-item {
+  background-color: var(--surface) !important;
+  border-color: var(--ink) !important;
+  color: var(--ink) !important;
+}
+body.theme-manga .profile-menu-item.active {
+  background-color: rgba(255, 140, 0, 0.2) !important;
+  border-left: 5px solid var(--ink) !important;
+  color: #111111 !important;
+  font-weight: 700;
+}
+body.theme-manga .profile-left-col,
+body.theme-manga .profile-right-col .profile-content-section.active,
+body.theme-manga .upload-form-shell {
+  border: var(--panel-border) !important;
+  border-radius: var(--panel-radius) !important;
+  box-shadow: var(--shadow) !important;
+  background-color: var(--surface) !important;
+}
+body.theme-manga #screen-detail-container,
+body.theme-manga #screen-article-container,
+body.theme-manga .detail-content-area {
+  background-color: var(--bg) !important;
+  background-image: var(--tone-dots) !important;
+  background-size: var(--tone-size) !important;
+}
+body.theme-manga .detail-close-btn {
+  background: var(--surface) !important;
+  color: #111111 !important;
+  border: 2.5px solid #111111 !important;
+  border-radius: 4px !important;
+  box-shadow: 2px 2px 0px #111111;
+}
+body.theme-manga .detail-close-btn svg {
+  stroke: #111111 !important;
+}
+body.theme-manga .dl-manager-bar-track {
+  border: 2px solid #111111;
+  border-radius: 3px;
+  background: var(--elevated);
+}
+body.theme-manga .dl-btn-downloading {
+  background-color: var(--surface) !important;
+  color: #111111 !important;
+  border: 2.5px solid #111111 !important;
+}
+body.theme-manga .dl-progress-fill {
+  opacity: 0.4;
+}
+body.theme-manga .notif-card.unread {
+  background: #FFF7EB !important;
+  border-left: 5px solid var(--accent) !important;
+}
+body.theme-manga .theme-card,
+body.theme-manga .lang-card {
+  border: 2px solid #111111 !important;
+  border-radius: 4px !important;
+  box-shadow: 2px 2px 0px #111111;
+  background: var(--surface) !important;
+  color: #111111 !important;
+}
+body.theme-manga .theme-card.active,
+body.theme-manga .lang-card.active {
+  background: rgba(255, 140, 0, 0.2) !important;
+  border: 2.5px solid #111111 !important;
+  box-shadow: 3px 3px 0px #111111 !important;
+  color: #111111 !important;
+}
+body.theme-manga .theme-radio {
+  border-color: #111111 !important;
+}
+body.theme-manga .theme-card.active .theme-radio::after {
+  background: #111111 !important;
+}
+body.theme-manga .admin-verify-toggle.is-verified {
+  background: #111111 !important;
+  color: #FFFFFF !important;
+  border-color: #111111 !important;
 }
