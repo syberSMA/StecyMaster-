@@ -226,6 +226,14 @@
             <input type="number" id="edit-server-port" class="input-field text-selectable" style="padding:10px; font-size:12px; margin-bottom:0;" placeholder="19132">
           </div>
         </div>
+        <div style="margin-top:8px;">
+          <label class="form-label" style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:4px;">
+            <span>Deskripsi Singkat Server (Maks 100 kar):</span>
+            <span id="edit-server-short-desc-counter" style="color:var(--text-muted);">0/100</span>
+          </label>
+          <textarea id="edit-server-short-desc" rows="2" maxlength="100" class="input-field text-selectable" placeholder="Survival, Zombie, dan minigames" style="padding:8px 10px; font-size:12px; min-height:48px; resize:none; margin-bottom:2px;" oninput="window.handleServerShortDescInput(this, 'edit-server-short-desc-counter', 'edit-server-short-desc-err')"></textarea>
+          <div id="edit-server-short-desc-err" class="auth-field-error"></div>
+        </div>
       </div>
       
       <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Deskripsi Item:</label>
@@ -308,8 +316,18 @@
         <button class="btn btn-primary" style="flex:1;" id="btn-submit-feedback" onclick="window.submitFeedback()">Kirim Laporan</button>
       </div>
       <div class="feedback-email-fallback">
-        Atau kirim langsung ke email:
-        <a href="mailto:cs.stecymaster@gmail.com">cs.stecymaster@gmail.com</a>
+        <div class="feedback-email-label">Atau kirim langsung ke email</div>
+        <div class="feedback-email-address">cs.stecymaster@gmail.com</div>
+        <div class="feedback-email-actions">
+          <button type="button" id="btn-copy-feedback-email" class="btn btn-secondary feedback-email-btn" onclick="window.copyFeedbackEmail()">
+            <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="copy-feedback-email-label">Salin Email</span>
+          </button>
+          <a href="mailto:cs.stecymaster@gmail.com?subject=Feedback%20%2F%20Lapor%20Bug%20StecyMaster" class="btn btn-secondary feedback-email-btn">
+            <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+            <span>Buka Email</span>
+          </a>
+        </div>
       </div>
     </div>
   </div>
@@ -366,21 +384,67 @@
   </div>
 
   
-  <!-- MODAL BACA ARTIKEL / BERITA (TANPA TOMBOL DOWNLOAD) -->
-  <div id="screen-article-container" style="position:fixed; inset:0; background:var(--bg-dark); z-index:520; overflow-y:auto; display:none; flex-direction:column;">
-    <div style="position:relative; width:100%; max-height:260px; background:var(--bg-elevated); overflow:hidden; flex-shrink:0; display:flex; align-items:center; justify-content:center; border-bottom:1px solid var(--border-color);">
-      <button class="detail-close-btn" onclick="window.closeArticleReader()">
-        <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-      </button>
-      <img id="article-reader-img" src="" alt="Sampul Artikel" style="width:100%; height:240px; object-fit:cover;">
-    </div>
-    <div style="padding:20px; padding-bottom:110px; max-width:800px; margin:0 auto; width:100%;">
-      <span class="card-meta cat-badge cat-artikel" style="margin-bottom:8px;">Artikel &amp; Berita MCPE</span>
-      <h2 id="article-reader-title" class="font-bold text-main text-selectable" style="font-size:21px; line-height:1.35; margin-bottom:12px;"></h2>
-      <div id="article-reader-body" class="text-selectable" style="font-size:14px; color:var(--text-main); line-height:1.7; margin-bottom:20px;"></div>
-      <div id="article-reader-source-wrap" style="padding:12px 14px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color); font-size:12px; color:var(--text-muted);">
-        <div style="font-weight:700; color:var(--text-main); margin-bottom:4px;">Sumber Referensi:</div>
-        <a id="article-reader-source-link" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--primary); word-break:break-all; text-decoration:underline;"></a>
+  <!-- HALAMAN BACA ARTIKEL / BERITA (CARD HEADER, ISI, AKSI & KOMENTAR) -->
+  <div id="screen-article-container" class="article-reader-overlay">
+    <div class="article-reader-shell">
+      <div class="article-reader-topbar">
+        <button type="button" class="header-btn" aria-label="Kembali" onclick="window.closeArticleReader()">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
+        <div class="article-reader-topbar-title">Artikel &amp; Berita</div>
+        <div style="width:44px;"></div>
+      </div>
+
+      <!-- a) KARTU HEADER ARTIKEL -->
+      <div class="article-header-card">
+        <div class="article-hero-wrap">
+          <img id="article-reader-img" src="" alt="Sampul Artikel" class="article-hero-img">
+        </div>
+        <div class="article-header-body">
+          <span class="card-meta cat-badge cat-artikel" style="margin-bottom:8px;">Artikel &amp; Berita MCPE</span>
+          <h1 id="article-reader-title" class="article-hero-title text-selectable"></h1>
+          <div id="article-reader-meta" class="article-meta-row"></div>
+        </div>
+      </div>
+
+      <!-- b) KARTU ISI ARTIKEL -->
+      <div class="article-body-card">
+        <div id="article-reader-body" class="article-prose text-selectable"></div>
+        <div id="article-reader-source-wrap" class="article-source-box">
+          <div style="font-weight:700; color:var(--text-main); margin-bottom:4px;">Sumber Referensi:</div>
+          <a id="article-reader-source-link" href="#" target="_blank" rel="noopener noreferrer" class="article-source-link"></a>
+        </div>
+      </div>
+
+      <!-- c) KARTU AKSI -->
+      <div class="article-actions-card">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="window.shareCurrentArticle()">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>Bagikan</span>
+        </button>
+        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="window.closeArticleReader()">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          <span>Kembali</span>
+        </button>
+      </div>
+
+      <!-- d) KARTU KOMENTAR ARTIKEL -->
+      <div class="article-comments-card">
+        <h3 class="detail-section-title" style="font-size:17px; margin-bottom:10px;">Komentar Artikel</h3>
+        <div id="article-comment-form-wrap">
+          <textarea id="article-comment-input" rows="2" class="comment-textarea text-selectable" placeholder="Tulis komentar tentang artikel ini..." maxlength="160" oninput="window.updateCommentCounter('article-comment-input', 'article-comment-counter')"></textarea>
+          <div class="flex justify-between items-center" style="margin-top:6px;">
+            <span id="article-comment-counter" style="font-size:11px; color:var(--text-muted);">0/160</span>
+            <button type="button" class="btn-send-comment" onclick="window.postArticleComment()" title="Kirim">
+              <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="article-comment-login-prompt" class="hidden" style="text-align:center; padding:12px; background:var(--bg-elevated); border-radius:6px; border:1px solid var(--border-color); margin-bottom:10px;">
+          <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Silakan masuk untuk memberikan komentar.</p>
+          <button type="button" class="btn btn-primary" style="width:auto; padding:7px 16px; font-size:12px;" onclick="window.closeArticleReader(); window.switchScreen('screen-login');">Masuk / Daftar</button>
+        </div>
+        <div id="article-comments-list" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;"></div>
       </div>
     </div>
   </div>
@@ -587,7 +651,7 @@
 
         <!-- Password -->
         <div class="auth-field-group">
-          <input type="password" id="auth-password" class="input-field text-selectable" data-i18n="pass_placeholder" placeholder="Password (Min 6)" autocomplete="current-password" oninput="window.onAuthPasswordInput(this.value)">
+          <input type="password" id="auth-password" class="input-field text-selectable" data-i18n="pass_placeholder" placeholder="Password (Min 8)" autocomplete="current-password" oninput="window.onAuthPasswordInput(this.value)">
           <div id="auth-password-strength" class="auth-strength-wrap hidden">
             <div class="auth-strength-track"><div id="auth-strength-bar" class="auth-strength-bar"></div></div>
             <span id="auth-strength-label" class="auth-strength-label"></span>
@@ -855,7 +919,7 @@
 
                 <label class="form-label" style="display:block; text-align:left; font-size:11px; color:var(--text-muted); margin-bottom:6px;" data-i18n="change_pass">Ganti Password (Hanya via Email):</label>
                 <input type="password" id="input-old-password" class="input-field text-selectable" data-i18n="old_pass" placeholder="Password Lama" style="padding:10px; font-size:12px; margin-bottom:8px;">
-                <input type="password" id="input-new-password" class="input-field text-selectable" data-i18n="new_pass" placeholder="Password Baru (Min 6)" style="padding:10px; font-size:12px; margin-bottom:8px;">
+                <input type="password" id="input-new-password" class="input-field text-selectable" data-i18n="new_pass" placeholder="Password Baru (Min 8)" style="padding:10px; font-size:12px; margin-bottom:8px;">
                 <input type="password" id="input-confirm-password" class="input-field text-selectable" data-i18n="confirm_pass" placeholder="Konfirmasi Password Baru" style="padding:10px; font-size:12px; margin-bottom:10px;">
                 <button class="btn btn-secondary" style="padding:10px; font-size:12px; border-color:var(--danger); color:var(--danger);" onclick="window.changeUserPassword()" data-i18n="update_pass">Update Password</button>
             </div>
@@ -887,6 +951,13 @@
       <div id="wrapper-title-server" class="hidden">
         <label class="form-label" data-i18n="lbl_server_name">Nama Server*</label>
         <input type="text" id="add-server-name" class="input-field text-selectable" placeholder="Masukkan nama server...">
+
+        <label class="form-label" style="display:flex; justify-content:space-between; align-items:center;">
+          <span>Deskripsi Singkat Server <span style="font-weight:normal; font-size:10px; color:var(--text-muted);">(Opsional, maks 2 baris)</span></span>
+          <span id="add-server-short-desc-counter" style="font-size:11px; color:var(--text-muted); font-weight:600;">0/100</span>
+        </label>
+        <textarea id="add-server-short-desc" rows="2" maxlength="100" class="input-field text-selectable" placeholder="Survival, Zombie, dan minigames" style="min-height:54px; resize:none; margin-bottom:6px;" oninput="window.handleServerShortDescInput(this, 'add-server-short-desc-counter', 'add-server-short-desc-err')"></textarea>
+        <div id="add-server-short-desc-err" class="auth-field-error" style="margin-bottom:10px;"></div>
         
         <label class="form-label" data-i18n="lbl_server_loc">Negara / Lokasi Server*</label>
         <div class="input-field flex items-center justify-between" onclick="window.openCountrySheet()" style="cursor:pointer; margin-bottom:15px;">
