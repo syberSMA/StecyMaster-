@@ -112,80 +112,6 @@ async function markItemBrokenInDb(itemId, reason) {
   } catch {}
 }
 
-const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || 'AIzaSyDKAeiozNSKsrt2m91D0utim2VvddzE-cw';
-const DOWNLOAD_DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 jam per user per item
-
-async function verifyUserUidFromRequest(req) {
-  const authHeader = req.headers.authorization || '';
-  let idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  if (!idToken && typeof req.query?.token === 'string') {
-    idToken = req.query.token.trim();
-  }
-  if (!idToken) return null;
-  try {
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken })
-      }
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data?.users?.[0]?.localId || null;
-  } catch {
-    return null;
-  }
-}
-
-async function recordVerifiedDownload(req, itemId) {
-  const dbUrl = process.env.FIREBASE_DATABASE_URL || 'https://stetecymasterfire-default-rtdb.asia-southeast1.firebasedatabase.app';
-  const dbSecret = process.env.FIREBASE_DB_SECRET || '';
-  if (!itemId || !dbSecret) return;
-
-  const cleanId = String(itemId).replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!cleanId) return;
-
-  const uid = await verifyUserUidFromRequest(req);
-  if (!uid) return; // Hanya hitung unduhan dari akun terverifikasi
-
-  const authQ = `?auth=${encodeURIComponent(dbSecret)}`;
-  const isStatic = cleanId.startsWith('git_');
-
-  try {
-    // 1. Semua user login (termasuk pemilik item) dihitung; tetap dibatasi 1x/user/item/24 jam
-    // 2. Cek deduplikasi 24 jam di downloads/{itemId}/{uid}
-    const dedupUrl = `${dbUrl}/downloads/${cleanId}/${encodeURIComponent(uid)}.json${authQ}`;
-    const prevRes = await fetch(dedupUrl);
-    const now = Date.now();
-    if (prevRes.ok) {
-      const prevVal = await prevRes.json();
-      const prevTs = typeof prevVal === 'number' ? prevVal : Number(prevVal?.at || 0);
-      if (prevTs && (now - prevTs < DOWNLOAD_DEDUP_WINDOW_MS)) {
-        return; // Sudah dihitung dalam 24 jam terakhir
-      }
-    }
-
-    // 3. Catat timestamp unduhan baru & naikkan downloadCount di sisi server
-    await fetch(dedupUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ at: now })
-    });
-
-    const incPath = isStatic
-      ? `${dbUrl}/downloads_static/${cleanId}.json${authQ}`
-      : `${dbUrl}/items_public/${cleanId}.json${authQ}`;
-
-    await fetch(incPath, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ downloadCount: { '.sv': { increment: 1 } } })
-    });
-  } catch {}
-}
-
 async function resolveMediaFireDirectUrl(pageUrl, signal) {
   const pageRes = await fetch(pageUrl, {
     signal,
@@ -425,7 +351,6 @@ export default async function handler(req, res) {
         res.status(200);
         if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
-        recordVerifiedDownload(req, itemId).catch(() => {});
         res.write(Buffer.from(firstRead.value));
         while (true) {
           const { done, value } = await reader.read();
@@ -461,7 +386,6 @@ export default async function handler(req, res) {
       res.setHeader('Content-Length', String(fileBuffer.length));
       res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Disposition');
       clearTimeout(timeoutId);
-      await recordVerifiedDownload(req, itemId);
       return res.status(200).send(fileBuffer);
     }
   } catch (error) {
