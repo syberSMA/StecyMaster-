@@ -2181,7 +2181,7 @@ function handleDbError(context, err) {
     }
 }
 
-const BADGE_PRIORITY = ['official', 'dev', 'tier3', 'verified', 'tier2', 'tier1'];
+const BADGE_PRIORITY = ['official', 'dev', 'tier3', 'tier2', 'tier1'];
 
 function getBadgeMeta(badgeId) {
     const t1 = badgeTierConfig.tier1 || 11;
@@ -2321,13 +2321,11 @@ function getUserOwnedBadges(pData) {
     if (!pData || typeof pData !== 'object') return owned;
     const rawBadges = (pData.badges && typeof pData.badges === 'object') ? pData.badges : {};
     Object.keys(rawBadges).forEach(k => {
-        if (rawBadges[k] === true) owned[k] = true;
+        if (k !== 'verified' && rawBadges[k] === true) owned[k] = true;
     });
-    if (pData.verified === true) owned.verified = true;
     const r = String(pData.role || '').toLowerCase();
     if (r === 'official' || r === 'system') owned.official = true;
     if (r === 'admin' || r === 'dev') owned.dev = true;
-    // Graceful fallback untuk akun lama yang masih punya creator=true sebelum migrasi
     if (pData.creator === true && !owned.tier1 && !owned.tier2 && !owned.tier3) {
         const cnt = Number(pData.approvedCount) || 0;
         if (cnt >= (badgeTierConfig.tier3 || 30)) owned.tier3 = true;
@@ -2341,7 +2339,7 @@ function resolveEquippedBadgeId(pData) {
     if (!pData || typeof pData !== 'object') return null;
     const owned = getUserOwnedBadges(pData);
     if (pData.equippedBadge === '') return null;
-    if (pData.equippedBadge && owned[pData.equippedBadge]) {
+    if (pData.equippedBadge && pData.equippedBadge !== 'verified' && owned[pData.equippedBadge]) {
         return pData.equippedBadge;
     }
     for (const bid of BADGE_PRIORITY) {
@@ -2351,8 +2349,11 @@ function resolveEquippedBadgeId(pData) {
 }
 
 function renderEquippedBadgeForProfile(pData, size = 'sm') {
+    if (!pData || typeof pData !== 'object') return '';
+    const verHtml = pData.verified === true ? renderSingleBadgeSVG('verified', size) : '';
     const bid = resolveEquippedBadgeId(pData);
-    return bid ? renderSingleBadgeSVG(bid, size) : '';
+    const eqHtml = bid ? renderSingleBadgeSVG(bid, size) : '';
+    return verHtml + eqHtml;
 }
 
 function formatShortDateOnly(val) {
@@ -2365,69 +2366,113 @@ function formatShortDateOnly(val) {
     }
 }
 
-function renderCreatorJourneyAndCollection(pData) {
-    if (!pData) return;
-    const approvedCount = Math.max(0, Number(pData.approvedCount) || 0);
+const LOCK_MINI_SVG = `<span class="badge-lock-mini" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>`;
+
+window.toggleProfileBadgeAccordion = () => {
+    const card = document.getElementById('profile-badge-card');
+    const btn = document.getElementById('btn-toggle-badge-drawer');
+    const exp = document.getElementById('profile-badge-expanded');
+    if (!card) return;
+    const isOpen = card.classList.toggle('is-open');
+    if (btn) btn.setAttribute('aria-expanded', String(isOpen));
+    if (exp) exp.setAttribute('aria-hidden', String(!isOpen));
+};
+
+function getTierClaimState(pData) {
+    const approvedCount = Math.max(0, Number(pData?.approvedCount) || 0);
     const owned = getUserOwnedBadges(pData);
-    const equippedId = resolveEquippedBadgeId(pData);
     const t1 = badgeTierConfig.tier1 || 11;
     const t2 = badgeTierConfig.tier2 || 21;
     const t3 = badgeTierConfig.tier3 || 30;
+    const tiers = [
+        { id: 'tier1', label: 'Tingkat 1', req: t1, prevOk: true },
+        { id: 'tier2', label: 'Tingkat 2', req: t2, prevOk: !!owned.tier1 },
+        { id: 'tier3', label: 'Tingkat 3', req: t3, prevOk: !!owned.tier2 }
+    ].map(t => ({
+        ...t,
+        claimed: !!owned[t.id],
+        claimable: !owned[t.id] && t.prevOk && approvedCount >= t.req
+    }));
+    return { approvedCount, owned, tiers };
+}
 
-    // Progress bar menuju target tingkat berikutnya yang belum diklaim
-    const nextTarget = !owned.tier1 ? t1 : (!owned.tier2 ? t2 : t3);
-    const pct = Math.min(100, Math.round((approvedCount / nextTarget) * 100));
-    const pill = document.getElementById('creator-journey-progress-pill');
-    const bar = document.getElementById('creator-journey-bar');
-    if (pill) pill.textContent = `${approvedCount}/${nextTarget} disetujui`;
-    if (bar) bar.style.width = `${pct}%`;
+function renderCreatorJourneyAndCollection(pData) {
+    if (!pData) return;
+    const { approvedCount, owned, tiers } = getTierClaimState(pData);
+    const equippedId = resolveEquippedBadgeId(pData);
 
-    const stepper = document.getElementById('creator-journey-stepper');
-    if (stepper) {
-        const tiers = [
-            { id: 'tier1', label: 'Tingkat 1', req: t1, prevOk: true },
-            { id: 'tier2', label: 'Tingkat 2', req: t2, prevOk: !!owned.tier1 },
-            { id: 'tier3', label: 'Tingkat 3', req: t3, prevOk: !!owned.tier2 }
-        ];
-        stepper.innerHTML = tiers.map(t => {
-            const isClaimed = !!owned[t.id];
-            const canClaim = !isClaimed && t.prevOk && approvedCount >= t.req;
-            const cls = isClaimed ? 'claimed' : (canClaim ? 'claimable' : 'locked');
-            const actionHtml = isClaimed
-                ? `<span style="font-size:10px; font-weight:700; color:var(--success);">Dimiliki</span>`
-                : (canClaim
-                    ? `<button type="button" id="btn-claim-${t.id}" class="btn btn-primary btn-claim-tier" onclick="window.claimTierBadge('${t.id}')">Klaim</button>`
-                    : `<span class="journey-step-req">${t.req} item</span>`);
-            return `<div class="journey-step ${cls}">
-                ${renderSingleBadgeSVG(t.id, 'md')}
-                <span class="journey-step-label">${t.label}</span>
-                ${actionHtml}
-            </div>`;
-        }).join('');
-    }
-
-    // Koleksi Badge Grid
+    // Baris atas: "Dipakai: [nama]" atau "Belum dipakai"
     const eqLabel = document.getElementById('profile-equipped-label');
     if (eqLabel) {
         const eqMeta = equippedId ? getBadgeMeta(equippedId) : null;
-        eqLabel.textContent = eqMeta ? `Dipakai: ${eqMeta.short}` : 'Tidak dipakai';
+        eqLabel.textContent = eqMeta ? `Dipakai: ${eqMeta.short}` : 'Belum dipakai';
     }
-    const grid = document.getElementById('profile-badge-grid');
-    if (grid) {
-        const displayOrder = ['tier1', 'tier2', 'tier3', 'verified', 'official', 'dev'];
-        grid.innerHTML = displayOrder
-            .filter(bid => (bid === 'official' || bid === 'dev') ? !!owned[bid] : true)
-            .map(bid => {
-                const meta = getBadgeMeta(bid);
-                const isOwned = !!owned[bid];
-                const isEq = equippedId === bid;
-                return `<button type="button" class="badge-grid-item ${isOwned ? '' : 'locked'} ${isEq ? 'equipped' : ''}" onclick="window.openBadgeDetailSheet('${bid}')">
-                    ${isEq ? '<span class="badge-equipped-tag">Dipakai</span>' : ''}
-                    ${renderSingleBadgeSVG(bid, 'md')}
-                    <span class="badge-grid-name">${escapeHtml(meta.short)}</span>
-                    ${!isOwned ? `<span class="badge-grid-req">${escapeHtml(meta.req)}</span>` : ''}
-                </button>`;
-            }).join('');
+
+    // Baris tengah: 3 ikon badge kecil sejajar (tanpa kotak besar, cincin oranye jika dipakai, gembok jika terkunci)
+    const iconsRow = document.getElementById('profile-badge-icons-row');
+    if (iconsRow) {
+        iconsRow.innerHTML = tiers.map(t => {
+            const isEq = equippedId === t.id;
+            const cls = [
+                'badge-icon-pill',
+                t.id === 'tier3' ? 'tier3-pill' : '',
+                t.claimed ? '' : 'is-locked',
+                isEq ? 'is-equipped' : ''
+            ].filter(Boolean).join(' ');
+            return `<button type="button" class="${cls}" aria-label="${escapeHtml(t.label)}" onclick="window.openBadgeDetailSheet('${t.id}')">
+                ${renderSingleBadgeSVG(t.id, 'md')}
+                ${!t.claimed ? LOCK_MINI_SVG : ''}
+            </button>`;
+        }).join('');
+    }
+
+    // Baris bawah: progress bar tipis menuju tingkat berikutnya + tombol Klaim kecil bila siap
+    const nextTier = tiers.find(t => !t.claimed) || tiers[tiers.length - 1];
+    const allClaimed = tiers.every(t => t.claimed);
+    const claimableTier = tiers.find(t => t.claimable);
+    const pct = allClaimed ? 100 : Math.min(100, Math.round((approvedCount / nextTier.req) * 100));
+
+    const bar = document.getElementById('profile-badge-progress-bar');
+    const caption = document.getElementById('profile-badge-progress-text');
+    const quickClaimBtn = document.getElementById('btn-badge-quick-claim');
+    if (bar) bar.style.width = `${pct}%`;
+    if (caption) {
+        caption.textContent = allClaimed
+            ? `Semua tingkat terbuka (${approvedCount} item disetujui)`
+            : `${approvedCount}/${nextTier.req} item disetujui menuju ${nextTier.label}`;
+    }
+    if (quickClaimBtn) {
+        if (claimableTier) {
+            quickClaimBtn.classList.remove('hidden');
+            quickClaimBtn.textContent = 'Klaim';
+            quickClaimBtn.onclick = () => window.claimTierBadge(claimableTier.id);
+        } else {
+            quickClaimBtn.classList.add('hidden');
+            quickClaimBtn.onclick = null;
+        }
+    }
+
+    // Isi accordion (default tertutup): 3 tingkat + Official/Dev jika dimiliki (tanpa Verified)
+    const expInner = document.getElementById('profile-badge-expanded-inner');
+    if (expInner) {
+        const extraOwned = ['official', 'dev'].filter(id => !!owned[id]);
+        const allList = [...tiers.map(t => t.id), ...extraOwned];
+        expInner.innerHTML = allList.map(bid => {
+            const meta = getBadgeMeta(bid);
+            const isOwned = !!owned[bid];
+            const isEq = equippedId === bid;
+            const tObj = tiers.find(t => t.id === bid);
+            const statusText = isEq
+                ? 'Sedang dipakai'
+                : (isOwned ? 'Dimiliki' : (tObj && tObj.claimable ? 'Siap diklaim' : `Terkunci • ${meta.req}`));
+            return `<div class="badge-exp-row ${isOwned ? '' : 'is-locked'} ${isEq ? 'is-equipped' : ''}" onclick="window.openBadgeDetailSheet('${bid}')">
+                ${renderSingleBadgeSVG(bid, 'md')}
+                <div class="badge-exp-info">
+                    <div class="badge-exp-name">${escapeHtml(meta.name)}</div>
+                    <div class="badge-exp-sub">${escapeHtml(statusText)}</div>
+                </div>
+            </div>`;
+        }).join('');
     }
 }
 
@@ -2436,10 +2481,11 @@ window.claimTierBadge = async (tierId) => {
     if (!currentUser || isClaimingBadge) return;
     if (!['tier1', 'tier2', 'tier3'].includes(tierId)) return;
     isClaimingBadge = true;
-    const btn = document.getElementById(`btn-claim-${tierId}`);
-    if (btn) { btn.disabled = true; btn.textContent = '...'; }
+    const qBtn = document.getElementById('btn-badge-quick-claim');
+    if (qBtn) { qBtn.disabled = true; qBtn.textContent = '...'; }
     try {
         await set(ref(db, `profiles/${currentUser.uid}/badges/${tierId}`), true);
+        window.closeBadgeDetailSheet();
         const meta = getBadgeMeta(tierId);
         const prevEl = document.getElementById('badge-congrats-preview');
         const titleEl = document.getElementById('badge-congrats-title');
@@ -2459,17 +2505,20 @@ window.claimTierBadge = async (tierId) => {
         handleDbError('claimTierBadge', err);
     } finally {
         isClaimingBadge = false;
-        if (btn) { btn.disabled = false; btn.textContent = 'Klaim'; }
+        if (qBtn) { qBtn.disabled = false; qBtn.textContent = 'Klaim'; }
     }
 };
 
 window.openBadgeDetailSheet = (badgeId) => {
+    if (badgeId === 'verified') return;
     const meta = getBadgeMeta(badgeId);
     if (!meta || !currentUser) return;
     activeBadgeSheetId = badgeId;
     const pData = allProfilesMap[currentUser.uid] || {};
-    const owned = getUserOwnedBadges(pData);
+    const { owned, tiers } = getTierClaimState(pData);
     const isOwned = !!owned[badgeId];
+    const tObj = tiers.find(t => t.id === badgeId);
+    const isClaimable = !isOwned && !!(tObj && tObj.claimable);
     const eqId = resolveEquippedBadgeId(pData);
     const isEq = eqId === badgeId;
 
@@ -2482,15 +2531,22 @@ window.openBadgeDetailSheet = (badgeId) => {
     if (iconEl) iconEl.innerHTML = renderSingleBadgeSVG(badgeId, 'lg');
     if (nameEl) nameEl.textContent = meta.name;
     if (descEl) descEl.textContent = meta.desc;
-    if (reqEl) reqEl.textContent = `Syarat: ${meta.req}`;
+    const statusLabel = isEq ? 'Sedang dipakai' : (isOwned ? 'Dimiliki' : (isClaimable ? 'Siap diklaim' : 'Terkunci'));
+    if (reqEl) reqEl.textContent = `Syarat: ${meta.req} • Status: ${statusLabel}`;
+
     if (actBtn) {
-        if (!isOwned) {
-            actBtn.classList.add('hidden');
-        } else {
+        if (isClaimable) {
+            actBtn.classList.remove('hidden');
+            actBtn.textContent = 'Klaim';
+            actBtn.className = 'btn btn-primary';
+            actBtn.onclick = () => window.claimTierBadge(badgeId);
+        } else if (isOwned) {
             actBtn.classList.remove('hidden');
             actBtn.textContent = isEq ? 'Lepas' : 'Pakai';
             actBtn.className = isEq ? 'btn btn-danger' : 'btn btn-primary';
             actBtn.onclick = () => window.equipBadge(isEq ? '' : badgeId);
+        } else {
+            actBtn.classList.add('hidden');
         }
     }
     document.getElementById('badge-sheet-overlay')?.classList.add('active');
@@ -2709,8 +2765,20 @@ function renderAdminBadgesModalList(targetUid) {
     if (!cont || !pData) return;
     const owned = getUserOwnedBadges(pData);
     const eqId = resolveEquippedBadgeId(pData);
-    const allIds = ['tier1', 'tier2', 'tier3', 'verified', 'official', 'dev'];
-    cont.innerHTML = allIds.map(bid => {
+    const isVer = pData.verified === true;
+    const verRow = `<div class="admin-badge-row">
+        <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+            ${renderSingleBadgeSVG('verified', 'sm')}
+            <div style="min-width:0;">
+                <div style="font-size:12px; font-weight:700; color:var(--text-main);">Status Verified</div>
+                <div style="font-size:10px; color:var(--text-muted);">${isVer ? 'Terverifikasi (terpisah dari koleksi badge)' : 'Belum terverifikasi'}</div>
+            </div>
+        </div>
+        <button type="button" class="btn ${isVer ? 'btn-danger' : 'btn-primary'}" style="width:auto; padding:5px 9px; font-size:10.5px; min-height:34px;" onclick="window.adminToggleUserBadge('${targetUid}', 'verified', ${isVer ? 'false' : 'true'})">${isVer ? 'Cabut' : 'Beri'}</button>
+    </div>`;
+
+    const badgeIds = ['tier1', 'tier2', 'tier3', 'official', 'dev'];
+    const rows = badgeIds.map(bid => {
         const meta = getBadgeMeta(bid);
         const has = !!owned[bid];
         const isEq = eqId === bid;
@@ -2728,22 +2796,30 @@ function renderAdminBadgesModalList(targetUid) {
             </div>
         </div>`;
     }).join('');
+    cont.innerHTML = verRow + rows;
 }
 
 window.adminToggleUserBadge = (targetUid, badgeId, grant) => {
     if (!isAdmin || !adminModeActive) return;
     const meta = getBadgeMeta(badgeId);
     const uname = allProfilesMap[targetUid]?.username || 'User';
-    window.showModalConfirm(`${grant ? 'Berikan' : 'Cabut'} badge "${meta?.name || badgeId}" untuk @${uname}?`, async () => {
+    window.showModalConfirm(`${grant ? 'Berikan' : 'Cabut'} ${badgeId === 'verified' ? 'status Verified' : `badge "${meta?.name || badgeId}"`} untuk @${uname}?`, async () => {
         try {
             const patch = {};
-            patch[`profiles/${targetUid}/badges/${badgeId}`] = grant ? true : null;
-            if (badgeId === 'verified') patch[`profiles/${targetUid}/verified`] = grant ? true : false;
-            if (!grant && allProfilesMap[targetUid]?.equippedBadge === badgeId) {
-                patch[`profiles/${targetUid}/equippedBadge`] = null;
+            if (badgeId === 'verified') {
+                patch[`profiles/${targetUid}/verified`] = grant ? true : false;
+                patch[`profiles/${targetUid}/badges/verified`] = null;
+                if (allProfilesMap[targetUid]?.equippedBadge === 'verified') {
+                    patch[`profiles/${targetUid}/equippedBadge`] = null;
+                }
+            } else {
+                patch[`profiles/${targetUid}/badges/${badgeId}`] = grant ? true : null;
+                if (!grant && allProfilesMap[targetUid]?.equippedBadge === badgeId) {
+                    patch[`profiles/${targetUid}/equippedBadge`] = null;
+                }
             }
             await update(ref(db), patch);
-            window.showToast(`Badge ${meta?.short || badgeId} berhasil diperbarui.`, 'success');
+            window.showToast(`${badgeId === 'verified' ? 'Status Verified' : `Badge ${meta?.short || badgeId}`} berhasil diperbarui.`, 'success');
             renderAdminBadgesModalList(targetUid);
         } catch (err) {
             handleDbError('adminToggleUserBadge', err);
@@ -2811,6 +2887,12 @@ window.recalculateAllApprovedCounts = async () => {
                 patch[`profiles/${uid}/creator`] = null;
                 patch[`profiles/${uid}/creatorSince`] = null;
                 patch[`profiles/${uid}/creatorSource`] = null;
+            }
+            if (p && p.badges && p.badges.verified !== undefined) {
+                patch[`profiles/${uid}/badges/verified`] = null;
+            }
+            if (p && p.equippedBadge === 'verified') {
+                patch[`profiles/${uid}/equippedBadge`] = null;
             }
         });
         await update(ref(db), patch);
