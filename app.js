@@ -641,7 +641,7 @@ function renderArticlesTab(container) {
           <img src="${coverSrc}" alt="${escapeHtml(art.title)}" class="article-cover-img" loading="lazy" decoding="async">
         </div>
         <div class="article-news-body">
-          <div style="font-size:10px; color:var(--primary); font-weight:700;">${escapeHtml(art.badge || 'Artikel')}</div>
+          <div><span class="card-meta cat-badge cat-artikel" style="font-size:10px; padding:2px 6px; margin:0;">${escapeHtml(art.badge || 'Artikel')}</span></div>
           <h3 class="article-news-title">${escapeHtml(art.title)}</h3>
           <p class="article-news-summary">${escapeHtml(descText)}</p>
           ${miniCreatorsHtml}
@@ -989,6 +989,52 @@ const ScrollLock = (() => {
 window.ScrollLock = ScrollLock;
 function getSafeIcon(cat) {
     return catIcons[cat] || '';
+}
+
+function getCategoryBadgeClass(cat) {
+    const c = String(cat || '').trim().toLowerCase();
+    if (c === 'mod') return 'cat-badge cat-mod';
+    if (c === 'texture' || c === 'texture pack') return 'cat-badge cat-texture';
+    if (c === 'map') return 'cat-badge cat-map';
+    if (c === 'launcher') return 'cat-badge cat-launcher';
+    if (c === 'plugin server' || c === 'plugin') return 'cat-badge cat-plugin';
+    if (c === 'mcpe and craftman' || c === 'mcpe & craftman') return 'cat-badge cat-mcpe';
+    if (c === 'server') return 'cat-badge cat-server';
+    if (c === 'artikel' || c.includes('artikel')) return 'cat-badge cat-artikel';
+    return 'cat-badge cat-artikel';
+}
+
+function parseTimestampMs(val) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) return val;
+    if (typeof val === 'string' && val.trim()) {
+        const asNum = Number(val);
+        if (Number.isFinite(asNum) && asNum > 0) return asNum;
+        const parsed = Date.parse(val);
+        if (!isNaN(parsed) && parsed > 0) return parsed;
+    }
+    return 0;
+}
+
+function formatRegistrationDate(val) {
+    const ms = parseTimestampMs(val);
+    if (!ms) return '-';
+    try {
+        const d = new Date(ms);
+        if (isNaN(d.getTime())) return '-';
+        const datePart = new Intl.DateTimeFormat('id-ID', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric'
+        }).format(d);
+        const timePart = new Intl.DateTimeFormat('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+        }).format(d);
+        return `${datePart}, ${timePart}`;
+    } catch (e) {
+        return '-';
+    }
 }
 
 function renderCategoryChips() {
@@ -1864,6 +1910,7 @@ window.selectCountryForm = (country) => {
 
 let allProfilesMap = {};
 let adminUserSearchQuery = '';
+let adminUserSortMode = 'newest';
 let authResolved = false;
 
 function getVerifiedBadge(isVerified) {
@@ -1916,25 +1963,50 @@ window.filterAdminUsers = (q) => {
     renderAdminUsersList();
 };
 
+window.setAdminUserSort = (mode) => {
+    adminUserSortMode = mode || 'newest';
+    renderAdminUsersList();
+};
+
 function renderAdminUsersList() {
     if (!isAdmin || !adminModeActive) return;
     const cont = document.getElementById('admin-users-list');
     if (!cont) return;
 
-    let users = Object.entries(allProfilesMap || {}).map(([uid, p]) => ({
-        uid,
-        username: (p && p.username) ? p.username : 'User',
-        role: (p && p.role) ? p.role : 'user',
-        avatar: (p && p.avatar) ? p.avatar : generateDefaultAvatar((p && p.username) || 'U'),
-        verified: !!(p && p.verified)
-    }));
+    let users = Object.entries(allProfilesMap || {}).map(([uid, p]) => {
+        const regMs = parseTimestampMs(p && (p.joinedAt || p.createdAt || p.registeredAt));
+        return {
+            uid,
+            username: (p && p.username) ? p.username : 'User',
+            role: (p && p.role) ? p.role : 'user',
+            avatar: (p && p.avatar) ? p.avatar : generateDefaultAvatar((p && p.username) || 'U'),
+            verified: !!(p && p.verified),
+            registeredAt: regMs,
+            registeredText: formatRegistrationDate(regMs)
+        };
+    });
 
     if (adminUserSearchQuery) {
         users = users.filter(u => u.username.toLowerCase().includes(adminUserSearchQuery));
     }
 
     users.sort((a, b) => {
-        if (a.verified !== b.verified) return a.verified ? -1 : 1;
+        if (adminUserSortMode === 'oldest') {
+            const ta = a.registeredAt || Number.MAX_SAFE_INTEGER;
+            const tb = b.registeredAt || Number.MAX_SAFE_INTEGER;
+            if (ta !== tb) return ta - tb;
+            return a.username.localeCompare(b.username);
+        }
+        if (adminUserSortMode === 'verified') {
+            if (a.verified !== b.verified) return a.verified ? -1 : 1;
+            if (b.registeredAt !== a.registeredAt) return b.registeredAt - a.registeredAt;
+            return a.username.localeCompare(b.username);
+        }
+        if (adminUserSortMode === 'az') {
+            return a.username.localeCompare(b.username);
+        }
+        // Default: newest
+        if (b.registeredAt !== a.registeredAt) return b.registeredAt - a.registeredAt;
         return a.username.localeCompare(b.username);
     });
 
@@ -1951,16 +2023,16 @@ function renderAdminUsersList() {
         html += `
         <div class="admin-user-card">
             <div class="admin-user-left">
-                <img src="${u.avatar}" class="admin-user-avatar" alt="${escapeHtml(u.username)}">
-                <div style="min-width:0;">
-                    <div style="font-size:13.5px; font-weight:700; color:var(--text-main); display:flex; align-items:center; flex-wrap:wrap;">
-                        <span>${escapeHtml(u.username)}</span>${vBadge}
+                <img src="${u.avatar}" class="admin-user-avatar" loading="lazy" decoding="async" alt="${escapeHtml(u.username)}">
+                <div class="admin-user-info">
+                    <div class="admin-user-top-line">
+                        <span class="admin-user-name">${escapeHtml(u.username)}</span>${vBadge}${getRoleBadge(u.role, u.verified)}
                     </div>
-                    <div style="margin-top:3px;">${getRoleBadge(u.role, u.verified)}</div>
+                    <div class="admin-user-reg-date">Terdaftar: ${escapeHtml(u.registeredText)}</div>
                 </div>
             </div>
             <button type="button" class="${btnCls}" onclick="window.toggleUserVerified('${u.uid}', ${u.verified ? 'false' : 'true'})">
-                <svg viewBox="0 0 24 24" style="width:14px !important; height:14px !important;" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
+                <svg viewBox="0 0 24 24" style="width:13px !important; height:13px !important;" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
                 <span>${btnTxt}</span>
             </button>
         </div>`;
@@ -2118,7 +2190,14 @@ let splashTimeout = setTimeout(() => {
 
 async function proceedToHome(user, pData) {
      try {
-         currentUsername = pData.username || 'User'; 
+         currentUsername = pData.username || 'User';
+         if (!parseTimestampMs(pData.joinedAt || pData.createdAt) && user && user.metadata && user.metadata.creationTime) {
+             const authCreatedMs = parseTimestampMs(user.metadata.creationTime);
+             if (authCreatedMs > 0) {
+                 pData.joinedAt = authCreatedMs;
+                 update(ref(db, `profiles/${user.uid}`), { joinedAt: authCreatedMs }).catch(() => {});
+             }
+         } 
          let inAdminsNode = false;
          try {
              const admSnap = await get(ref(db, `admins/${user.uid}`));
@@ -2349,7 +2428,7 @@ window.loadMyContent = () => {
                 <div class="card-body" style="padding:8px;">
                     <h3 style="font-size:13px; margin-bottom:4px;">${item.title}</h3>
                     <div style="font-size:10px; margin-bottom:4px;">${statusBadge}</div>
-                    <div style="font-size:10px; color:var(--text-muted);">Kategori: ${item.category || ''}</div>
+                    <div style="margin-top:4px;"><span class="card-meta ${getCategoryBadgeClass(item.category)}" style="font-size:10px; padding:2px 7px; margin:0;">${escapeHtml(item.category || 'Lainnya')}</span></div>
                 </div>
                 <button class="icon-btn" style="color:var(--danger); border-color:var(--danger); margin-right:10px; flex-shrink:0;" onclick="window.deletePublicItem('${item.id}', '${item.title}', '${item.status}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
             </div>`;
@@ -3119,7 +3198,11 @@ window.openDetail = async (itemId) => {
     const avatarEl = document.getElementById('detail-uploader-avatar'); if (avatarEl) avatarEl.src = avatarUrl;
     if (nameEl) nameEl.innerHTML = `${escapeHtml(displayUploaderName)}${getVerifiedBadge(uploaderVerified)}`;
     
-    const catEl = document.getElementById('detail-category'); if (catEl) catEl.innerText = item.category || ''; 
+    const catEl = document.getElementById('detail-category');
+    if (catEl) {
+        catEl.innerText = item.category || '';
+        catEl.className = 'card-meta ' + getCategoryBadgeClass(item.category);
+    } 
     const verEl = document.getElementById('detail-version'); if (verEl) verEl.innerText = item.version || 'All Vers.'; 
     const descEl = document.getElementById('detail-desc'); if (descEl) { descEl.innerText = item.desc_id || item.desc || '-'; }
 
@@ -3243,6 +3326,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
             <div class="server-header-row">
                 <div class="server-title-row">
                     <span class="server-title-text">${escapeHtml(item.title)}</span>
+                    <span class="card-meta cat-badge cat-server" style="font-size:9.5px; padding:1px 6px; margin:0;">Server</span>
                 </div>
                 <button type="button" class="icon-btn btn-copy-ip" onclick="window.copyText('${ipTarget}')" style="padding:4px; border:none; background:none;">
                     <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
@@ -3275,7 +3359,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
       </button>`;
 
   const hasValidDl = isValidDownloadUrl(item.url_file);
-  const safeFileArg = hasValidDl ? String(item.url_file).replace(/'/g, "\'") : '';
+  const safeFileArg = hasValidDl ? String(item.url_file).replace(/'/g, "\\'") : '';
   const compactDlBtn = hasValidDl
       ? `<button type="button" class="btn-download-compact" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${safeFileArg}', '${item.id}', event)"><svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button>`
       : `<button type="button" class="btn-download-compact" disabled title="File tidak tersedia" style="opacity:0.45; cursor:not-allowed; background:var(--bg-elevated); color:var(--text-muted);"><svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`;
@@ -3283,11 +3367,11 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
   if (isSemua) {
       return `
       <div class="card-compact-all" onclick="window.openDetail('${item.id}')" style="cursor:pointer;">
-          <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
+          <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
           <div class="card-body">
               <h3 class="text-main">${escapeHtml(item.title)}</h3>
               <div class="card-meta-container">
-                  <span class="card-meta">${escapeHtml(item.category)}</span>
+                  <span class="card-meta ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category)}</span>
                   ${item.version ? `<span class="card-meta" style="background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
               </div>
           </div>
@@ -3306,11 +3390,11 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
 
   return `
   <div class="card-vertical" onclick="window.openDetail('${item.id}')">
-    <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
+    <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
     <div class="card-body">
       <h3 class="font-bold text-main" style="margin-bottom:4px;">${escapeHtml(item.title)}</h3>
       <div class="card-meta-container" style="margin-bottom:8px;">
-         <span class="card-meta">${escapeHtml(item.category)}</span>
+         <span class="card-meta ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category)}</span>
          ${item.version ? `<span class="card-meta" style="background:none; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
          ${adminEditBtn}
          ${adminDeleteBtn}
@@ -4620,7 +4704,7 @@ function loadPendingItems() {
               <div class="admin-queue-header">
                   <div style="flex:1;">
                       <h4 class="font-bold text-main" style="margin-bottom:4px; font-size:16px;">${item.title || 'Tanpa Judul'}</h4>
-                      <span class="card-meta" style="margin:0;">${item.category || 'Lainnya'}</span>
+                      <span class="card-meta ${getCategoryBadgeClass(item.category)}" style="margin:0;">${escapeHtml(item.category || 'Lainnya')}</span>
                   </div>
                   <div style="text-align:right; font-size:11px; color:var(--text-muted);">
                       Pengirim:<br><span class="text-main font-bold">${item.username || 'Anonim'}</span>
@@ -4781,9 +4865,14 @@ let activeReplyTarget = null; // { parentId, replyToUid, replyToUsername, depth 
 window.updateCommentCounter = (inputId, counterId) => {
     const inEl = document.getElementById(inputId);
     const cEl = document.getElementById(counterId);
-    if (!inEl || !cEl) return;
+    if (!inEl) return;
     if (inEl.value.length > COMMENT_MAX_LEN) inEl.value = inEl.value.slice(0, COMMENT_MAX_LEN);
-    cEl.innerText = `${inEl.value.length}/${COMMENT_MAX_LEN}`;
+    if (cEl) cEl.innerText = `${inEl.value.length}/${COMMENT_MAX_LEN}`;
+    // Auto-resize textarea dari 2 baris secara halus saat mengetik
+    inEl.style.height = 'auto';
+    const nextH = Math.min(Math.max(inEl.scrollHeight, 46), 140);
+    inEl.style.height = nextH + 'px';
+    inEl.style.overflowY = inEl.scrollHeight > 140 ? 'auto' : 'hidden';
 };
 
 window.startReplyComment = (commentId, rootParentId, targetUid, targetUsername, currentDepth = 0) => {
@@ -4899,15 +4988,15 @@ function loadComments(itemId) {
         const renderCommentCard = async (comment, depth, parentRootId) => {
             const { avatarUrl, roleBadge, verifiedBadge } = await resolveCommentAuthorProfile(comment.uid, comment.username);
             const isOwner = currentUser && (currentUser.uid === comment.uid || isAdmin);
-            const safeUnameArg = String(comment.username || 'User').replace(/'/g, "\'");
-            const safeUidArg = String(comment.uid || '').replace(/'/g, "\'");
-            const safeRootArg = String(parentRootId || comment.id).replace(/'/g, "\'");
+            const safeUnameArg = String(comment.username || 'User').replace(/'/g, "\\'");
+            const safeUidArg = String(comment.uid || '').replace(/'/g, "\\'");
+            const safeRootArg = String(parentRootId || comment.id).replace(/'/g, "\\'");
 
             const replyBtnHtml = currentUser
-                ? `<button type="button" class="comment-reply-btn" onclick="window.startReplyComment('${comment.id}', '${safeRootArg}', '${safeUidArg}', '${safeUnameArg}', ${depth})">${replyIconSVG} ${currentLang === 'id' ? 'Balas' : 'Reply'}</button>`
+                ? `<button type="button" class="comment-inline-action" onclick="window.startReplyComment('${comment.id}', '${safeRootArg}', '${safeUidArg}', '${safeUnameArg}', ${depth})">${replyIconSVG} <span>${currentLang === 'id' ? 'Balas' : 'Reply'}</span></button>`
                 : '';
             const deleteBtnHtml = isOwner
-                ? `<button type="button" class="comment-action-btn danger" onclick="window.deleteComment('${itemId}', '${comment.id}')">${trashIconSVG} ${currentLang === 'id' ? 'Hapus' : 'Delete'}</button>`
+                ? `<button type="button" class="comment-inline-action danger" onclick="window.deleteComment('${itemId}', '${comment.id}')">${trashIconSVG} <span>${currentLang === 'id' ? 'Hapus' : 'Delete'}</span></button>`
                 : '';
 
             const mentionPrefix = (depth > 0 && comment.replyToUsername)
@@ -5006,6 +5095,8 @@ window.postComment = async () => {
 
         lastCommentTime = now;
         tEl.value = '';
+        tEl.style.height = '';
+        tEl.style.overflowY = 'hidden';
         window.updateCommentCounter('new-comment-text', 'new-comment-counter');
         window.cancelReplyComment();
     } catch (e) {
