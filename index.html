@@ -99,6 +99,8 @@
         var theme = (saved === 'dark') ? 'dark' : 'manga';
         document.documentElement.setAttribute('data-theme', theme);
         document.body.classList.add('theme-' + theme);
+        var metaTc = document.querySelector('meta[name="theme-color"]');
+        if (metaTc) metaTc.setAttribute('content', theme === 'dark' ? '#1E2025' : '#F4F1EA');
       } catch (e) {
         document.documentElement.setAttribute('data-theme', 'manga');
         document.body.classList.add('theme-manga');
@@ -250,6 +252,41 @@
       <div class="flex" style="gap:10px;">
         <button class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-edit-admin')" data-i18n="cancel">Batal</button>
         <button class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveAdminEdit()" data-i18n="save_update">Simpan Update</button>
+      </div>
+    </div>
+
+    <!-- DIALOG LINK DOWNLOAD BERMASALAH (NON-404 REDIRECT) -->
+    <div id="dialog-dead-link" class="dialog-box" style="max-width: 400px;">
+      <h3 class="text-danger font-bold" style="margin-bottom: 10px;">Link Bermasalah</h3>
+      <p id="dialog-dead-link-msg" style="color:var(--text-main); font-size:13.5px; margin-bottom:16px; line-height:1.5;">
+        Link download item ini sedang bermasalah. Admin sudah diberi tahu.
+      </p>
+      <input type="hidden" id="dialog-dead-link-item-id">
+      <div class="flex" style="gap:10px;">
+        <button type="button" class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-dead-link')">Tutup</button>
+        <button type="button" id="btn-dialog-dead-link-report" class="btn btn-primary" style="flex:1; padding:10px; font-size:12px;" onclick="window.reportDeadLinkFromDialog()">Laporkan Link Mati</button>
+      </div>
+    </div>
+
+    <!-- DIALOG EDIT LINK OLEH PEMILIK ITEM (TANPA HAPUS & UPLOAD ULANG) -->
+    <div id="dialog-owner-edit-link" class="dialog-box" style="max-width: 430px;">
+      <h3 class="text-primary font-bold" style="margin-bottom: 6px;">Perbarui Link Item</h3>
+      <p id="owner-edit-item-title" style="font-size:12px; color:var(--text-muted); margin-bottom:12px; font-weight:600;"></p>
+      <input type="hidden" id="owner-edit-item-id">
+      <input type="hidden" id="owner-edit-item-status">
+
+      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL File Download Baru (Hosting Permanen)*:</label>
+      <input type="url" id="owner-edit-file-url" class="input-field text-selectable" placeholder="https://mediafire.com/... atau files.catbox.moe/..." style="padding:10px; font-size:12px; margin-bottom:10px;">
+
+      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL Gambar Preview (Opsional):</label>
+      <input type="url" id="owner-edit-img-url" class="input-field text-selectable" placeholder="https://..." style="padding:10px; font-size:12px; margin-bottom:8px;">
+
+      <p style="font-size:11px; color:var(--text-muted); text-align:left; margin-bottom:14px; line-height:1.4;">
+        Gunakan hosting permanen seperti MediaFire, Google Drive, Catbox permanen (files.catbox.moe), atau GitHub. Link hosting sementara (tmpfiles, litterbox, gofile, dll) akan ditolak otomatis.
+      </p>
+      <div class="flex" style="gap:10px;">
+        <button type="button" class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-owner-edit-link')">Batal</button>
+        <button type="button" id="btn-save-owner-link" class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveOwnerLinkEdit()">Simpan Link</button>
       </div>
     </div>
 
@@ -513,24 +550,81 @@
     <button type="button" class="header-btn" aria-label="Kembali" style="position:absolute; top:16px; left:16px;" onclick="window.switchScreen('screen-home')">
         <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
     </button>
-    <div id="login-auth-card" class="auth-anim-card" style="margin: auto; padding: 30px; background: var(--bg-surface); border-radius: 12px; width: 90%; max-width: 400px; text-align: center; margin-top: 15vh; border: 1px solid var(--border-color);">
-      <h2 class="text-primary font-bold" style="font-size: 24px; margin-bottom: 5px;" data-i18n="login_title">Masuk ke Akun</h2>
-      <p style="color:var(--text-muted); font-size:14px; margin-bottom: 25px;">
-        <span data-i18n="no_account">Belum punya akun?</span>
-        <span onclick="window.toggleAuthMode()" style="color:var(--primary); cursor:pointer; font-weight:bold; margin-left: 5px;" data-i18n="register_here">Daftar di sini</span>
+    <div id="login-auth-card" class="auth-anim-card auth-card-manga">
+      <!-- Segmented Switch: Masuk | Daftar -->
+      <div class="auth-segmented-switch" role="tablist" aria-label="Mode Akun">
+        <div id="auth-seg-slider" class="auth-seg-slider" aria-hidden="true"></div>
+        <button type="button" id="auth-tab-login" class="auth-seg-btn active" role="tab" aria-selected="true" onclick="window.setAuthMode('login')">Masuk</button>
+        <button type="button" id="auth-tab-register" class="auth-seg-btn" role="tab" aria-selected="false" onclick="window.setAuthMode('register')">Daftar</button>
+      </div>
+
+      <h2 id="auth-form-title" class="text-primary font-bold" style="font-size: 24px; margin-bottom: 4px;">Masuk ke Akun</h2>
+      <p id="auth-form-subtitle" style="color:var(--text-muted); font-size:13px; margin-bottom: 18px;">
+        Masuk untuk mengunduh, memberi bintang, dan mengunggah konten.
       </p>
-      <input type="email" id="auth-email" class="input-field text-selectable" data-i18n="email_placeholder" placeholder="Alamat Email">
-      <input type="password" id="auth-password" class="input-field text-selectable" data-i18n="pass_placeholder" placeholder="Password (Min 6)">
-      <button id="auth-submit-btn" class="btn btn-primary" onclick="window.processEmailAuth()" data-i18n="btn_login">Masuk</button>
+
+      <!-- Peringatan In-App Browser / WebView untuk Google OAuth -->
+      <div id="webview-oauth-warning" class="webview-oauth-warning hidden" role="alert">
+        <div style="font-weight:700; margin-bottom:4px;">Browser dalam aplikasi terdeteksi</div>
+        <div style="font-size:12px; line-height:1.45; margin-bottom:8px;">Buka halaman ini di Chrome/browser bawaan untuk login dengan Google.</div>
+        <button type="button" class="btn btn-secondary" style="padding:7px 10px; font-size:11.5px; width:auto;" onclick="window.copyCurrentPageLink()">Salin Link Halaman</button>
+      </div>
+
+      <div id="auth-fields-panel" class="auth-fields-panel">
+        <!-- Username (Hanya Mode Daftar) -->
+        <div id="auth-register-username-wrap" class="auth-field-collapsible">
+          <div class="auth-field-group">
+            <input type="text" id="auth-reg-username" class="input-field text-selectable" placeholder="Username (3-16 huruf/angka/_)" maxlength="16" autocomplete="username" oninput="window.onRegisterUsernameInput(this.value)">
+            <div id="auth-err-username" class="auth-field-error"></div>
+          </div>
+        </div>
+
+        <!-- Email -->
+        <div class="auth-field-group">
+          <input type="email" id="auth-email" class="input-field text-selectable" data-i18n="email_placeholder" placeholder="Alamat Email" autocomplete="email" oninput="window.clearAuthFieldError('email')">
+          <div id="auth-err-email" class="auth-field-error"></div>
+        </div>
+
+        <!-- Password -->
+        <div class="auth-field-group">
+          <input type="password" id="auth-password" class="input-field text-selectable" data-i18n="pass_placeholder" placeholder="Password (Min 6)" autocomplete="current-password" oninput="window.onAuthPasswordInput(this.value)">
+          <div id="auth-password-strength" class="auth-strength-wrap hidden">
+            <div class="auth-strength-track"><div id="auth-strength-bar" class="auth-strength-bar"></div></div>
+            <span id="auth-strength-label" class="auth-strength-label"></span>
+          </div>
+          <div id="auth-err-password" class="auth-field-error"></div>
+        </div>
+
+        <!-- Konfirmasi Password (Hanya Mode Daftar) -->
+        <div id="auth-register-confirm-wrap" class="auth-field-collapsible">
+          <div class="auth-field-group">
+            <input type="password" id="auth-password-confirm" class="input-field text-selectable" placeholder="Konfirmasi Password" autocomplete="new-password" oninput="window.clearAuthFieldError('confirm')">
+            <div id="auth-err-confirm" class="auth-field-error"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="auth-forgot-wrap" style="text-align:right; margin-top:-4px; margin-bottom:14px;">
+        <button type="button" class="auth-text-link" onclick="window.promptForgotPassword()">Lupa password?</button>
+      </div>
+
+      <button type="button" id="auth-submit-btn" class="btn btn-primary" onclick="window.processEmailAuth()">Masuk</button>
       <div id="auth-verify-status" class="auth-verify-box" aria-live="polite"></div>
-      <p id="login-error" class="text-danger" style="margin-top: 10px; font-size: 13px;"></p>
-      <div class="flex items-center" style="margin: 20px 0; gap: 10px;">
+      <p id="login-error" class="text-danger" style="margin-top: 10px; font-size: 12.5px; min-height:16px;"></p>
+
+      <div class="flex items-center" style="margin: 16px 0; gap: 10px;">
         <hr style="flex:1; border-color:var(--border-color);"><span style="color:var(--text-muted); font-size:12px;" data-i18n="or_via">atau via</span><hr style="flex:1; border-color:var(--border-color);">
       </div>
-      <button class="btn btn-secondary" onclick="window.loginGoogle()">
-        <svg style="width:18px; height:18px;" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+
+      <button type="button" id="btn-google-login" class="btn btn-secondary" onclick="window.loginGoogle()">
+        <svg style="width:18px; height:18px; flex-shrink:0;" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
         <span style="margin-left:8px;" data-i18n="login_google">Masuk dengan Google</span>
       </button>
+
+      <p id="auth-bottom-switch" style="color:var(--text-muted); font-size:13px; margin-top: 16px;">
+        <span id="auth-switch-prompt">Belum punya akun?</span>
+        <button type="button" id="auth-switch-action" class="auth-text-link" style="margin-left:4px; font-weight:700;" onclick="window.toggleAuthMode()">Daftar di sini</button>
+      </p>
     </div>
   </div>
 
@@ -557,18 +651,18 @@
       <!-- LOGO GROUP CENTER + INK SPLATTER SVG (MANGA ONLY) -->
       <div class="logo header-brand-ink" onclick="window.scrollTo(0,0)">
         <svg class="header-ink-splatter" viewBox="0 0 320 74" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-          <path fill="#111111" d="M44,34 C34,26 42,14 60,15 C74,16 83,9 102,10 C123,11 136,16 156,12 C179,7 204,9 224,15 C242,20 264,13 277,23 C289,32 284,48 268,53 C251,58 242,64 218,62 C194,60 183,66 158,64 C135,62 121,67 99,61 C80,56 67,63 51,55 C36,48 33,40 44,34 Z"/>
-          <path fill="#111111" d="M27,25 C31,21 38,24 36,29 C34,34 25,31 27,25 Z"/>
-          <path fill="#111111" d="M286,18 C292,15 299,20 295,26 C291,31 283,24 286,18 Z"/>
-          <path fill="#111111" d="M292,47 C297,44 304,49 299,54 C294,58 288,52 292,47 Z"/>
-          <circle fill="#111111" cx="22" cy="43" r="4.2"/>
-          <circle fill="#111111" cx="35" cy="56" r="2.6"/>
-          <circle fill="#111111" cx="17" cy="34" r="2.2"/>
-          <circle fill="#111111" cx="76" cy="6" r="2.5"/>
-          <circle fill="#111111" cx="250" cy="8" r="3"/>
-          <circle fill="#111111" cx="303" cy="35" r="3.4"/>
-          <circle fill="#111111" cx="277" cy="63" r="2.8"/>
-          <circle fill="#111111" cx="129" cy="69" r="2.3"/>
+          <path fill="currentColor" d="M44,34 C34,26 42,14 60,15 C74,16 83,9 102,10 C123,11 136,16 156,12 C179,7 204,9 224,15 C242,20 264,13 277,23 C289,32 284,48 268,53 C251,58 242,64 218,62 C194,60 183,66 158,64 C135,62 121,67 99,61 C80,56 67,63 51,55 C36,48 33,40 44,34 Z"/>
+          <path fill="currentColor" d="M27,25 C31,21 38,24 36,29 C34,34 25,31 27,25 Z"/>
+          <path fill="currentColor" d="M286,18 C292,15 299,20 295,26 C291,31 283,24 286,18 Z"/>
+          <path fill="currentColor" d="M292,47 C297,44 304,49 299,54 C294,58 288,52 292,47 Z"/>
+          <circle fill="currentColor" cx="22" cy="43" r="4.2"/>
+          <circle fill="currentColor" cx="35" cy="56" r="2.6"/>
+          <circle fill="currentColor" cx="17" cy="34" r="2.2"/>
+          <circle fill="currentColor" cx="76" cy="6" r="2.5"/>
+          <circle fill="currentColor" cx="250" cy="8" r="3"/>
+          <circle fill="currentColor" cx="303" cy="35" r="3.4"/>
+          <circle fill="currentColor" cx="277" cy="63" r="2.8"/>
+          <circle fill="currentColor" cx="129" cy="69" r="2.3"/>
         </svg>
         <div class="header-brand-inner">
           <img src="https://files.catbox.moe/f7cz1u.png" alt="Logo Ikon StecyMaster Forum" class="logo-img-header header-brand-icon" style="height:34px; flex-shrink: 0; border-radius:6px; transform: rotate(-12deg);">
@@ -905,6 +999,9 @@
         <button class="btn btn-secondary" style="padding:9px 8px; font-size:11px;" onclick="window.switchAdminTab('feedback')" id="tab-admin-feedback">
             Bug / Feedback (<span id="feedback-count">0</span>)
         </button>
+        <button class="btn btn-secondary" style="padding:9px 8px; font-size:11px; grid-column: 1 / -1;" onclick="window.switchAdminTab('broken')" id="tab-admin-broken">
+            Link Bermasalah (<span id="broken-links-count">0</span>)
+        </button>
     </div>
     
     <!-- Tab Antrean Item Review -->
@@ -971,6 +1068,22 @@
     <div id="admin-feedback-section" class="hidden">
       <div id="admin-feedback-list" class="content-list" style="padding-top: 20px;"></div>
     </div>
+
+    <!-- Tab Link Bermasalah (Cron + Laporan User + Host Sementara) -->
+    <div id="admin-broken-section" class="hidden" style="padding: 15px 15px 110px;">
+      <div class="admin-broken-toolbar">
+        <button type="button" id="btn-run-cron-link-check" class="btn btn-primary" style="flex:1; padding:10px 12px; font-size:12px;" onclick="window.triggerAdminLinkHealthCheck()">
+          Cek Kesehatan Link (Batch)
+        </button>
+        <button type="button" id="btn-run-dryrun-audit" class="btn btn-secondary" style="flex:1; padding:10px 12px; font-size:12px;" onclick="window.runInAppDryRunLinkAudit()">
+          Audit Dry-Run (Tanpa Hapus)
+        </button>
+      </div>
+      <div id="admin-dryrun-output" class="hidden" style="margin-bottom:14px;"></div>
+      <div id="admin-broken-links-list" style="display:flex; flex-direction:column; gap:12px;">
+        <p style="text-align:center; color:var(--text-muted); font-size:13px; padding:16px;">Tidak ada link bermasalah saat ini.</p>
+      </div>
+    </div>
   </div>
 
 
@@ -1010,6 +1123,28 @@
       <span data-i18n="nav_profile">Profil</span>
     </button>
   </nav>
+
+  <!-- IN-APP FULL-SCREEN IMAGE LIGHTBOX (ADMIN PREVIEW & SCREENSHOTS) -->
+  <div id="image-lightbox-overlay" class="lightbox-overlay hidden" role="dialog" aria-modal="true" aria-label="Preview Gambar" onclick="window.handleLightboxBackdropClick(event)">
+    <div class="lightbox-topbar" onclick="event.stopPropagation()">
+      <span id="lightbox-title" class="lightbox-title">Preview Gambar</span>
+      <div class="flex items-center" style="gap:8px;">
+        <a id="lightbox-open-original" href="#" target="_blank" rel="noopener noreferrer" class="lightbox-action-btn" onclick="event.stopPropagation()">Buka ukuran asli</a>
+        <button type="button" class="lightbox-close-btn" aria-label="Tutup Preview" onclick="window.closeImageLightbox()">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="lightbox-stage" class="lightbox-stage">
+      <div id="lightbox-skeleton" class="lightbox-skeleton skeleton"></div>
+      <div id="lightbox-error" class="lightbox-error hidden" onclick="event.stopPropagation()">
+        <p style="margin-bottom:12px; font-weight:600;">Gambar gagal dimuat</p>
+        <button type="button" class="btn btn-primary" style="width:auto; padding:8px 18px; font-size:12.5px;" onclick="window.retryImageLightbox()">Coba Lagi</button>
+      </div>
+      <img id="lightbox-img" src="" alt="Preview" class="lightbox-img hidden">
+    </div>
+    <div class="lightbox-hint" onclick="event.stopPropagation()">Cubit / ketuk dua kali untuk zoom &bull; Ketuk luar gambar untuk tutup</div>
+  </div>
 
   <script type="module" src="app.js"></script>
 </body>
