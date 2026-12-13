@@ -680,27 +680,26 @@ let currentCommentRef = null;
 let feedbackImageBase64 = null;
 
 // ==========================================
-// TEMA TERANG / GELAP (Mode Warna)
+// TEMA MANGA (DEFAULT) & GELAP (Mode Warna)
 // ==========================================
 const _savedThemePref = localStorage.getItem('theme');
-let isLightMode = _savedThemePref ? _savedThemePref === 'light' : true;
+let currentTheme = (_savedThemePref === 'dark') ? 'dark' : 'manga';
 
 window.applyTheme = () => {
-    if (isLightMode) {
-        document.body.classList.add('light-theme');
-    } else {
-        document.body.classList.remove('light-theme');
-    }
-    
-    const lightCard = document.getElementById('theme-card-light');
+    const activeTheme = (currentTheme === 'dark') ? 'dark' : 'manga';
+    document.documentElement.setAttribute('data-theme', activeTheme);
+    document.body.classList.remove('light-theme', 'theme-manga', 'theme-dark');
+    document.body.classList.add('theme-' + activeTheme);
+
+    const mangaCard = document.getElementById('theme-card-manga');
     const darkCard = document.getElementById('theme-card-dark');
-    if (lightCard && darkCard) {
-        if (isLightMode) {
-            lightCard.classList.add('active');
+    if (mangaCard && darkCard) {
+        if (activeTheme === 'manga') {
+            mangaCard.classList.add('active');
             darkCard.classList.remove('active');
         } else {
             darkCard.classList.add('active');
-            lightCard.classList.remove('active');
+            mangaCard.classList.remove('active');
         }
     }
 };
@@ -744,8 +743,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 window.setTheme = (mode) => {
-    isLightMode = (mode === 'light');
-    localStorage.setItem('theme', mode);
+    currentTheme = (mode === 'dark') ? 'dark' : 'manga';
+    localStorage.setItem('theme', currentTheme);
     window.applyTheme();
 };
 
