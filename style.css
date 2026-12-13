@@ -3459,7 +3459,7 @@ body.theme-dark .dead-link-banner {
   color: var(--splat-bg, #111111);
 }
 body.theme-dark .header-ink-splatter {
-  filter: drop-shadow(0 0 1px rgba(242, 239, 232, 0.42));
+  filter: none;
 }
 body.theme-dark .header-brand-icon {
   filter: none !important;
@@ -3807,4 +3807,220 @@ body.theme-dark .theme-card.dark-card .theme-preview-box {
   text-overflow: ellipsis;
   word-break: break-word;
   margin-top: -2px;
+}
+
+/* ==========================================================
+   UPGRADE v13: 2-LEVEL LIGHTWEIGHT COMMENTS, SOLID FIXED NAV
+   & UNIFIED SAFE SCROLL, SKELETON CARDS, CONTENT-VISIBILITY
+   ========================================================== */
+
+/* --- 1. UNIFIED SOLID FIXED BOTTOM NAV + SAFE SCROLL PADDING (ALL PAGES) --- */
+:root {
+  --bottom-nav-h: 64px;
+}
+html, body, .app-container {
+  min-height: 100dvh;
+}
+#main-bottom-nav {
+  position: fixed !important;
+  bottom: 0 !important;
+  height: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)) !important;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px)) 10px !important;
+  background-color: var(--surface) !important;
+  overflow: hidden !important;
+  z-index: 900 !important;
+  align-items: center;
+}
+.bottom-nav-slider {
+  top: 6px !important;
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+  max-height: calc(var(--bottom-nav-h) - 12px);
+}
+#main-bottom-nav .nav-item {
+  height: calc(var(--bottom-nav-h) - 12px);
+  padding: 4px 6px !important;
+  justify-content: center;
+  overflow: hidden;
+}
+.content-list,
+.detail-content-area,
+.article-reader-shell,
+.upload-form-shell,
+.profile-layout-shell,
+#admin-users-section,
+#admin-article-section,
+#admin-broken-section,
+#screen-downloads > div {
+  padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 28px) !important;
+}
+#screen-detail-container,
+#screen-article-container {
+  height: 100dvh !important;
+  z-index: 960 !important;
+}
+
+/* --- 2. PERFORMANCE: CONTENT-VISIBILITY & SKELETON CATALOG CARDS --- */
+.card-compact-all,
+.card-vertical,
+.card-server-compact,
+.article-news-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 110px;
+}
+.skeleton-catalog-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow);
+}
+.skeleton-catalog-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--panel-radius-sm);
+  flex-shrink: 0;
+}
+.skeleton-catalog-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.skeleton-catalog-line {
+  height: 12px;
+  border-radius: 4px;
+}
+
+/* --- 3. KOMENTAR 2 LEVEL RINGAN (TANPA CARD BERTUMPUK) --- */
+.comment-reply-banner-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.comment-reply-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0 !important;
+  flex-shrink: 0;
+}
+.comment-header {
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+  gap: 4px 8px !important;
+}
+.comment-author-info {
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start !important;
+}
+.comment-author-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.comment-author-name-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.comment-author-badges-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.comment-replies-thread {
+  margin-top: 8px;
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.comment-reply-row {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 2px 0 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.comment-reply-row .comment-avatar {
+  width: 28px !important;
+  height: 28px !important;
+  border-width: 1.5px !important;
+  box-shadow: none !important;
+}
+.comment-reply-row .comment-text {
+  margin-left: 35px !important;
+  margin-top: 2px !important;
+  padding: 6px 9px !important;
+  border: 1.5px solid var(--border-color) !important;
+  box-shadow: none !important;
+  background: var(--surface) !important;
+  border-radius: 5px !important;
+  font-size: 12.5px !important;
+}
+.comment-reply-row .comment-text::before,
+.comment-reply-row .comment-text::after {
+  display: none !important;
+}
+.comment-reply-row .comment-footer-actions {
+  padding-left: 35px !important;
+}
+.comment-reply-quote {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-left: 35px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.comment-reply-quote b {
+  color: var(--primary);
+  font-weight: 700;
+}
+.comment-reply-quote:hover {
+  border-color: var(--primary);
+}
+.btn-toggle-replies {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--primary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.comment-highlight-flash {
+  animation: commentHighlightFlash 1.5s ease;
+}
+@keyframes commentHighlightFlash {
+  0% { background-color: rgba(255, 140, 0, 0.34); }
+  100% { background-color: transparent; }
 }
