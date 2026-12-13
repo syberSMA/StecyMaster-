@@ -611,17 +611,11 @@ window.openArticleReader = (articleId) => {
   const wordCount = rawBodyText.trim().split(/\s+/).filter(Boolean).length;
   const readMins = Math.max(1, Math.round(wordCount / 180));
 
-  const authorProfile = art.authorUid && allProfilesMap[art.authorUid] ? allProfilesMap[art.authorUid] : null;
-  const authorName = authorProfile ? (authorProfile.username || art.authorName || 'StecyMaster Official') : (art.authorName || 'StecyMaster Official');
-  const authorBadgeHtml = authorProfile
-    ? renderEquippedBadgeForProfile(authorProfile, 'sm', art.authorUid || '')
-    : (!art.isDynamic ? renderSingleBadgeSVG('official', 'sm') : '');
-  const dateText = art.createdAt ? formatDate(art.createdAt) : 'Arsip Komunitas';
+  const dateText = art.createdAt ? formatShortDateOnly(art.createdAt) : 'Arsip Komunitas';
 
   if (metaEl) {
     metaEl.innerHTML = `
-      <span class="article-meta-item"><b class="text-main">${escapeHtml(authorName)}</b>${authorBadgeHtml}</span>
-      <span class="article-meta-item">&bull; ${escapeHtml(dateText)}</span>
+      <span class="article-meta-item">${escapeHtml(dateText)}</span>
       <span class="article-meta-item">&bull; ${readMins} menit baca</span>
     `;
   }
@@ -2384,6 +2378,83 @@ function renderEquippedBadgeForProfile(pData, size = 'sm', uid = '') {
     return out;
 }
 
+function resolveCreatorInfo(uid, fallbackName) {
+    const cleanUid = String(uid || '').trim();
+    const isSystem = !cleanUid || cleanUid === 'system' || String(fallbackName || '').trim().toLowerCase() === 'system';
+    if (isSystem) {
+        return {
+            uid: '',
+            name: 'StecyMaster Official',
+            avatar: 'https://files.catbox.moe/f7cz1u.png',
+            badgesHtml: renderSingleBadgeSVG('official', 'sm'),
+            joinedText: '',
+            approvedCount: null,
+            isDeleted: false
+        };
+    }
+    const prof = (allProfilesMap && allProfilesMap[cleanUid]) || (globalProfilesCache && globalProfilesCache[cleanUid]) || null;
+    if (!prof || cleanUid === 'deleted_user') {
+        return {
+            uid: cleanUid,
+            name: 'Akun dihapus',
+            avatar: generateDefaultAvatar('?'),
+            badgesHtml: '',
+            joinedText: '',
+            approvedCount: null,
+            isDeleted: true
+        };
+    }
+    const name = prof.username || fallbackName || 'Pengguna';
+    const avatar = prof.avatar || generateDefaultAvatar(name);
+    const badgesHtml = renderEquippedBadgeForProfile(prof, 'sm', cleanUid);
+    const regMs = parseTimestampMs(prof.createdAt || prof.joinedAt || prof.registeredAt);
+    const joinedText = regMs ? formatShortDateOnly(regMs) : '';
+    const approvedCount = Math.max(0, Number(prof.approvedCount) || 0);
+    return {
+        uid: cleanUid,
+        name,
+        avatar,
+        badgesHtml,
+        joinedText,
+        approvedCount,
+        isDeleted: false
+    };
+}
+
+// Komponen bersama 1: CreatorChip ringkas untuk card list (Mod, Texture, Map, Launcher, Plugin, MCPE/Craftman)
+function renderCreatorChip(uid, fallbackName) {
+    const info = resolveCreatorInfo(uid, fallbackName);
+    return `<div class="creator-chip">
+        <img src="${info.avatar}" alt="" class="creator-chip-avatar" loading="lazy" decoding="async" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER">
+        <span class="creator-chip-name">${escapeHtml(info.name)}</span>
+        ${info.badgesHtml ? `<span class="creator-chip-badges">${info.badgesHtml}</span>` : ''}
+    </div>`;
+}
+
+// Komponen bersama 2: CreatorCard tersendiri untuk halaman detail
+function renderCreatorCard(uid, fallbackName, uploadedAt) {
+    const info = resolveCreatorInfo(uid, fallbackName);
+    const metaParts = [];
+    if (!info.isDeleted) {
+        if (info.joinedText) metaParts.push(`Bergabung ${info.joinedText}`);
+        if (typeof info.approvedCount === 'number') metaParts.push(`${info.approvedCount} item disetujui`);
+    }
+    const uploadDateStr = uploadedAt ? formatShortDateOnly(uploadedAt) : '';
+    if (uploadDateStr && uploadDateStr !== '-') {
+        metaParts.push(`Diunggah ${uploadDateStr}`);
+    }
+    return `<div class="creator-card">
+        <img src="${info.avatar}" alt="" class="creator-card-avatar" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER">
+        <div class="creator-card-body">
+            <div class="creator-card-top">
+                <span class="creator-card-name">${escapeHtml(info.name)}</span>
+                ${info.badgesHtml}
+            </div>
+            ${metaParts.length > 0 ? `<div class="creator-card-meta">${metaParts.map(p => `<span>${escapeHtml(p)}</span>`).join('<span>&bull;</span>')}</div>` : ''}
+        </div>
+    </div>`;
+}
+
 function formatShortDateOnly(val) {
     const ms = parseTimestampMs(val);
     if (!ms) return '-';
@@ -3014,56 +3085,215 @@ window.saveBadgeTierThresholds = async () => {
     }
 };
 
-window.recalculateAllApprovedCounts = async () => {
-    if (!isAdmin || !adminModeActive) return;
-    const btn = document.getElementById('btn-recalc-approved');
-    const progWrap = document.getElementById('admin-recalc-progress');
-    const progBar = document.getElementById('admin-recalc-bar');
-    const progStat = document.getElementById('admin-recalc-status');
-    const orig = btn ? btn.textContent : 'Hitung Ulang Item Disetujui';
-    if (btn) { btn.disabled = true; btn.textContent = 'Menghitung...'; }
-    if (progWrap) progWrap.classList.remove('hidden');
-    if (progBar) progBar.style.width = '20%';
-    if (progStat) progStat.textContent = 'Membaca daftar item publik...';
+let isRecalculatingApproved = false;
 
-    try {
-        const pubSnap = await get(ref(db, 'items_public'));
-        const counts = {};
-        if (pubSnap.exists()) {
-            pubSnap.forEach(c => {
-                const v = c.val();
-                if (v && v.uid && isValidCatalogItem(v)) {
-                    counts[v.uid] = (counts[v.uid] || 0) + 1;
-                }
-            });
-        }
-        if (progBar) progBar.style.width = '65%';
-        if (progStat) progStat.textContent = 'Menyinkronkan jumlah disetujui ke semua profil...';
+async function computeApprovedCountsPlan() {
+    // 1. Baca item publik menggunakan query berindeks (orderByChild 'uid')
+    const [pubSnap, profSnap] = await Promise.all([
+        get(query(ref(db, 'items_public'), orderByChild('uid'))),
+        get(query(ref(db, 'profiles'), orderByChild('joinedAt')))
+    ]);
 
-        const patch = { 'config/creatorThreshold': null };
-        const profileEntries = Object.entries(allProfilesMap || {}).filter(([k]) => !k.startsWith('_perm'));
-        profileEntries.forEach(([uid, p]) => {
-            const cnt = counts[uid] || 0;
-            patch[`profiles/${uid}/approvedCount`] = cnt;
-            if (p && p.badges && p.badges.verified !== undefined) patch[`profiles/${uid}/badges/verified`] = null;
-            if (p && p.badges && p.badges.dev !== undefined) patch[`profiles/${uid}/badges/dev`] = null;
-            if (p && (p.equippedBadge === 'verified' || p.equippedBadge === 'dev' || p.equippedBadge === 'official')) {
-                patch[`profiles/${uid}/equippedBadge`] = null;
+    const existingProfiles = {};
+    if (profSnap.exists()) {
+        profSnap.forEach(c => {
+            if (!c.key.startsWith('_perm') && c.val() && typeof c.val() === 'object') {
+                existingProfiles[c.key] = c.val();
             }
         });
-        await update(ref(db), patch);
-        if (progBar) progBar.style.width = '100%';
-        if (progStat) progStat.textContent = `Selesai! ${profileEntries.length} akun disinkronkan.`;
-        window.showToast(`Hitung ulang selesai untuk ${profileEntries.length} akun.`, 'success');
+    }
+
+    const approvedCounts = {};
+    const orphanUids = new Set();
+    let totalApprovedItems = 0;
+
+    if (pubSnap.exists()) {
+        pubSnap.forEach(c => {
+            if (c.key.startsWith('_perm')) return;
+            const v = c.val();
+            if (!v || typeof v !== 'object') return;
+            const st = String(v.status || 'approved').toLowerCase();
+            if (st === 'pending' || st === 'rejected') return;
+            if (!isValidCatalogItem(v)) return;
+            totalApprovedItems++;
+            const uid = String(v.uid || '').trim();
+            if (!uid || uid === 'deleted_user') return;
+            if (!existingProfiles[uid]) {
+                orphanUids.add(uid);
+                return;
+            }
+            approvedCounts[uid] = (approvedCounts[uid] || 0) + 1;
+        });
+    }
+
+    const tasks = [];
+    Object.keys(existingProfiles).forEach(uid => {
+        const prev = Number(existingProfiles[uid].approvedCount);
+        const next = Math.max(0, Math.floor(approvedCounts[uid] || 0));
+        tasks.push({
+            uid,
+            path: `profiles/${uid}/approvedCount`,
+            prev: Number.isFinite(prev) ? prev : 0,
+            next,
+            changed: prev !== next
+        });
+    });
+
+    return {
+        tasks,
+        orphanUids: Array.from(orphanUids),
+        totalApprovedItems,
+        totalProfiles: Object.keys(existingProfiles).length
+    };
+}
+
+window.simulateRecalculateApprovedCounts = async () => {
+    if (!isAdmin || !adminModeActive || isRecalculatingApproved) return;
+    const btnSim = document.getElementById('btn-recalc-simulate');
+    const outBox = document.getElementById('admin-recalc-result-box');
+    const orig = btnSim ? btnSim.textContent : 'Uji Hitung Ulang (Simulasi)';
+    if (btnSim) { btnSim.disabled = true; btnSim.textContent = 'Menyimulasi...'; }
+    if (outBox) {
+        outBox.classList.remove('hidden');
+        outBox.innerHTML = `<div class="admin-recalc-summary">Menghitung simulasi tanpa menulis data...</div>`;
+    }
+
+    try {
+        const plan = await computeApprovedCountsPlan();
+        const changedTasks = plan.tasks.filter(t => t.changed);
+
+        // Uji izin tulis nyata pada 1 sampel profil (menulis nilai yang SAMA persis agar tidak mengubah data)
+        let writePermText = 'Tidak ada profil untuk diuji';
+        let writePermOk = true;
+        const sampleTask = plan.tasks.find(t => currentUser && t.uid === currentUser.uid) || plan.tasks[0];
+        if (sampleTask) {
+            try {
+                await set(ref(db, sampleTask.path), sampleTask.prev);
+                writePermText = `Diizinkan (${sampleTask.path})`;
+            } catch (err) {
+                writePermOk = false;
+                writePermText = `Ditolak pada ${sampleTask.path} (${err?.code || err?.message || 'PERMISSION_DENIED'})`;
+                console.error('[SimRecalc PermTest]', sampleTask.path, err);
+            }
+        }
+
+        const sampleListHtml = (changedTasks.length > 0 ? changedTasks : plan.tasks).slice(0, 6).map(t =>
+            `<div style="font-size:11px; font-family:monospace; color:var(--text-muted);">${escapeHtml(t.path)}: ${t.prev} -> ${t.next}</div>`
+        ).join('');
+
+        if (outBox) {
+            outBox.innerHTML = `<div class="admin-recalc-summary">
+                <div style="font-weight:800; margin-bottom:4px;">Hasil Simulasi (Tanpa Menulis Data)</div>
+                <div>Total item disetujui valid: <b>${plan.totalApprovedItems}</b></div>
+                <div>Profil akan diperbarui: <b>${plan.tasks.length}</b> (${changedTasks.length} berubah angka)</div>
+                <div>UID tanpa profil (dilewati): <b>${plan.orphanUids.length}</b></div>
+                <div>Izin tulis path nyata: <b class="${writePermOk ? 'perm-ok' : 'perm-fail'}">${escapeHtml(writePermText)}</b></div>
+                ${sampleListHtml ? `<div style="margin-top:6px; border-top:1px dashed var(--border-color); padding-top:6px;"><b>Contoh path:</b>${sampleListHtml}</div>` : ''}
+            </div>`;
+        }
     } catch (err) {
-        handleDbError('recalculateAllApprovedCounts', err, 'Tidak punya izin menghitung ulang data profil.');
+        console.error('[SimRecalc Error]', err);
+        if (outBox) {
+            outBox.innerHTML = `<div class="admin-recalc-summary"><div class="recalc-err-detail">Gagal membaca data simulasi: ${escapeHtml(err?.code || err?.message || 'Error')}</div></div>`;
+        }
     } finally {
-        if (btn) { btn.disabled = false; btn.textContent = orig; }
-        setTimeout(() => progWrap?.classList.add('hidden'), 1800);
+        if (btnSim) { btnSim.disabled = false; btnSim.textContent = orig; }
     }
 };
 
-// CEK IZIN ADMIN (DIAGNOSTIK BACA & TULIS NYATA PER PATH)
+window.recalculateAllApprovedCounts = async () => {
+    if (!isAdmin || !adminModeActive || isRecalculatingApproved) return;
+    isRecalculatingApproved = true;
+
+    const btn = document.getElementById('btn-recalc-approved');
+    const btnSim = document.getElementById('btn-recalc-simulate');
+    const progWrap = document.getElementById('admin-recalc-progress');
+    const progBar = document.getElementById('admin-recalc-bar');
+    const progStat = document.getElementById('admin-recalc-status');
+    const outBox = document.getElementById('admin-recalc-result-box');
+    const orig = btn ? btn.textContent : 'Hitung Ulang Item Disetujui';
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Menghitung...'; }
+    if (btnSim) btnSim.disabled = true;
+    if (progWrap) progWrap.classList.remove('hidden');
+    if (progBar) progBar.style.width = '10%';
+    if (progStat) progStat.textContent = 'Membaca item disetujui & daftar profil...';
+    if (outBox) outBox.classList.add('hidden');
+
+    try {
+        const plan = await computeApprovedCountsPlan();
+        const tasks = plan.tasks;
+        const skipped = plan.orphanUids.length;
+        let updated = 0;
+        let failed = 0;
+        let firstFailInfo = '';
+
+        const CHUNK_SIZE = 25;
+        const totalTasks = tasks.length;
+
+        for (let i = 0; i < totalTasks; i += CHUNK_SIZE) {
+            const chunk = tasks.slice(i, i + CHUNK_SIZE);
+            const chunkPatch = {};
+            chunk.forEach(t => {
+                chunkPatch[t.path] = t.next;
+            });
+
+            try {
+                await update(ref(db), chunkPatch);
+                updated += chunk.length;
+            } catch (chunkErr) {
+                console.warn('[Recalc Chunk Fallback]', chunkErr);
+                // Fallback per pengguna agar satu path gagal tidak menggagalkan seluruh potongan
+                for (const t of chunk) {
+                    try {
+                        await set(ref(db, t.path), t.next);
+                        updated++;
+                    } catch (singleErr) {
+                        failed++;
+                        const code = singleErr?.code || singleErr?.message || 'PERMISSION_DENIED';
+                        console.error(`[Recalc FAIL ${t.path}]`, singleErr);
+                        if (!firstFailInfo) {
+                            firstFailInfo = `${t.path} (${code})`;
+                        }
+                    }
+                }
+            }
+
+            const processed = Math.min(totalTasks, i + chunk.length);
+            const pct = totalTasks > 0 ? Math.min(100, Math.round(15 + (processed / totalTasks) * 85)) : 100;
+            if (progBar) progBar.style.width = `${pct}%`;
+            if (progStat) progStat.textContent = `Memproses ${processed}/${totalTasks} pengguna...`;
+        }
+
+        const summaryLine = `Diperbarui ${updated}, dilewati ${skipped}, gagal ${failed}`;
+        await writeAuditLog('recalculate_approved_count', 'profiles', `${summaryLine}${firstFailInfo ? ' | Gagal pertama: ' + firstFailInfo : ''}`);
+
+        if (outBox) {
+            outBox.classList.remove('hidden');
+            outBox.innerHTML = `<div class="admin-recalc-summary">
+                <div style="font-weight:800;">${escapeHtml(summaryLine)}</div>
+                <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Total item disetujui dihitung: ${plan.totalApprovedItems}</div>
+                ${firstFailInfo ? `<div class="recalc-err-detail">Gagal pertama: <b>${escapeHtml(firstFailInfo)}</b></div>` : ''}
+            </div>`;
+        }
+        window.showToast(summaryLine, failed > 0 ? 'error' : 'success');
+    } catch (err) {
+        const code = err?.code || err?.message || 'UNKNOWN_ERROR';
+        console.error('[Recalc Fatal]', err);
+        if (outBox) {
+            outBox.classList.remove('hidden');
+            outBox.innerHTML = `<div class="admin-recalc-summary"><div class="recalc-err-detail">Gagal menjalankan hitung ulang (${escapeHtml(code)}). Periksa aturan baca pada items_public / profiles.</div></div>`;
+        }
+        window.showToast(`Gagal hitung ulang (${code})`, 'error');
+    } finally {
+        isRecalculatingApproved = false;
+        if (btn) { btn.disabled = false; btn.textContent = orig; }
+        if (btnSim) btnSim.disabled = false;
+        setTimeout(() => progWrap?.classList.add('hidden'), 1200);
+    }
+};
+
+// CEK IZIN ADMIN (DIAGNOSTIK BACA & TULIS NYATA PADA PATH FITUR SEBENARNYA)
 window.runAdminPermissionDiagnostics = async () => {
     if (!currentUser) return;
     const btn = document.getElementById('btn-check-admin-perms');
@@ -3072,53 +3302,118 @@ window.runAdminPermissionDiagnostics = async () => {
     if (btn) { btn.disabled = true; btn.textContent = 'Memeriksa...'; }
     if (out) {
         out.classList.remove('hidden');
-        out.innerHTML = `<p style="font-size:12px; color:var(--text-muted);">Menjalankan uji baca &amp; tulis...</p>`;
+        out.innerHTML = `<p style="font-size:12px; color:var(--text-muted);">Menguji baca &amp; tulis pada path fitur nyata...</p>`;
     }
 
-    const paths = [
-        { label: 'profiles', readPath: 'profiles', writePath: 'profiles/_permCheck' },
+    const sampleUid = (allProfilesMap && allProfilesMap[currentUser.uid])
+        ? currentUser.uid
+        : (Object.keys(allProfilesMap || {}).find(k => !k.startsWith('_perm')) || currentUser.uid);
+
+    const results = [];
+
+    // 1. profiles/{sampleUid}/approvedCount (tulis ulang nilai yang sama & kembalikan)
+    {
+        const path = `profiles/${sampleUid}/approvedCount`;
+        let canRead = false, canWrite = false, note = '';
+        try {
+            const snap = await get(ref(db, path));
+            canRead = true;
+            const origVal = Number.isFinite(Number(snap.val())) ? Math.max(0, Math.floor(Number(snap.val()))) : 0;
+            try {
+                await set(ref(db, path), origVal);
+                canWrite = true;
+            } catch (we) {
+                note = we?.code || we?.message || 'write_denied';
+                console.error(`[PermCheck WRITE ${path}]`, we);
+            }
+        } catch (re) {
+            note = re?.code || re?.message || 'read_denied';
+            console.error(`[PermCheck READ ${path}]`, re);
+        }
+        results.push({ label: 'profiles/approvedCount', canRead, canWrite, note });
+    }
+
+    // 2. profiles/{sampleUid}/badges/_permTest (tulis & hapus)
+    {
+        const path = `profiles/${sampleUid}/badges/_permTest`;
+        let canRead = false, canWrite = false, note = '';
+        try {
+            await get(ref(db, `profiles/${sampleUid}/badges`));
+            canRead = true;
+        } catch (re) { note = re?.code || 'read_denied'; }
+        try {
+            await set(ref(db, path), true);
+            await remove(ref(db, path));
+            canWrite = true;
+        } catch (we) {
+            note = we?.code || we?.message || 'write_denied';
+            console.error(`[PermCheck WRITE ${path}]`, we);
+        }
+        results.push({ label: 'profiles/badges', canRead, canWrite, note });
+    }
+
+    // 3. config/badgeTiers (baca & tulis kembali nilai sama)
+    {
+        const path = 'config/badgeTiers';
+        let canRead = false, canWrite = false, note = '';
+        try {
+            const snap = await get(ref(db, path));
+            canRead = true;
+            const curVal = (snap.exists() && snap.val()) ? snap.val() : { tier1: 11, tier2: 21, tier3: 30 };
+            try {
+                await set(ref(db, path), curVal);
+                canWrite = true;
+            } catch (we) {
+                note = we?.code || we?.message || 'write_denied';
+                console.error(`[PermCheck WRITE ${path}]`, we);
+            }
+        } catch (re) { note = re?.code || 'read_denied'; }
+        results.push({ label: 'config/badgeTiers', canRead, canWrite, note });
+    }
+
+    // 4. Node fitur admin lainnya
+    const extraPaths = [
         { label: 'items_pending', readPath: 'items_pending', writePath: 'items_pending/_permCheck' },
         { label: 'items_public', readPath: 'items_public', writePath: 'items_public/_permCheck' },
         { label: 'feedback', readPath: 'feedback', writePath: 'feedback/_permCheck' },
         { label: 'link_reports', readPath: 'link_reports', writePath: 'link_reports/_permCheck' },
-        { label: 'config', readPath: 'config', writePath: 'config/_permCheck' },
         { label: 'banned', readPath: 'banned', writePath: 'banned/_permCheck' },
         { label: 'auditLogs', readPath: 'auditLogs', writePath: 'auditLogs/_permCheck' }
     ];
 
-    const results = [];
-    for (const p of paths) {
-        let canRead = false;
-        let canWrite = false;
+    for (const p of extraPaths) {
+        let canRead = false, canWrite = false, note = '';
         try {
             await get(query(ref(db, p.readPath), limitToLast(1)));
             canRead = true;
-        } catch (e) {
-            console.error(`[PermCheck READ ${p.readPath}]`, e);
+        } catch (re) {
+            note = re?.code || 'read_denied';
+            console.error(`[PermCheck READ ${p.readPath}]`, re);
         }
         try {
             await set(ref(db, p.writePath), { ts: Date.now(), by: currentUser.uid });
             await remove(ref(db, p.writePath));
             canWrite = true;
-        } catch (e) {
-            console.error(`[PermCheck WRITE ${p.writePath}]`, e);
+        } catch (we) {
+            note = we?.code || 'write_denied';
+            console.error(`[PermCheck WRITE ${p.writePath}]`, we);
         }
-        results.push({ label: p.label, canRead, canWrite });
+        results.push({ label: p.label, canRead, canWrite, note });
     }
 
     if (out) {
         const rowsHtml = results.map(r => {
             const okAll = r.canRead && r.canWrite;
             return `<tr>
-                <td><b>${r.label}</b></td>
+                <td><b>${escapeHtml(r.label)}</b></td>
                 <td class="${r.canRead ? 'perm-ok' : 'perm-fail'}">${r.canRead ? 'Lolos' : 'Ditolak'}</td>
                 <td class="${r.canWrite ? 'perm-ok' : 'perm-fail'}">${r.canWrite ? 'Lolos' : 'Ditolak'}</td>
-                <td class="${okAll ? 'perm-ok' : 'perm-fail'}">${okAll ? 'OK' : 'Cek Rules'}</td>
+                <td class="${okAll ? 'perm-ok' : 'perm-fail'}">${okAll ? 'OK' : escapeHtml(r.note || 'Cek Rules')}</td>
             </tr>`;
         }).join('');
         out.innerHTML = `<div class="admin-perm-table-wrap">
             <table class="admin-perm-table">
-                <thead><tr><th>Path</th><th>Baca</th><th>Tulis</th><th>Hasil</th></tr></thead>
+                <thead><tr><th>Path Nyata</th><th>Baca</th><th>Tulis</th><th>Hasil</th></tr></thead>
                 <tbody>${rowsHtml}</tbody>
             </table>
         </div>`;
@@ -4458,7 +4753,41 @@ function isValidCatalogItem(item) {
     return getItemValidationErrors(item).length === 0;
 }
 
-const CATALOG_CACHE_KEY = 'stecy_catalog_cache_v1';
+const CATALOG_CACHE_KEY = 'stecy_catalog_cache_v3';
+const EXCLUDED_FROM_ALL = ['server'];
+
+try {
+    localStorage.removeItem('stecy_catalog_cache_v1');
+    localStorage.removeItem('stecy_catalog_cache_v2');
+} catch {}
+
+// SATU FUNGSI BERSAMA UNTUK SEMUA JALUR RENDER (CACHE, AWAL, REALTIME, PENCARIAN, PAGINASI)
+function getVisibleItems(activeCategory = currentCategoryFilter, queryStr = currentSearchQuery) {
+    const cat = String(activeCategory || 'Semua').trim();
+    const catLower = cat.toLowerCase();
+    const isSemua = catLower === 'semua';
+    const isServerTab = catLower === 'server';
+    const qLower = String(queryStr || '').trim().toLowerCase();
+
+    let items = globalAllItems.filter(it => isValidCatalogItem(it) && (!it.isHidden || (isAdmin && adminModeActive)));
+
+    if (isSemua) {
+        items = items.filter(it => !EXCLUDED_FROM_ALL.includes(String(it.category || '').trim().toLowerCase()));
+    } else {
+        items = items.filter(it => String(it.category || '').trim().toLowerCase() === catLower);
+    }
+
+    if (qLower !== '') {
+        items = items.filter(it => {
+            const matchTitle = (it.title || '').toLowerCase().includes(qLower);
+            const matchIp = isServerTab && (it.server_ip || '').toLowerCase().includes(qLower);
+            return matchTitle || matchIp;
+        });
+    }
+
+    items.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+    return items;
+}
 
 function hydrateCatalogFromCache() {
     try {
@@ -4574,6 +4903,9 @@ function startProfilesRealtimeListener() {
     allProfilesMap = pSnap.exists() ? pSnap.val() : {};
     globalProfilesCache = { ...allProfilesMap };
     updateAdminStatsUI();
+    if (globalAllItems.length > 0 && activeScreenId === 'screen-home' && (currentCategoryFilter || '').toLowerCase() !== 'server' && (currentCategoryFilter || '').toLowerCase() !== 'artikel') {
+      renderItemsToUI(true);
+    }
     if (isAdmin && adminModeActive) {
       renderAdminUsersList();
       if (document.getElementById('admin-badge-sheet-overlay')?.classList.contains('active')) {
@@ -4588,12 +4920,9 @@ function startProfilesRealtimeListener() {
       const detailOpen = document.getElementById('screen-detail-container')?.classList.contains('active');
       if (detailOpen) {
         const it = globalAllItems.find(i => i.id === currentDetailItemId);
-        if (it && it.uid && allProfilesMap[it.uid]) {
-          const prof = allProfilesMap[it.uid];
-          const nameEl = document.getElementById('detail-uploader-name');
-          const badgeEl = document.getElementById('detail-uploader-badge');
-          if (nameEl) nameEl.textContent = prof.username || it.username || 'StecyMaster Official';
-          if (badgeEl) badgeEl.innerHTML = renderEquippedBadgeForProfile(prof, 'sm', it.uid);
+        if (it && (it.category || '').toLowerCase() !== 'server') {
+          const creatorSlot = document.getElementById('detail-creator-card-slot');
+          if (creatorSlot) creatorSlot.innerHTML = renderCreatorCard(it.uid, it.username, it.createdAt);
         }
         loadComments(currentDetailItemId);
       }
@@ -4877,49 +5206,73 @@ window.openDetail = async (itemId) => {
     const item = globalAllItems.find(i => String(i.id) === String(itemId));
     if (!item || !isValidCatalogItem(item)) return;
     if ((item.category || '').toLowerCase() === 'server') {
-    const ipTarget = item.server_ip ? `${item.server_ip}:${item.server_port || 19132}` : (item.version || '-');
-    const isVideo = item.url_img && (item.url_img.includes('data:video') || item.url_img.endsWith('.mp4'));
-    const mediaHTML = isVideo
-      ? `<video src="${item.url_img}" autoplay loop muted playsinline></video>`
-      : `<img src="${item.url_img}" class="lazy-img" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">`;
+        window.showToast('Item Server tidak memiliki halaman detail.', 'info');
+        if (currentCategoryFilter !== 'Server') {
+            window.setCategoryFilter('Server');
+        }
+        return;
+    }
 
-    const canManageSrv = (isAdmin && adminModeActive) || (currentUser && item.uid && item.uid === currentUser.uid);
-    const srvOwnerActions = canManageSrv
-      ? `<button type="button" class="btn btn-secondary btn-server-mini-icon" aria-label="Edit Server" onclick="event.stopPropagation(); window.openAdminEdit('${item.id}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
-         <button type="button" class="btn btn-danger btn-server-mini-icon" aria-label="Hapus Server" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${escapeHtml(item.title || ipTarget)}', 'Approved')"><svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>`
-      : '';
+    detailReturnScrollY = window.scrollY || 0;
+    currentDetailItemId = item.id;
 
-    return `
-    <div class="card-server-minimal">
-        <div class="server-minimal-banner skeleton">
-            ${mediaHTML}
-        </div>
-        <div class="server-minimal-bar">
-            <div class="server-minimal-ip">${escapeHtml(ipTarget)}</div>
-            <button type="button" class="btn btn-primary btn-server-copy-main" onclick="event.stopPropagation(); window.copyText('${escapeHtml(ipTarget)}')">
-                <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                <span>Salin IP</span>
-            </button>
-            ${srvOwnerActions}
-        </div>
-    </div>`;
-  }
+    const imgEl = document.getElementById('detail-img');
+    if (imgEl) {
+        imgEl.classList.remove('loaded');
+        imgEl.parentElement?.classList.add('skeleton');
+        imgEl.src = item.url_img || BROKEN_IMG_PLACEHOLDER;
+    }
+    const titleEl = document.getElementById('detail-title');
+    if (titleEl) titleEl.innerText = item.title || '';
 
-  const starsCount = item.stars || (item.votes ? Object.keys(item.votes).length : 0);
+    // Pastikan profil uploader sudah ter-cache bila belum ada di allProfilesMap
+    if (item.uid && item.uid !== 'deleted_user' && !allProfilesMap[item.uid]) {
+        try {
+            const pSnap = await get(ref(db, `profiles/${item.uid}`));
+            if (pSnap.exists()) {
+                allProfilesMap[item.uid] = pSnap.val();
+            }
+        } catch {}
+    }
+
+    // Kartu Kreator (komponen bersama CreatorCard)
+    const creatorSlot = document.getElementById('detail-creator-card-slot');
+    if (creatorSlot) {
+        creatorSlot.innerHTML = renderCreatorCard(item.uid, item.username, item.createdAt);
+    }
+
+    const catEl = document.getElementById('detail-category');
+    if (catEl) {
+        catEl.innerText = item.category || '';
+        catEl.className = 'card-meta ' + getCategoryBadgeClass(item.category);
+    }
+    const verEl = document.getElementById('detail-version');
+    if (verEl) verEl.innerText = item.version || 'All Vers.';
+
+    const descEl = document.getElementById('detail-desc');
+    if (descEl) {
+        descEl.innerText = item.desc_id || item.desc || '-';
+        descEl.dataset.originalText = descEl.innerText;
+        descEl.dataset.translated = 'false';
+    }
+    const transLbl = document.getElementById('text-translate-desc');
+    if (transLbl) transLbl.innerText = currentLang === 'id' ? 'Terjemahkan' : 'Translate';
+
+    const actionContainer = document.getElementById('detail-action-container');
+    const dlIconSVG = `<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`;
+    const starsCount = item.stars || (item.votes ? Object.keys(item.votes).length : 0);
     const isVoted = currentUser && item.votes && item.votes[currentUser.uid];
     const starIconSVG = `<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
 
     let adminActionHTML = '';
     if (isAdmin && adminModeActive) {
-        adminActionHTML = `<button class="btn btn-danger" onclick="window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', 'Approved'); window.closeDetail();" style="flex:1;">Hapus</button>`;
+        adminActionHTML = `<button type="button" class="btn btn-danger" onclick="window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', 'Approved'); window.closeDetail();" style="flex:1;">Hapus</button>`;
     }
 
     if (actionContainer) {
-        const isSrvDetail = (item.category || '').toLowerCase() === 'server';
-        const srvIpTarget = isSrvDetail ? (item.server_ip ? `${item.server_ip}:${item.server_port || 19132}` : (item.version || '')) : '';
-        const isDeadLink = !isSrvDetail && item.linkStatus === 'dead';
-        const isBrokenLink = !isSrvDetail && (item.linkStatus === 'broken' || isTempHostUrl(item.url_file));
-        const hasValidFile = !isSrvDetail && isValidDownloadUrl(item.url_file);
+        const isDeadLink = item.linkStatus === 'dead';
+        const isBrokenLink = item.linkStatus === 'broken' || isTempHostUrl(item.url_file);
+        const hasValidFile = isValidDownloadUrl(item.url_file);
         const textDl = isDeadLink
             ? 'Link Bermasalah'
             : (hasValidFile ? (currentLang === 'id' ? 'Unduh' : 'Download') : (currentLang === 'id' ? 'File tidak tersedia' : 'File unavailable'));
@@ -4928,9 +5281,7 @@ window.openDetail = async (itemId) => {
             ? `<div class="dead-link-banner"><span>${DEAD_LINK_USER_MESSAGE}</span></div>`
             : (isBrokenLink ? `<div class="dead-link-banner"><span>Perhatian: Link download item ini dilaporkan bermasalah atau menggunakan hosting sementara.</span></div>` : '');
 
-        const dlBtnHtml = isSrvDetail
-            ? `<button type="button" id="detail-download-btn" class="btn btn-primary" style="flex:2;" onclick="window.copyText('${escapeHtml(srvIpTarget)}')"><span>Salin IP: ${escapeHtml(srvIpTarget)}</span></button>`
-            : isDeadLink
+        const dlBtnHtml = isDeadLink
             ? `<button type="button" id="detail-download-btn" class="btn btn-secondary" style="flex:2;" onclick="window.showDeadLinkModal('${item.id}', '${escapeHtml(item.title)}')"><span>${textDl}</span></button>`
             : (hasValidFile
                 ? `<button type="button" id="detail-download-btn" data-dl-item-id="${item.id}" class="btn btn-primary" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>`
@@ -4995,7 +5346,7 @@ window.openDetail = async (itemId) => {
         if (cfContainer) cfContainer.classList.add('hidden');
         if (cpPrompt) cpPrompt.classList.remove('hidden');
     }
-    
+
     const dContainer = document.getElementById('screen-detail-container');
     if (dContainer) {
         dContainer.classList.add('active');
@@ -5031,57 +5382,33 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
       adminDeleteBtn = `<button type="button" class="btn btn-danger" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', 'Approved')" style="padding:6px 10px; font-size:11px; width:auto;">Hapus</button>`;
   }
 
+  // KATEGORI SERVER: CARD MINIMAL (BANNER/GIF + IP:PORT + SALIN IP, TANPA DETAIL, TANPA "BY:", TANPA NAMA/DESK/BADGE)
   if ((item.category || '').toLowerCase() === 'server') {
-    const ipTarget = item.server_ip ? `${item.server_ip}:${item.server_port || 19132}` : item.version;
-    const countryFlag = item.country ? `<div class="server-flag-badge"><img src="https://flagcdn.com/${flagIcons[item.country] || 'id'}.svg" loading="lazy" decoding="async" style="width:16px; object-fit:contain; border-radius:2px;"></div>` : '';
-    const isVoted = currentUser && item.votes && item.votes[currentUser.uid];
-    const starClass = isVoted ? 'badge-star voted' : 'badge-star';
+    const ipTarget = item.server_ip ? `${item.server_ip}:${item.server_port || 19132}` : (item.version || '-');
     const isVideo = item.url_img && (item.url_img.includes('data:video') || item.url_img.endsWith('.mp4'));
     const mediaHTML = isVideo
-      ? `<video src="${item.url_img}" class="server-banner-media" autoplay loop muted playsinline></video>`
-      : `<img src="${item.url_img}" class="server-banner-media lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">`;
+      ? `<video src="${item.url_img}" autoplay loop muted playsinline></video>`
+      : `<img src="${item.url_img}" class="lazy-img" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">`;
 
-    const cachedSrv = getCachedServerStatus(item.id);
-    const initBadgeCls = cachedSrv ? (cachedSrv.online ? 'badge-status online' : 'badge-status offline') : 'badge-status checking';
-    const initBadgeText = cachedSrv ? cachedSrv.label : 'Mengecek...';
-    const initPlayersText = cachedSrv ? cachedSrv.playersText : '0 / 0';
-    setTimeout(() => fetchServerStatus(item.id, ipTarget, false), 120);
+    const canManageSrv = (isAdmin && adminModeActive) || (currentUser && item.uid && item.uid === currentUser.uid);
+    const safeSrvTitle = escapeHtml(item.title || ipTarget).replace(/'/g, "\'");
+    const srvOwnerActions = canManageSrv
+      ? `<button type="button" class="btn btn-secondary btn-server-mini-icon" aria-label="Edit Server" onclick="event.stopPropagation(); window.openAdminEdit('${item.id}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+         <button type="button" class="btn btn-danger btn-server-mini-icon" aria-label="Hapus Server" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${safeSrvTitle}', 'Approved')"><svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>`
+      : '';
 
     return `
-    <div class="card-server-compact" data-item-id="${item.id}" style="cursor:pointer;">
-        <div class="server-banner-wrapper skeleton">
+    <div class="card-server-minimal">
+        <div class="server-minimal-banner skeleton">
             ${mediaHTML}
-            ${countryFlag}
         </div>
-        <div class="server-body-compact">
-            <div class="server-header-row">
-                <div class="server-title-wrap">
-                    <span class="server-title-text">${escapeHtml(item.title)}</span>
-                </div>
-                <button type="button" class="icon-btn btn-copy-ip" aria-label="Salin IP Server" onclick="event.stopPropagation(); window.copyText('${ipTarget}')">
-                    <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                </button>
-            </div>
-            ${item.desc_short && String(item.desc_short).trim() ? `<p class="server-short-desc">${escapeHtml(String(item.desc_short).trim().slice(0, 100))}</p>` : ''}
-            <div class="server-meta-row">
-                <span class="card-meta cat-badge cat-server" style="font-size:10px; padding:2px 7px; margin:0;">Server</span>
-                ${item.version && item.version !== ipTarget ? `<span class="card-meta" style="font-size:10px; padding:2px 7px; margin:0; background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
-            </div>
-            ${item.username ? `<div style="font-size:10.5px; color:var(--text-muted); display:flex; align-items:center; gap:3px;">by: <b class="text-main">${escapeHtml(item.username)}</b>${renderEquippedBadgeForProfile(item.uid ? allProfilesMap[item.uid] : { role: "official" }, "sm", item.uid || "")}</div>` : ""}
-            <div class="server-ip-text"><svg class="icon" style="width:12px; height:12px;" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"></path><circle cx="12" cy="9" r="2.5"></circle></svg> ${escapeHtml(ipTarget)}</div>
-            <div class="server-badges-row">
-                <div class="${initBadgeCls}" id="status-${item.id}" data-target="${ipTarget}">${initBadgeText}</div>
-                <div class="${starClass}" data-star-item-id="${item.id}" onclick="event.stopPropagation(); window.toggleVote('${item.id}')">
-                    <svg style="width:14px; height:14px;" viewBox="0 0 24 24" fill="${isVoted ? '#fbc02d' : 'none'}" stroke="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                    <span>${item.stars || 0}</span>
-                </div>
-                <div class="badge-players">
-                    <svg style="width:14px; height:14px;" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                    <span id="players-${item.id}">${initPlayersText}</span>
-                </div>
-                ${adminEditBtn}
-                ${adminDeleteBtn}
-            </div>
+        <div class="server-minimal-bar">
+            <div class="server-minimal-ip">${escapeHtml(ipTarget)}</div>
+            <button type="button" class="btn btn-primary btn-server-copy-main" onclick="event.stopPropagation(); window.copyText('${escapeHtml(ipTarget)}')">
+                <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span>${currentLang === 'id' ? 'Salin IP' : 'Copy IP'}</span>
+            </button>
+            ${srvOwnerActions}
         </div>
     </div>`;
   }
@@ -5095,21 +5422,24 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
       </button>`;
 
   const hasValidDl = isValidDownloadUrl(item.url_file);
-  const safeFileArg = hasValidDl ? String(item.url_file).replace(/'/g, "\\'") : '';
+  const safeFileArg = hasValidDl ? String(item.url_file).replace(/'/g, "\'") : '';
   const compactDlBtn = hasValidDl
       ? `<button type="button" class="btn-download-compact" data-dl-item-id="${item.id}" onclick="event.stopPropagation(); window.handleDownload('${safeFileArg}', '${item.id}', event)"><svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button>`
       : `<button type="button" class="btn-download-compact" disabled title="File tidak tersedia" style="opacity:0.45; cursor:not-allowed; background:var(--bg-elevated); color:var(--text-muted);"><svg class="icon icon-sm" style="width:14px; height:14px;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`;
 
+  const creatorChipHtml = renderCreatorChip(item.uid, item.username);
+
   if (isSemua) {
       return `
       <div class="card-compact-all" data-item-id="${item.id}" style="cursor:pointer;">
-          <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
+          <div class="card-img-wrapper skeleton"><img src="${item.url_img}" alt="" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
           <div class="card-body">
               <h3 class="text-main">${escapeHtml(item.title)}</h3>
               <div class="card-meta-container">
                   <span class="card-meta ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category)}</span>
                   ${item.version ? `<span class="card-meta" style="background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
               </div>
+              ${creatorChipHtml}
           </div>
           <div class="card-compact-actions">
               ${likeBtnHTML}
@@ -5126,7 +5456,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
 
   return `
   <div class="card-vertical" data-item-id="${item.id}">
-    <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
+    <div class="card-img-wrapper skeleton"><img src="${item.url_img}" alt="" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
     <div class="card-body">
       <h3 class="font-bold text-main" style="margin-bottom:4px;">${escapeHtml(item.title)}</h3>
       <div class="card-meta-container" style="margin-bottom:8px;">
@@ -5135,8 +5465,8 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
          ${adminEditBtn}
          ${adminDeleteBtn}
       </div>
-      <div style="font-size:11px; color:var(--text-muted); margin-bottom:4px; display:flex; align-items:center; gap:3px;">by: <b class="text-main">${escapeHtml(item.username || "StecyMaster Official")}</b>${renderEquippedBadgeForProfile(item.uid ? allProfilesMap[item.uid] : { role: "official" }, "sm", item.uid || "")}</div>
       <p class="card-desc">${escapeHtml(item.desc_id || item.desc || '')}</p>
+      ${creatorChipHtml}
       <div class="flex" style="gap:10px; margin-top:12px;">
           ${actionBtnHTML}
           ${likeBtnHTML}
@@ -5162,6 +5492,7 @@ window.loadMoreCatalogItems = () => {
   if (!container) return;
   const prevLimit = renderedItemLimit;
   renderedItemLimit += ITEMS_PER_PAGE;
+  cachedFilteredItems = getVisibleItems(currentCategoryFilter || 'Semua', currentSearchQuery);
   const nextBatch = cachedFilteredItems.slice(prevLimit, renderedItemLimit);
   if (nextBatch.length === 0) return;
 
@@ -5219,31 +5550,14 @@ function renderItemsToUI(forceFullRender = false) {
   }
 
   container.classList.remove('articles-grid-layout');
-  let displayItems = globalAllItems.filter(it => isValidCatalogItem(it) && (!it.isHidden || (isAdmin && adminModeActive)));
-  const isSemua = currentCategoryFilter === 'Semua';
-  const isServerTab = currentCategoryFilter === 'Server';
+  const activeCat = currentCategoryFilter || 'Semua';
+  const isSemua = activeCat.toLowerCase() === 'semua';
+  const isServerTab = activeCat.toLowerCase() === 'server';
+  const displayItems = getVisibleItems(activeCat, currentSearchQuery);
 
   container.classList.toggle('all-grid-mode', isSemua);
   container.classList.toggle('server-grid-mode', isServerTab);
   container.classList.toggle('grid-mode', !isSemua && !isServerTab);
-
-  if (!isSemua) {
-      displayItems = displayItems.filter(item => (item.category || '').toLowerCase() === currentCategoryFilter.toLowerCase());
-  }
-
-  if (currentSearchQuery.trim() !== '') {
-      const qLower = currentSearchQuery.trim();
-      displayItems = displayItems.filter(item =>
-          (item.title || '').toLowerCase().includes(qLower) ||
-          (item.server_ip || '').toLowerCase().includes(qLower)
-      );
-  }
-
-  if (isServerTab) {
-      displayItems.sort((a, b) => (b.stars || 0) - (a.stars || 0));
-  } else {
-      displayItems.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  }
 
   // Cek apakah struktur daftar sama persis (misal hanya update vote/star realtime) -> hindari re-render penuh!
   const structSig = [
