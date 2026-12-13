@@ -86,6 +86,11 @@
   <meta name="twitter:description" content="Forum komunitas Mod, Texture, Map, Launcher, Plugin Server &amp; Server MCPE 0.14.3-0.15.10.">
   <meta name="twitter:image" content="https://stecy-master.web.id/icons/og-banner.png">
 
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://stetecymasterfire-default-rtdb.asia-southeast1.firebasedatabase.app">
+  <link rel="preconnect" href="https://files.catbox.moe">
+  <link rel="preconnect" href="https://flagcdn.com">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   
@@ -432,6 +437,12 @@
       <div class="article-comments-card">
         <h3 class="detail-section-title" style="font-size:17px; margin-bottom:10px;">Komentar Artikel</h3>
         <div id="article-comment-form-wrap">
+          <div id="article-comment-reply-banner" class="comment-reply-banner hidden" role="status">
+            <span id="article-comment-reply-banner-text" class="comment-reply-banner-text">Membalas @user</span>
+            <button type="button" class="comment-reply-cancel-btn" aria-label="Batal membalas" onclick="window.cancelArticleReplyComment()">
+              <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
           <textarea id="article-comment-input" rows="2" class="comment-textarea text-selectable" placeholder="Tulis komentar tentang artikel ini..." maxlength="160" oninput="window.updateCommentCounter('article-comment-input', 'article-comment-counter')"></textarea>
           <div class="flex justify-between items-center" style="margin-top:6px;">
             <span id="article-comment-counter" style="font-size:11px; color:var(--text-muted);">0/160</span>
@@ -495,8 +506,10 @@
                 <h3 class="detail-section-title" style="font-size: 17px; margin-bottom: 10px;" data-i18n="comments">Komentar</h3>
                 <div id="comment-form-container">
                     <div id="comment-reply-banner" class="comment-reply-banner hidden" role="status">
-                        <span id="comment-reply-banner-text">Membalas @user</span>
-                        <button type="button" class="comment-reply-cancel-btn" onclick="window.cancelReplyComment()">Batal</button>
+                        <span id="comment-reply-banner-text" class="comment-reply-banner-text">Membalas @user</span>
+                        <button type="button" class="comment-reply-cancel-btn" aria-label="Batal membalas" onclick="window.cancelReplyComment()">
+                            <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
                     </div>
                     <div class="comment-input-area">
                         <textarea id="new-comment-text" rows="2" class="comment-textarea text-selectable" data-i18n="comment_placeholder" placeholder="Tulis komentar..." maxlength="160" oninput="window.updateCommentCounter('new-comment-text', 'new-comment-counter')"></textarea>
