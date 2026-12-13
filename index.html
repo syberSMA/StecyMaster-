@@ -92,7 +92,7 @@
   <link rel="preconnect" href="https://files.catbox.moe">
   <link rel="preconnect" href="https://flagcdn.com">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=19">
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
 </head>
@@ -601,20 +601,11 @@
         <div class="detail-content-area">
             <h2 id="detail-title" class="font-bold text-main text-selectable" style="font-size: 22px; margin-bottom: 12px;">Judul</h2>
 
-            <!-- CARD PEMBUAT & KATEGORI -->
-            <div class="detail-meta-card">
-                <div class="detail-uploader-row">
-                     <img id="detail-uploader-avatar" src="" alt="Avatar" style="width:28px; height:28px; border-radius:50%; object-fit:cover; background:var(--bg-elevated); flex-shrink:0;">
-                     <span style="font-size:12.5px; color:var(--text-muted); display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap;">
-                        <span data-i18n="by">Oleh:</span>
-                        <span id="detail-uploader-name" class="text-main font-bold">Name</span>
-                     </span>
-                     <span id="detail-uploader-badge"></span>
-                </div>
-                <div class="detail-badges-row">
-                     <span id="detail-category" class="card-meta">Kategori</span>
-                     <span id="detail-version" class="card-meta detail-version-badge">Versi</span>
-                </div>
+            <!-- KARTU KREATOR (KOMPONEN BERSAMA) & KATEGORI -->
+            <div id="detail-creator-card-slot"></div>
+            <div class="detail-badges-strip">
+                <span id="detail-category" class="card-meta">Kategori</span>
+                <span id="detail-version" class="card-meta detail-version-badge">Versi</span>
             </div>
 
             <!-- CARD DESKRIPSI + TRANSLATE -->
@@ -1492,12 +1483,16 @@
             </div>
 
             <div class="admin-recalc-divider">
-              <p class="admin-card-desc" style="margin-bottom:8px;">Menghitung ulang jumlah item disetujui seluruh pengguna dari data publik untuk memperbaiki selisih.</p>
-              <button type="button" id="btn-recalc-approved" class="btn btn-secondary" style="min-height:42px;" onclick="window.recalculateAllApprovedCounts()">Hitung Ulang Item Disetujui</button>
+              <p class="admin-card-desc" style="margin-bottom:8px;">Menghitung ulang jumlah item disetujui seluruh pengguna dari data publik per potongan (maks 25 akun) tanpa membuat profil kosong.</p>
+              <div class="admin-recalc-btn-row">
+                <button type="button" id="btn-recalc-approved" class="btn btn-primary" style="flex:1; min-height:42px; font-size:12px;" onclick="window.recalculateAllApprovedCounts()">Hitung Ulang Item Disetujui</button>
+                <button type="button" id="btn-recalc-simulate" class="btn btn-secondary" style="flex:1; min-height:42px; font-size:12px;" onclick="window.simulateRecalculateApprovedCounts()">Uji Hitung Ulang (Simulasi)</button>
+              </div>
               <div id="admin-recalc-progress" class="hidden" style="margin-top:8px;">
                 <div class="badge-thin-track" style="height:6px;"><div id="admin-recalc-bar" class="badge-thin-fill" style="width:0%;"></div></div>
                 <div id="admin-recalc-status" style="font-size:11px; color:var(--text-muted); margin-top:4px;">Memproses...</div>
               </div>
+              <div id="admin-recalc-result-box" class="hidden" style="margin-top:10px;"></div>
             </div>
           </div>
 
@@ -1586,6 +1581,6 @@
     <div class="lightbox-hint" onclick="event.stopPropagation()">Cubit / ketuk dua kali untuk zoom &bull; Ketuk luar gambar untuk tutup</div>
   </div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=31"></script>
 </body>
 </html>
