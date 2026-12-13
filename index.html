@@ -887,28 +887,34 @@
        </div>
     </div>
 
-    <!-- PERJALANAN CREATOR (3 TINGKAT STEPPER) -->
-    <div id="profile-creator-journey-wrap" style="padding: 0 15px 12px;">
-      <div class="creator-journey-card" id="creator-journey-card">
-        <div class="creator-journey-head">
-          <span class="creator-journey-title">Perjalanan Creator</span>
-          <span id="creator-journey-progress-pill" class="creator-journey-pill">0/11 disetujui</span>
+    <!-- KARTU RINGKAS BADGE (GABUNGAN PERJALANAN + KOLEKSI, DEFAULT TERTUTUP) -->
+    <div id="profile-badge-unified-wrap" class="profile-badge-section-wrap">
+      <div class="badge-compact-card" id="profile-badge-card">
+        <div class="badge-compact-top">
+          <div class="badge-compact-title-group">
+            <span class="badge-compact-title">Badge</span>
+            <span id="profile-equipped-label" class="badge-compact-sub">Belum dipakai</span>
+          </div>
+          <button type="button" id="btn-toggle-badge-drawer" class="badge-chevron-btn" aria-expanded="false" aria-label="Buka detail badge" onclick="window.toggleProfileBadgeAccordion()">
+            <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
         </div>
-        <div class="creator-journey-track">
-          <div id="creator-journey-bar" class="creator-journey-fill" style="width:0%;"></div>
-        </div>
-        <div id="creator-journey-stepper" class="creator-journey-stepper"></div>
-      </div>
-    </div>
 
-    <!-- KOLEKSI BADGE (GRID IKON, PILIH 1 UNTUK DIPAKAI) -->
-    <div id="profile-badge-collection-wrap" style="padding: 0 15px 15px;">
-      <div class="creator-journey-card">
-        <div class="creator-journey-head" style="margin-bottom:8px;">
-          <span class="creator-journey-title">Koleksi Badge</span>
-          <span id="profile-equipped-label" style="font-size:11px; color:var(--text-muted); font-weight:600;">Otomatis</span>
+        <div id="profile-badge-icons-row" class="badge-icons-strip"></div>
+
+        <div class="badge-compact-bottom">
+          <div class="badge-progress-col">
+            <div class="badge-thin-track">
+              <div id="profile-badge-progress-bar" class="badge-thin-fill" style="width:0%;"></div>
+            </div>
+            <div id="profile-badge-progress-text" class="badge-progress-caption">0/11 item disetujui menuju Tingkat 1</div>
+          </div>
+          <button type="button" id="btn-badge-quick-claim" class="btn btn-primary badge-quick-claim-btn hidden">Klaim</button>
         </div>
-        <div id="profile-badge-grid" class="badge-collection-grid"></div>
+
+        <div id="profile-badge-expanded" class="badge-expanded-list" aria-hidden="true">
+          <div id="profile-badge-expanded-inner" class="badge-expanded-inner"></div>
+        </div>
       </div>
     </div>
 
