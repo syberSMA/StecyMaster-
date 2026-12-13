@@ -4988,3 +4988,636 @@ body.theme-manga .offline-strip-banner {
 .profile-left-col {
   padding-bottom: 6px;
 }
+
+/* ==========================================================
+   UPGRADE v18: SINGLE-TOP DIALOG STACK, FULL-WIDTH ADMIN
+   BOTTOM SHEETS, REDESIGNED 6-TAB ADMIN PANEL, MINIMAL
+   SERVER CARDS & 360px/412px ANTI-OVERLAP SWEEP
+   ========================================================== */
+
+/* --- 1. FIX KRITIS DIALOG STACK (CEGAH 2 MODAL BERDAMPINGAN & MEPET) --- */
+#dialogLayer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 12px !important;
+}
+#dialogLayer .dialog-box {
+  width: 100% !important;
+  max-width: min(410px, calc(100vw - 24px)) !important;
+  box-sizing: border-box !important;
+  overflow-x: hidden !important;
+}
+#dialogLayer .dialog-box.active:not(.is-top-dialog) {
+  display: none !important;
+}
+#dialogLayer .dialog-box .btn {
+  min-height: 42px !important;
+  min-width: 0 !important;
+}
+
+/* --- 2. FULL-WIDTH CUSTOM BOTTOM SHEETS (KELOLA BADGE, AKSI USER, AKSI KONTEN) --- */
+.sheet-drag-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-color);
+  margin: 0 auto 12px;
+  flex-shrink: 0;
+}
+.admin-full-sheet {
+  left: 50% !important;
+  width: 100% !important;
+  max-width: 560px !important;
+  max-height: 85dvh !important;
+  padding: 12px 16px 0 !important;
+  transform: translate(-50%, 100%) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+.bottom-sheet-overlay.active .admin-full-sheet {
+  transform: translate(-50%, 0) !important;
+}
+.admin-sheet-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1.5px solid var(--border-color);
+  flex-shrink: 0;
+  min-width: 0;
+}
+.admin-sheet-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--border-color);
+  flex-shrink: 0;
+  background: var(--elevated);
+}
+.admin-sheet-head-text {
+  flex: 1;
+  min-width: 0;
+}
+.admin-sheet-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-sheet-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-sheet-scroll-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  -webkit-overflow-scrolling: touch;
+}
+.admin-sheet-group-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.admin-sheet-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.admin-badge-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--panel-radius-sm);
+  min-width: 0;
+}
+.admin-badge-row-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.admin-badge-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.admin-badge-row-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+.admin-badge-row-status {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+.admin-badge-row-btn {
+  flex-shrink: 0 !important;
+  width: 82px !important;
+  min-height: 40px !important;
+  padding: 6px 8px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+}
+.admin-sheet-actions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  overflow-y: auto;
+}
+.admin-sheet-action-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border-radius: var(--panel-radius-sm);
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  color: var(--text-main);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.admin-sheet-action-item.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.admin-sheet-divider {
+  height: 1px;
+  background: var(--border-color);
+  margin: 4px 0;
+}
+.admin-sheet-sticky-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  border-top: 1.5px solid var(--border-color);
+  padding: 10px 0 calc(14px + env(safe-area-inset-bottom, 0px));
+  flex-shrink: 0;
+}
+
+/* --- 3. ROMBAK TOTAL PANEL ADMIN (6 TAB, MANGA STYLE, 360px & 2-COL DESKTOP) --- */
+.admin-sticky-header {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: var(--surface) !important;
+  border-bottom: var(--panel-border-sm) !important;
+}
+.admin-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  gap: 8px;
+}
+.admin-tabs-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-top: 1px dashed var(--border-color);
+}
+.admin-tabs-strip::-webkit-scrollbar { display: none; }
+.admin-tab-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  min-height: 40px;
+  border-radius: var(--panel-radius-sm);
+  background: var(--elevated);
+  color: var(--text-main);
+  border: var(--panel-border-sm);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.admin-tab-pill.active {
+  background: var(--primary) !important;
+  color: #111111 !important;
+  border-color: #111111 !important;
+  box-shadow: var(--shadow-sm);
+}
+.admin-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 800;
+}
+.admin-tab-pill.active .admin-tab-badge {
+  background: #111111;
+  color: #FFFFFF;
+}
+
+.admin-workspace {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 1;
+}
+.admin-desktop-sidebar {
+  display: none;
+}
+.admin-main-content {
+  width: 100%;
+  min-width: 0;
+  padding: 14px 14px calc(var(--bottom-nav-h, 64px) + env(safe-area-inset-bottom, 0px) + 32px);
+}
+.admin-panel-section {
+  width: 100%;
+  min-width: 0;
+}
+.admin-panel-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.admin-list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.admin-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.admin-stat-tile {
+  background: var(--surface);
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow-sm);
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+  min-height: 74px;
+  min-width: 0;
+}
+.admin-stat-tile-wide {
+  grid-column: 1 / -1;
+}
+.admin-section-card {
+  background: var(--surface);
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow-sm);
+  padding: 14px;
+}
+.admin-card-head {
+  margin-bottom: 10px;
+}
+.admin-card-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-main);
+  margin-bottom: 3px;
+}
+.admin-card-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.admin-urgent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.admin-urgent-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--panel-radius-sm);
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+}
+.admin-user-row {
+  background: var(--surface);
+  border: var(--panel-border-sm);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow-sm);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.admin-user-row-info {
+  flex: 1;
+  min-width: 0;
+}
+.admin-user-row-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  line-height: 1.25;
+}
+.admin-user-row-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+}
+.admin-kebab-btn {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  border-radius: var(--panel-radius-sm);
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.admin-kebab-btn svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+.admin-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: var(--panel-border-sm);
+  border-radius: var(--panel-radius);
+}
+.admin-empty-state svg {
+  width: 36px !important;
+  height: 36px !important;
+  opacity: 0.65;
+}
+.admin-tier-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.admin-field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.admin-field-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.admin-recalc-divider {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1.5px dashed var(--border-color);
+}
+.admin-perm-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+.admin-perm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+.admin-perm-table th,
+.admin-perm-table td {
+  padding: 7px 6px;
+  border: 1px solid var(--border-color);
+  text-align: left;
+  white-space: nowrap;
+}
+.admin-perm-table th {
+  background: var(--elevated);
+  font-weight: 800;
+}
+.perm-ok { color: var(--success); font-weight: 800; }
+.perm-fail { color: var(--danger); font-weight: 800; }
+
+@media (min-width: 900px) {
+  .admin-tabs-strip {
+    display: none;
+  }
+  .admin-workspace {
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+    gap: 20px;
+    padding: 18px 24px 0;
+    align-items: start;
+  }
+  .admin-desktop-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: sticky;
+    top: 76px;
+    background: var(--surface);
+    border: var(--panel-border);
+    border-radius: var(--panel-radius);
+    box-shadow: var(--shadow-sm);
+    padding: 10px;
+  }
+  .admin-side-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 11px;
+    border-radius: var(--panel-radius-sm);
+    background: transparent;
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    border: 1.5px solid transparent;
+  }
+  .admin-side-btn span:first-of-type {
+    flex: 1;
+  }
+  .admin-side-btn.active {
+    background: var(--primary);
+    color: #111111;
+    border-color: #111111;
+  }
+  .admin-main-content {
+    padding: 0 0 80px;
+  }
+  .admin-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .admin-stat-tile-wide {
+    grid-column: auto;
+  }
+  /* Override old 2-col admin grid to prevent narrow cards inside sidebar workspace */
+  #pending-items-container,
+  #admin-feedback-list,
+  #admin-users-list,
+  #admin-broken-links-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+  }
+}
+
+/* --- 4. CARD SERVER MINIMAL (BANNER + IP:PORT + SALIN IP, TANPA DETAIL/UPLOADER) --- */
+.card-server-minimal {
+  background: var(--surface);
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  cursor: default !important;
+}
+.server-minimal-banner {
+  width: 100%;
+  aspect-ratio: 468 / 60;
+  min-height: 64px;
+  background: var(--elevated);
+  border-bottom: var(--panel-border-sm);
+  position: relative;
+  overflow: hidden;
+}
+.server-minimal-banner img,
+.server-minimal-banner video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.server-minimal-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  min-width: 0;
+}
+.server-minimal-ip {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--panel-radius-sm);
+  padding: 8px 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.btn-server-copy-main {
+  width: auto !important;
+  flex-shrink: 0 !important;
+  min-height: 40px !important;
+  padding: 8px 12px !important;
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+.btn-server-mini-icon {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  padding: 0 !important;
+  flex-shrink: 0 !important;
+  border-radius: var(--panel-radius-sm) !important;
+}
+
+/* --- 5. SAPU BERSIH ANTI-NABRAK (360px & 412px) --- */
+.card-compact-all,
+.card-horizontal,
+.card-vertical,
+.detail-meta-card,
+.detail-desc-card,
+.comment-row-layout,
+.comment-reply-flat-row {
+  min-width: 0;
+}
+.detail-header-img-wrapper {
+  min-height: 180px;
+}
+#detail-action-container > div {
+  flex-wrap: wrap;
+}
+#detail-action-container .btn,
+#detail-action-container .btn-star {
+  min-height: 42px;
+}
+@media (max-width: 412px) {
+  .card-compact-all {
+    gap: 8px;
+    padding: 9px 10px;
+  }
+  .card-compact-all .card-img-wrapper {
+    width: 56px;
+    height: 56px;
+  }
+  .admin-header-bar .logo {
+    font-size: 18px;
+  }
+}
