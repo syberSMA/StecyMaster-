@@ -603,13 +603,14 @@ window.openArticleReader = (articleId) => {
 
   const authorProfile = art.authorUid && allProfilesMap[art.authorUid] ? allProfilesMap[art.authorUid] : null;
   const authorName = authorProfile ? (authorProfile.username || art.authorName || 'StecyMaster Official') : (art.authorName || 'StecyMaster Official');
-  const authorVerified = authorProfile ? !!authorProfile.verified : !art.isDynamic;
-  const authorCreator = authorProfile ? !!authorProfile.creator : false;
+  const authorBadgeHtml = authorProfile
+    ? renderEquippedBadgeForProfile(authorProfile, 'sm')
+    : (!art.isDynamic ? renderSingleBadgeSVG('official', 'sm') : '');
   const dateText = art.createdAt ? formatDate(art.createdAt) : 'Arsip Komunitas';
 
   if (metaEl) {
     metaEl.innerHTML = `
-      <span class="article-meta-item"><b class="text-main">${escapeHtml(authorName)}</b>${getVerifiedBadge(authorVerified)}${getCreatorBadge(authorCreator, true)}</span>
+      <span class="article-meta-item"><b class="text-main">${escapeHtml(authorName)}</b>${authorBadgeHtml}</span>
       <span class="article-meta-item">&bull; ${escapeHtml(dateText)}</span>
       <span class="article-meta-item">&bull; ${readMins} menit baca</span>
     `;
@@ -1993,6 +1994,7 @@ window.switchScreen = (id) => {
         if (isAdmin && adminModeActive) {
             loadPendingItems();
             loadAdminFeedback();
+            loadAdminBannedMap();
             renderAdminUsersList();
             loadAdminBrokenLinksTab();
         }
@@ -2143,42 +2145,214 @@ window.selectCountryForm = (country) => {
 };
 
 let allProfilesMap = {};
-let creatorThreshold = 30;
+let allBannedMap = {};
+let badgeTierConfig = { tier1: 11, tier2: 21, tier3: 30 };
 let adminUserSearchQuery = '';
 let adminUserSortMode = 'newest';
 let adminUserFilterMode = 'all';
 let adminUsersVisibleLimit = 20;
 let authResolved = false;
+let activeBadgeSheetId = null;
+let selectedBanDays = 1;
+let selectedDeleteItemsMode = 'anonymize';
 
-function getVerifiedBadge(isVerified) {
-    if (!isVerified) return '';
-    return `<span class="badge-verified-svg" aria-label="Verified"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L14.6 4.1L17.9 3.8L19.1 6.9L21.9 8.7L21.1 12L21.9 15.3L19.1 17.1L17.9 20.2L14.6 19.9L12 22L9.4 19.9L6.1 20.2L4.9 17.1L2.1 15.3L2.9 12L2.1 8.7L4.9 6.9L6.1 3.8L9.4 4.1L12 2Z" fill="#1D9BF0"/><path d="M8.6 12.2L10.9 14.5L15.6 9.8" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+// Global non-blocking friendly toast
+window.showToast = (msg, type = 'info') => {
+    const cont = document.getElementById('app-toast-container');
+    if (!cont || !msg) return;
+    const div = document.createElement('div');
+    div.className = `app-toast ${type === 'error' ? 'toast-error' : (type === 'success' ? 'toast-success' : '')}`;
+    div.textContent = String(msg);
+    cont.appendChild(div);
+    setTimeout(() => {
+        div.style.opacity = '0';
+        div.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => div.remove(), 260);
+    }, 3400);
+};
+
+function handleDbError(context, err) {
+    console.error(`[DB:${context}]`, err);
+    const code = String(err?.code || err?.message || '').toLowerCase();
+    if (code.includes('permission_denied') || code.includes('permission denied')) {
+        window.showToast('Akses ditolak oleh aturan server. Coba masuk ulang atau hubungi admin.', 'error');
+    } else {
+        window.showToast('Gagal menyinkronkan data. Periksa koneksi internet Anda.', 'error');
+    }
 }
 
-function getCreatorBadge(isCreator, iconOnly = false) {
-    if (!isCreator) return '';
-    const cls = iconOnly ? 'badge-creator-gold badge-creator-icon-only' : 'badge-creator-gold';
-    const labelHtml = iconOnly ? '' : '<span>Creator</span>';
-    return `<span class="${cls}" data-tooltip="Creator" tabindex="0" aria-label="Creator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 4v6c0 5-3.2 8.7-7 10-3.8-1.3-7-5-7-10V6l7-4z"/><polyline points="9 12 11 14 15 10" fill="none" stroke="#111111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>${labelHtml}<i class="creator-sparkle sp1"></i><i class="creator-sparkle sp2"></i></span>`;
+const BADGE_PRIORITY = ['official', 'dev', 'tier3', 'verified', 'tier2', 'tier1'];
+
+function getBadgeMeta(badgeId) {
+    const t1 = badgeTierConfig.tier1 || 11;
+    const t2 = badgeTierConfig.tier2 || 21;
+    const t3 = badgeTierConfig.tier3 || 30;
+    const map = {
+        tier1: {
+            id: 'tier1',
+            name: 'Creator Perunggu Perak',
+            short: 'Tingkat 1',
+            desc: 'Lencana perunggu dengan bingkai perak untuk kontributor aktif.',
+            req: `${t1} item disetujui`
+        },
+        tier2: {
+            id: 'tier2',
+            name: 'Creator Perunggu Emas',
+            short: 'Tingkat 2',
+            desc: 'Lencana perunggu dengan trim emas untuk kreator berpengalaman.',
+            req: `${t2} item disetujui`
+        },
+        tier3: {
+            id: 'tier3',
+            name: 'Creator Sayap Diamond',
+            short: 'Tingkat 3',
+            desc: 'Lencana final perunggu bersayap diamond piksel untuk kreator elit.',
+            req: `${t3} item disetujui`
+        },
+        verified: {
+            id: 'verified',
+            name: 'Terverifikasi',
+            short: 'Verified',
+            desc: 'Akun komunitas yang telah diverifikasi langsung oleh Admin.',
+            req: 'Diberikan oleh Admin'
+        },
+        official: {
+            id: 'official',
+            name: 'Official',
+            short: 'Official',
+            desc: 'Akun resmi StecyMaster Forum.',
+            req: 'Khusus Official'
+        },
+        dev: {
+            id: 'dev',
+            name: 'Developer',
+            short: 'Dev',
+            desc: 'Pengembang dan pengelola sistem StecyMaster.',
+            req: 'Khusus Admin/Dev'
+        }
+    };
+    return map[badgeId] || null;
 }
 
-function getRoleBadge(role, isVerified = false) {
-    const r = String(role || '').toLowerCase();
-    if (r === 'official' || r === 'system') {
-        return `<span class="badge-role badge-official"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg> Official</span>`;
+// SATU KOMPONEN SVG BADGE BERSAMA UNTUK SEMUA TEMPAT (16-20px, 36px, 64px)
+function renderSingleBadgeSVG(badgeId, size = 'sm') {
+    const meta = getBadgeMeta(badgeId);
+    if (!meta) return '';
+    const sizeCls = size === 'lg' ? 'stecy-badge-lg' : (size === 'md' ? 'stecy-badge-md' : 'stecy-badge-sm');
+    const uidSfx = badgeId + '_' + size;
+
+    if (badgeId === 'verified') {
+        return `<span class="stecy-badge ${sizeCls}" data-tooltip="${meta.name}" tabindex="0" aria-label="${meta.name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L14.6 4.1L17.9 3.8L19.1 6.9L21.9 8.7L21.1 12L21.9 15.3L19.1 17.1L17.9 20.2L14.6 19.9L12 22L9.4 19.9L6.1 20.2L4.9 17.1L2.1 15.3L2.9 12L2.1 8.7L4.9 6.9L6.1 3.8L9.4 4.1L12 2Z" fill="#1D9BF0" stroke="#111111" stroke-width="1.3"/><path d="M8.4 12.2L10.8 14.6L15.8 9.6" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
     }
-    if ((r === 'admin' || r === 'dev') && adminModeActive) {
-        return `<span class="badge-role badge-dev"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg> Dev</span>`;
+    if (badgeId === 'official') {
+        return `<span class="stecy-badge ${sizeCls}" data-tooltip="${meta.name}" tabindex="0" aria-label="${meta.name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L20 5.5V11.5C20 16.5 16.6 20.2 12 22C7.4 20.2 4 16.5 4 11.5V5.5L12 2Z" fill="#111111" stroke="#FF8C00" stroke-width="1.8"/><path d="M8.5 12.2L10.9 14.6L15.8 9.7" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
     }
-    if (isVerified) {
-        return `<span class="badge-role badge-official"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg> Official</span>`;
+    if (badgeId === 'dev') {
+        return `<span class="stecy-badge ${sizeCls}" data-tooltip="${meta.name}" tabindex="0" aria-label="${meta.name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L20 5.5V11.5C20 16.5 16.6 20.2 12 22C7.4 20.2 4 16.5 4 11.5V5.5L12 2Z" fill="#FF8C00" stroke="#111111" stroke-width="1.8"/><polyline points="14.5 9 17.5 12 14.5 15" fill="none" stroke="#111111" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><polyline points="9.5 9 6.5 12 9.5 15" fill="none" stroke="#111111" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
     }
-    return `<span class="badge-role badge-user"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg> User</span>`;
+
+    if (badgeId === 'tier1' || badgeId === 'tier2') {
+        const trimColor = badgeId === 'tier1' ? '#D5D9DE' : '#F5C542';
+        const innerStroke = badgeId === 'tier1' ? '#FFFFFF' : '#FFF1B8';
+        return `<span class="stecy-badge ${sizeCls}" data-tooltip="${meta.name}" tabindex="0" aria-label="${meta.name}">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+                <defs>
+                    <linearGradient id="brz_${uidSfx}" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#C98544"/>
+                        <stop offset="55%" stop-color="#B87333"/>
+                        <stop offset="100%" stop-color="#8C5523"/>
+                    </linearGradient>
+                </defs>
+                <path d="M16 2.5L27 6.8V15.4C27 22.1 22.4 26.8 16 29.5C9.6 26.8 5 22.1 5 15.4V6.8L16 2.5Z" fill="${trimColor}" stroke="#111111" stroke-width="2"/>
+                <path d="M16 5.4L24.2 8.7V15.2C24.2 20.5 20.7 24.3 16 26.5C11.3 24.3 7.8 20.5 7.8 15.2V8.7L16 5.4Z" fill="url(#brz_${uidSfx})" stroke="#111111" stroke-width="1.4"/>
+                <polygon points="16,9.5 17.8,13.4 22,13.9 18.8,16.7 19.7,20.8 16,18.7 12.3,20.8 13.2,16.7 10,13.9 14.2,13.4" fill="${trimColor}" stroke="#111111" stroke-width="1"/>
+                <line x1="10.5" y1="9.5" x2="14.5" y2="7.8" stroke="${innerStroke}" stroke-width="1.1" stroke-linecap="round" opacity="0.8"/>
+            </svg>
+            <span class="stecy-badge-shimmer"></span>
+        </span>`;
+    }
+
+    // Tingkat 3: Perisai Perunggu + Sayap Diamond Piksel Bergaya Blok (ilustrasi orisinal)
+    if (badgeId === 'tier3') {
+        return `<span class="stecy-badge stecy-badge-tier3 ${sizeCls}" data-tooltip="${meta.name}" tabindex="0" aria-label="${meta.name}">
+            <svg viewBox="0 0 92 64" aria-hidden="true">
+                <defs>
+                    <linearGradient id="brz3_${uidSfx}" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#D48D4A"/>
+                        <stop offset="50%" stop-color="#B87333"/>
+                        <stop offset="100%" stop-color="#7D491B"/>
+                    </linearGradient>
+                    <linearGradient id="dia_${uidSfx}" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#7CF7E8"/>
+                        <stop offset="48%" stop-color="#4AEDD9"/>
+                        <stop offset="100%" stop-color="#1BA8A0"/>
+                    </linearGradient>
+                </defs>
+                <!-- Sayap Kiri Piksel Diamond -->
+                <g class="stecy-wing-left">
+                    <path d="M4 16H14V12H24V18H32V38H24V44H16V38H8V30H4V16Z" fill="url(#dia_${uidSfx})" stroke="#111111" stroke-width="2.4" stroke-linejoin="miter"/>
+                    <rect x="7" y="19" width="6" height="4" fill="#FFFFFF" opacity="0.75"/>
+                    <rect x="15" y="15" width="7" height="4" fill="#FFFFFF" opacity="0.65"/>
+                    <rect x="12" y="29" width="8" height="4" fill="#147D77" opacity="0.55"/>
+                </g>
+                <!-- Sayap Kanan Piksel Diamond -->
+                <g class="stecy-wing-right">
+                    <path d="M88 16H78V12H68V18H60V38H68V44H76V38H84V30H88V16Z" fill="url(#dia_${uidSfx})" stroke="#111111" stroke-width="2.4" stroke-linejoin="miter"/>
+                    <rect x="79" y="19" width="6" height="4" fill="#FFFFFF" opacity="0.75"/>
+                    <rect x="70" y="15" width="7" height="4" fill="#FFFFFF" opacity="0.65"/>
+                    <rect x="72" y="29" width="8" height="4" fill="#147D77" opacity="0.55"/>
+                </g>
+                <!-- Perisai Perunggu Trim Diamond Tengah -->
+                <path d="M46 6L65 13.5V30C65 43.2 57.1 52.6 46 58C34.9 52.6 27 43.2 27 30V13.5L46 6Z" fill="#4AEDD9" stroke="#111111" stroke-width="2.8"/>
+                <path d="M46 11.5L60 17V29.8C60 39.8 53.9 47.1 46 51.6C38.1 47.1 32 39.8 32 29.8V17L46 11.5Z" fill="url(#brz3_${uidSfx})" stroke="#111111" stroke-width="2"/>
+                <polygon points="46,18 53,27 46,38 39,27" fill="#4AEDD9" stroke="#111111" stroke-width="1.8"/>
+                <polygon points="46,20.5 49.5,26.5 46,29 42.5,26.5" fill="#FFFFFF" opacity="0.85"/>
+            </svg>
+            <span class="stecy-badge-shimmer"></span>
+            <i class="stecy-sparkle-dot d1"></i>
+            <i class="stecy-sparkle-dot d2"></i>
+        </span>`;
+    }
+    return '';
 }
 
-// Urutan badge standar: Official/Dev -> Verified biru -> Creator
-function renderUserBadgesOrdered(role, isVerified, isCreator, compactCreator = false) {
-    return `${getRoleBadge(role, isVerified)}${getVerifiedBadge(isVerified)}${getCreatorBadge(isCreator, compactCreator)}`;
+function getUserOwnedBadges(pData) {
+    const owned = {};
+    if (!pData || typeof pData !== 'object') return owned;
+    const rawBadges = (pData.badges && typeof pData.badges === 'object') ? pData.badges : {};
+    Object.keys(rawBadges).forEach(k => {
+        if (rawBadges[k] === true) owned[k] = true;
+    });
+    if (pData.verified === true) owned.verified = true;
+    const r = String(pData.role || '').toLowerCase();
+    if (r === 'official' || r === 'system') owned.official = true;
+    if (r === 'admin' || r === 'dev') owned.dev = true;
+    // Graceful fallback untuk akun lama yang masih punya creator=true sebelum migrasi
+    if (pData.creator === true && !owned.tier1 && !owned.tier2 && !owned.tier3) {
+        const cnt = Number(pData.approvedCount) || 0;
+        if (cnt >= (badgeTierConfig.tier3 || 30)) owned.tier3 = true;
+        else if (cnt >= (badgeTierConfig.tier2 || 21)) owned.tier2 = true;
+        else owned.tier1 = true;
+    }
+    return owned;
+}
+
+function resolveEquippedBadgeId(pData) {
+    if (!pData || typeof pData !== 'object') return null;
+    const owned = getUserOwnedBadges(pData);
+    if (pData.equippedBadge === '') return null;
+    if (pData.equippedBadge && owned[pData.equippedBadge]) {
+        return pData.equippedBadge;
+    }
+    for (const bid of BADGE_PRIORITY) {
+        if (owned[bid]) return bid;
+    }
+    return null;
+}
+
+function renderEquippedBadgeForProfile(pData, size = 'sm') {
+    const bid = resolveEquippedBadgeId(pData);
+    return bid ? renderSingleBadgeSVG(bid, size) : '';
 }
 
 function formatShortDateOnly(val) {
@@ -2191,91 +2365,177 @@ function formatShortDateOnly(val) {
     }
 }
 
-function updateCreatorMissionCard(pData) {
-    const card = document.getElementById('creator-mission-card');
-    if (!card || !pData) return;
+function renderCreatorJourneyAndCollection(pData) {
+    if (!pData) return;
     const approvedCount = Math.max(0, Number(pData.approvedCount) || 0);
-    const target = Math.max(1, Number(creatorThreshold) || 30);
-    const isCreator = pData.creator === true;
-    const pct = Math.min(100, Math.round((approvedCount / target) * 100));
+    const owned = getUserOwnedBadges(pData);
+    const equippedId = resolveEquippedBadgeId(pData);
+    const t1 = badgeTierConfig.tier1 || 11;
+    const t2 = badgeTierConfig.tier2 || 21;
+    const t3 = badgeTierConfig.tier3 || 30;
 
-    const pill = document.getElementById('creator-mission-status-pill');
-    const desc = document.getElementById('creator-mission-desc');
-    const track = document.getElementById('creator-mission-progress-wrap');
-    const bar = document.getElementById('creator-mission-progress-bar');
-    const sinceEl = document.getElementById('creator-mission-since');
-    const claimBtn = document.getElementById('btn-claim-creator');
+    // Progress bar menuju target tingkat berikutnya yang belum diklaim
+    const nextTarget = !owned.tier1 ? t1 : (!owned.tier2 ? t2 : t3);
+    const pct = Math.min(100, Math.round((approvedCount / nextTarget) * 100));
+    const pill = document.getElementById('creator-journey-progress-pill');
+    const bar = document.getElementById('creator-journey-bar');
+    if (pill) pill.textContent = `${approvedCount}/${nextTarget} disetujui`;
+    if (bar) bar.style.width = `${pct}%`;
 
-    if (isCreator) {
-        if (pill) pill.textContent = 'Aktif';
-        if (desc) desc.textContent = 'Lencana emas Creator aktif dan tampil di profil, komentar, serta item Anda.';
-        if (track) track.classList.add('hidden');
-        if (claimBtn) claimBtn.classList.add('hidden');
-        if (sinceEl) {
-            const sinceTxt = pData.creatorSince ? formatShortDateOnly(pData.creatorSince) : 'Resmi';
-            sinceEl.textContent = `Creator sejak ${sinceTxt}`;
-            sinceEl.classList.remove('hidden');
-        }
-    } else {
-        if (pill) pill.textContent = `${approvedCount}/${target} disetujui`;
-        if (desc) desc.textContent = `Upload ${target} item yang disetujui untuk membuka lencana emas Creator permanen.`;
-        if (track) track.classList.remove('hidden');
-        if (bar) bar.style.width = `${pct}%`;
-        if (sinceEl) sinceEl.classList.add('hidden');
-        if (claimBtn) {
-            if (approvedCount >= target) claimBtn.classList.remove('hidden');
-            else claimBtn.classList.add('hidden');
-        }
+    const stepper = document.getElementById('creator-journey-stepper');
+    if (stepper) {
+        const tiers = [
+            { id: 'tier1', label: 'Tingkat 1', req: t1, prevOk: true },
+            { id: 'tier2', label: 'Tingkat 2', req: t2, prevOk: !!owned.tier1 },
+            { id: 'tier3', label: 'Tingkat 3', req: t3, prevOk: !!owned.tier2 }
+        ];
+        stepper.innerHTML = tiers.map(t => {
+            const isClaimed = !!owned[t.id];
+            const canClaim = !isClaimed && t.prevOk && approvedCount >= t.req;
+            const cls = isClaimed ? 'claimed' : (canClaim ? 'claimable' : 'locked');
+            const actionHtml = isClaimed
+                ? `<span style="font-size:10px; font-weight:700; color:var(--success);">Dimiliki</span>`
+                : (canClaim
+                    ? `<button type="button" id="btn-claim-${t.id}" class="btn btn-primary btn-claim-tier" onclick="window.claimTierBadge('${t.id}')">Klaim</button>`
+                    : `<span class="journey-step-req">${t.req} item</span>`);
+            return `<div class="journey-step ${cls}">
+                ${renderSingleBadgeSVG(t.id, 'md')}
+                <span class="journey-step-label">${t.label}</span>
+                ${actionHtml}
+            </div>`;
+        }).join('');
+    }
+
+    // Koleksi Badge Grid
+    const eqLabel = document.getElementById('profile-equipped-label');
+    if (eqLabel) {
+        const eqMeta = equippedId ? getBadgeMeta(equippedId) : null;
+        eqLabel.textContent = eqMeta ? `Dipakai: ${eqMeta.short}` : 'Tidak dipakai';
+    }
+    const grid = document.getElementById('profile-badge-grid');
+    if (grid) {
+        const displayOrder = ['tier1', 'tier2', 'tier3', 'verified', 'official', 'dev'];
+        grid.innerHTML = displayOrder
+            .filter(bid => (bid === 'official' || bid === 'dev') ? !!owned[bid] : true)
+            .map(bid => {
+                const meta = getBadgeMeta(bid);
+                const isOwned = !!owned[bid];
+                const isEq = equippedId === bid;
+                return `<button type="button" class="badge-grid-item ${isOwned ? '' : 'locked'} ${isEq ? 'equipped' : ''}" onclick="window.openBadgeDetailSheet('${bid}')">
+                    ${isEq ? '<span class="badge-equipped-tag">Dipakai</span>' : ''}
+                    ${renderSingleBadgeSVG(bid, 'md')}
+                    <span class="badge-grid-name">${escapeHtml(meta.short)}</span>
+                    ${!isOwned ? `<span class="badge-grid-req">${escapeHtml(meta.req)}</span>` : ''}
+                </button>`;
+            }).join('');
     }
 }
 
-window.claimCreatorBadge = async () => {
-    if (!currentUser) return;
-    const btn = document.getElementById('btn-claim-creator');
-    const origTxt = btn ? btn.textContent : 'Klaim Badge Creator';
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Mengklaim...';
-    }
+let isClaimingBadge = false;
+window.claimTierBadge = async (tierId) => {
+    if (!currentUser || isClaimingBadge) return;
+    if (!['tier1', 'tier2', 'tier3'].includes(tierId)) return;
+    isClaimingBadge = true;
+    const btn = document.getElementById(`btn-claim-${tierId}`);
+    if (btn) { btn.disabled = true; btn.textContent = '...'; }
     try {
-        await update(ref(db, `profiles/${currentUser.uid}`), {
-            creator: true,
-            creatorSince: serverTimestamp(),
-            creatorSource: 'auto'
-        });
-        window.showModalAlert('Selamat! Badge emas Creator berhasil diklaim dan kini tampil di seluruh forum.');
-    } catch (err) {
-        console.error('[CreatorMission] Klaim ditolak:', err);
-        window.showModalAlert('Syarat Misi Creator belum terpenuhi atau gagal menyimpan ke server.');
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.textContent = origTxt;
+        await set(ref(db, `profiles/${currentUser.uid}/badges/${tierId}`), true);
+        const meta = getBadgeMeta(tierId);
+        const prevEl = document.getElementById('badge-congrats-preview');
+        const titleEl = document.getElementById('badge-congrats-title');
+        const msgEl = document.getElementById('badge-congrats-msg');
+        const eqBtn = document.getElementById('btn-congrats-equip');
+        if (prevEl) prevEl.innerHTML = renderSingleBadgeSVG(tierId, 'lg');
+        if (titleEl) titleEl.textContent = `${meta.name} Terbuka!`;
+        if (msgEl) msgEl.textContent = `Selamat! Anda berhasil mengklaim ${meta.name}. Anda dapat langsung memakainya di samping nama Anda.`;
+        if (eqBtn) {
+            eqBtn.onclick = () => {
+                window.closeDialog('dialog-badge-congrats');
+                window.equipBadge(tierId);
+            };
         }
+        window.openDialog('dialog-badge-congrats');
+    } catch (err) {
+        handleDbError('claimTierBadge', err);
+    } finally {
+        isClaimingBadge = false;
+        if (btn) { btn.disabled = false; btn.textContent = 'Klaim'; }
+    }
+};
+
+window.openBadgeDetailSheet = (badgeId) => {
+    const meta = getBadgeMeta(badgeId);
+    if (!meta || !currentUser) return;
+    activeBadgeSheetId = badgeId;
+    const pData = allProfilesMap[currentUser.uid] || {};
+    const owned = getUserOwnedBadges(pData);
+    const isOwned = !!owned[badgeId];
+    const eqId = resolveEquippedBadgeId(pData);
+    const isEq = eqId === badgeId;
+
+    const iconEl = document.getElementById('badge-sheet-icon');
+    const nameEl = document.getElementById('badge-sheet-name');
+    const descEl = document.getElementById('badge-sheet-desc');
+    const reqEl = document.getElementById('badge-sheet-req');
+    const actBtn = document.getElementById('badge-sheet-action-btn');
+
+    if (iconEl) iconEl.innerHTML = renderSingleBadgeSVG(badgeId, 'lg');
+    if (nameEl) nameEl.textContent = meta.name;
+    if (descEl) descEl.textContent = meta.desc;
+    if (reqEl) reqEl.textContent = `Syarat: ${meta.req}`;
+    if (actBtn) {
+        if (!isOwned) {
+            actBtn.classList.add('hidden');
+        } else {
+            actBtn.classList.remove('hidden');
+            actBtn.textContent = isEq ? 'Lepas' : 'Pakai';
+            actBtn.className = isEq ? 'btn btn-danger' : 'btn btn-primary';
+            actBtn.onclick = () => window.equipBadge(isEq ? '' : badgeId);
+        }
+    }
+    document.getElementById('badge-sheet-overlay')?.classList.add('active');
+    ScrollLock.lock('badge-sheet');
+};
+
+window.closeBadgeDetailSheet = () => {
+    document.getElementById('badge-sheet-overlay')?.classList.remove('active');
+    ScrollLock.unlock('badge-sheet');
+    activeBadgeSheetId = null;
+};
+
+window.equipBadge = async (badgeId) => {
+    if (!currentUser) return;
+    try {
+        await set(ref(db, `profiles/${currentUser.uid}/equippedBadge`), badgeId || '');
+        window.closeBadgeDetailSheet();
+        window.showToast(badgeId ? 'Badge aktif diperbarui.' : 'Badge dilepas.', 'success');
+    } catch (err) {
+        handleDbError('equipBadge', err);
     }
 };
 
 function updateCurrentUserProfileDisplay(pData) {
     if (!pData) return;
-    const isVer = !!pData.verified;
-    const isCr = !!pData.creator;
-    const unameHtml = `${escapeHtml(pData.username || currentUsername || 'User')}${getVerifiedBadge(isVer)}${getCreatorBadge(isCr, true)}`;
+    const eqBadgeHtml = renderEquippedBadgeForProfile(pData, 'sm');
+    const unameHtml = `${escapeHtml(pData.username || currentUsername || 'User')}${eqBadgeHtml}`;
     const profNameEl = document.getElementById('profile-name');
     const sideNameEl = document.getElementById('sidebar-name');
     if (profNameEl) profNameEl.innerHTML = unameHtml;
     if (sideNameEl) sideNameEl.innerHTML = unameHtml;
-    const roleHtml = `${getRoleBadge(pData.role, isVer)} ${getCreatorBadge(isCr, false)}`;
     const profRoleBadge = document.getElementById('profile-role-badge');
     const sideRoleBadge = document.getElementById('sidebar-role');
-    if (profRoleBadge) profRoleBadge.innerHTML = roleHtml;
-    if (sideRoleBadge) sideRoleBadge.innerHTML = roleHtml;
-    updateCreatorMissionCard(pData);
+    const eqId = resolveEquippedBadgeId(pData);
+    const eqMeta = eqId ? getBadgeMeta(eqId) : null;
+    const subLabel = eqMeta ? `<span style="font-size:11px; color:var(--text-muted); font-weight:600;">${escapeHtml(eqMeta.name)}</span>` : '';
+    if (profRoleBadge) profRoleBadge.innerHTML = subLabel;
+    if (sideRoleBadge) sideRoleBadge.innerHTML = subLabel;
+    renderCreatorJourneyAndCollection(pData);
 }
 
 function updateAdminStatsUI() {
     const entries = Object.entries(allProfilesMap || {});
     const totalUsers = entries.length;
-    const totalVerified = entries.filter(([, p]) => p && p.verified === true).length;
+    const totalVerified = entries.filter(([, p]) => p && (p.verified === true || (p.badges && p.badges.verified === true))).length;
     const uEl = document.getElementById('admin-stat-users');
     const vEl = document.getElementById('admin-stat-verified');
     const totPill = document.getElementById('admin-users-total-pill');
@@ -2311,28 +2571,40 @@ window.loadMoreAdminUsers = () => {
     renderAdminUsersList();
 };
 
+function isUserCurrentlyBanned(uid) {
+    const b = allBannedMap && allBannedMap[uid];
+    if (!b) return false;
+    const until = Number(b.until) || 0;
+    return until === 0 || until > Date.now();
+}
+
 function renderAdminUsersList() {
     if (!isAdmin || !adminModeActive) return;
     const cont = document.getElementById('admin-users-list');
     const loadMoreWrap = document.getElementById('admin-users-load-more-wrap');
     if (!cont) return;
 
-    const threshInp = document.getElementById('admin-creator-threshold-input');
-    if (threshInp && document.activeElement !== threshInp) {
-        threshInp.value = String(creatorThreshold);
-    }
+    const i1 = document.getElementById('admin-tier1-input');
+    const i2 = document.getElementById('admin-tier2-input');
+    const i3 = document.getElementById('admin-tier3-input');
+    if (i1 && document.activeElement !== i1) i1.value = String(badgeTierConfig.tier1 || 11);
+    if (i2 && document.activeElement !== i2) i2.value = String(badgeTierConfig.tier2 || 21);
+    if (i3 && document.activeElement !== i3) i3.value = String(badgeTierConfig.tier3 || 30);
 
     let users = Object.entries(allProfilesMap || {}).map(([uid, p]) => {
         const regMs = parseTimestampMs(p && (p.createdAt || p.joinedAt || p.registeredAt));
         const roleLower = String((p && p.role) || 'user').toLowerCase();
+        const owned = getUserOwnedBadges(p);
         return {
             uid,
+            pData: p || {},
             username: (p && p.username) ? p.username : 'User',
             role: (p && p.role) ? p.role : 'user',
             isAdminRole: roleLower === 'admin' || roleLower === 'dev',
             avatar: (p && p.avatar) ? p.avatar : generateDefaultAvatar((p && p.username) || 'U'),
-            verified: !!(p && p.verified),
-            creator: !!(p && p.creator),
+            verified: !!owned.verified,
+            hasCreatorTier: !!(owned.tier1 || owned.tier2 || owned.tier3),
+            isBanned: isUserCurrentlyBanned(uid),
             approvedCount: Math.max(0, Number(p && p.approvedCount) || 0),
             registeredAt: regMs,
             registeredText: formatShortDateOnly(regMs)
@@ -2340,9 +2612,10 @@ function renderAdminUsersList() {
     });
 
     if (adminUserFilterMode === 'verified') users = users.filter(u => u.verified);
-    else if (adminUserFilterMode === 'creator') users = users.filter(u => u.creator);
+    else if (adminUserFilterMode === 'creator') users = users.filter(u => u.hasCreatorTier);
     else if (adminUserFilterMode === 'admin') users = users.filter(u => u.isAdminRole);
     else if (adminUserFilterMode === 'unverified') users = users.filter(u => !u.verified);
+    else if (adminUserFilterMode === 'banned') users = users.filter(u => u.isBanned);
 
     if (adminUserSearchQuery) {
         users = users.filter(u =>
@@ -2371,20 +2644,27 @@ function renderAdminUsersList() {
     const visibleUsers = users.slice(0, adminUsersVisibleLimit);
     let html = '';
     visibleUsers.forEach(u => {
-        const badgesHtml = renderUserBadgesOrdered(u.role, u.verified, u.creator, false);
-        const verBtnCls = u.verified ? 'btn btn-secondary admin-user-action-btn' : 'btn btn-primary admin-user-action-btn';
-        const verBtnTxt = u.verified ? 'Cabut Verified' : 'Beri Verified';
-        const crBtnCls = u.creator ? 'btn btn-danger admin-user-action-btn' : 'btn btn-secondary admin-user-action-btn';
-        const crBtnTxt = u.creator ? 'Cabut Creator' : 'Beri Creator';
+        const eqBadgeHtml = renderEquippedBadgeForProfile(u.pData, 'sm');
+        const banPill = u.isBanned ? `<span class="item-status-badge status-rejected" style="margin-left:4px;">Diblokir</span>` : '';
+        const isSelfOrAdmin = (currentUser && u.uid === currentUser.uid) || u.isAdminRole;
+        const safeUname = escapeHtml(u.username).replace(/'/g, "\'");
+
+        const banBtn = isSelfOrAdmin
+            ? ''
+            : (u.isBanned
+                ? `<button type="button" class="btn btn-success admin-user-action-btn" onclick="window.unbanAdminUser('${u.uid}', '${safeUname}')">Buka Blokir</button>`
+                : `<button type="button" class="btn btn-secondary admin-user-action-btn" style="color:var(--danger); border-color:var(--danger);" onclick="window.openAdminBanModal('${u.uid}', '${safeUname}')">Banned</button>`);
+        const delBtn = isSelfOrAdmin
+            ? ''
+            : `<button type="button" class="btn btn-danger admin-user-action-btn" onclick="window.openAdminDeleteUserModal('${u.uid}', '${safeUname}')">Hapus Akun</button>`;
 
         html += `
         <div class="admin-user-card">
             <div class="admin-user-top-row">
-                <img src="${u.avatar}" class="admin-user-avatar" loading="lazy" decoding="async" alt="${escapeHtml(u.username)}">
+                <img src="${u.avatar}" class="admin-user-avatar" loading="lazy" decoding="async" alt="${escapeHtml(u.username)}" onerror="this.src='icons/icon.png'">
                 <div class="admin-user-info">
                     <div class="admin-user-top-line">
-                        <span class="admin-user-name">${escapeHtml(u.username)}</span>
-                        ${badgesHtml}
+                        <span class="admin-user-name">${escapeHtml(u.username)}</span>${eqBadgeHtml}${banPill}
                     </div>
                     <div class="admin-user-meta-line">
                         <span>Daftar: ${escapeHtml(u.registeredText)}</span>
@@ -2393,8 +2673,9 @@ function renderAdminUsersList() {
                 </div>
             </div>
             <div class="admin-user-actions-bar">
-                <button type="button" class="${verBtnCls}" onclick="window.toggleUserVerified('${u.uid}', ${u.verified ? 'false' : 'true'})">${verBtnTxt}</button>
-                <button type="button" class="${crBtnCls}" onclick="window.confirmToggleUserCreator('${u.uid}', '${escapeHtml(u.username)}', ${u.creator ? 'false' : 'true'})">${crBtnTxt}</button>
+                <button type="button" class="btn btn-primary admin-user-action-btn" onclick="window.openAdminBadgesModal('${u.uid}')">Kelola Badge</button>
+                ${banBtn}
+                ${delBtn}
             </div>
         </div>`;
     });
@@ -2411,57 +2692,91 @@ function renderAdminUsersList() {
     }
 }
 
-window.toggleUserVerified = async (targetUid, nextState) => {
-    if (!isAdmin || !adminModeActive) {
-        window.showModalAlert('Akses ditolak: hanya Admin yang dapat mengubah status Verified.');
-        return;
-    }
-    try {
-        await update(ref(db, `profiles/${targetUid}`), { verified: !!nextState });
-    } catch (err) {
-        window.showModalAlert('Gagal memperbarui status Verified: ' + (err && err.message ? err.message : 'Periksa database rules.'));
-    }
+window.openAdminBadgesModal = (targetUid) => {
+    if (!isAdmin || !adminModeActive) return;
+    const pData = allProfilesMap[targetUid];
+    if (!pData) return;
+    document.getElementById('admin-badge-target-uid').value = targetUid;
+    const lbl = document.getElementById('admin-badge-modal-user');
+    if (lbl) lbl.textContent = `@${pData.username || 'User'} • Approved: ${Number(pData.approvedCount) || 0}`;
+    renderAdminBadgesModalList(targetUid);
+    window.openDialog('dialog-admin-badges');
 };
 
-window.confirmToggleUserCreator = (targetUid, uname, nextState) => {
+function renderAdminBadgesModalList(targetUid) {
+    const cont = document.getElementById('admin-badge-modal-list');
+    const pData = allProfilesMap[targetUid];
+    if (!cont || !pData) return;
+    const owned = getUserOwnedBadges(pData);
+    const eqId = resolveEquippedBadgeId(pData);
+    const allIds = ['tier1', 'tier2', 'tier3', 'verified', 'official', 'dev'];
+    cont.innerHTML = allIds.map(bid => {
+        const meta = getBadgeMeta(bid);
+        const has = !!owned[bid];
+        const isEq = eqId === bid;
+        return `<div class="admin-badge-row">
+            <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                ${renderSingleBadgeSVG(bid, 'sm')}
+                <div style="min-width:0;">
+                    <div style="font-size:12px; font-weight:700; color:var(--text-main);">${escapeHtml(meta.name)}</div>
+                    <div style="font-size:10px; color:var(--text-muted);">${isEq ? 'Sedang dipakai' : (has ? 'Dimiliki' : 'Belum dimiliki')}</div>
+                </div>
+            </div>
+            <div style="display:flex; gap:6px; flex-shrink:0;">
+                ${has && !isEq ? `<button type="button" class="btn btn-secondary" style="width:auto; padding:5px 8px; font-size:10.5px; min-height:34px;" onclick="window.adminSetEquippedBadge('${targetUid}', '${bid}')">Pakai</button>` : ''}
+                <button type="button" class="btn ${has ? 'btn-danger' : 'btn-primary'}" style="width:auto; padding:5px 9px; font-size:10.5px; min-height:34px;" onclick="window.adminToggleUserBadge('${targetUid}', '${bid}', ${has ? 'false' : 'true'})">${has ? 'Cabut' : 'Beri'}</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+window.adminToggleUserBadge = (targetUid, badgeId, grant) => {
     if (!isAdmin || !adminModeActive) return;
-    const msg = nextState
-        ? `Berikan badge emas Creator kepada @${uname}?`
-        : `Cabut badge emas Creator dari @${uname}?`;
-    window.showModalConfirm(msg, async () => {
+    const meta = getBadgeMeta(badgeId);
+    const uname = allProfilesMap[targetUid]?.username || 'User';
+    window.showModalConfirm(`${grant ? 'Berikan' : 'Cabut'} badge "${meta?.name || badgeId}" untuk @${uname}?`, async () => {
         try {
-            if (nextState) {
-                await update(ref(db, `profiles/${targetUid}`), {
-                    creator: true,
-                    creatorSince: serverTimestamp(),
-                    creatorSource: 'admin'
-                });
-            } else {
-                await update(ref(db, `profiles/${targetUid}`), {
-                    creator: false,
-                    creatorSource: 'admin'
-                });
+            const patch = {};
+            patch[`profiles/${targetUid}/badges/${badgeId}`] = grant ? true : null;
+            if (badgeId === 'verified') patch[`profiles/${targetUid}/verified`] = grant ? true : false;
+            if (!grant && allProfilesMap[targetUid]?.equippedBadge === badgeId) {
+                patch[`profiles/${targetUid}/equippedBadge`] = null;
             }
-            window.showModalAlert(nextState ? `Badge Creator diberikan ke @${uname}.` : `Badge Creator dicabut dari @${uname}.`);
+            await update(ref(db), patch);
+            window.showToast(`Badge ${meta?.short || badgeId} berhasil diperbarui.`, 'success');
+            renderAdminBadgesModalList(targetUid);
         } catch (err) {
-            window.showModalAlert('Gagal memperbarui status Creator: ' + (err?.message || ''));
+            handleDbError('adminToggleUserBadge', err);
         }
     });
 };
 
-window.saveCreatorThreshold = async () => {
+window.adminSetEquippedBadge = async (targetUid, badgeId) => {
     if (!isAdmin || !adminModeActive) return;
-    const val = parseInt(document.getElementById('admin-creator-threshold-input')?.value || '30', 10);
-    if (!Number.isFinite(val) || val < 1 || val > 1000) {
-        window.showModalAlert('Target Creator harus antara 1 sampai 1000.');
+    try {
+        await set(ref(db, `profiles/${targetUid}/equippedBadge`), badgeId);
+        window.showToast('Badge aktif user diperbarui.', 'success');
+        renderAdminBadgesModalList(targetUid);
+    } catch (err) {
+        handleDbError('adminSetEquippedBadge', err);
+    }
+};
+
+window.saveBadgeTierThresholds = async () => {
+    if (!isAdmin || !adminModeActive) return;
+    const t1 = parseInt(document.getElementById('admin-tier1-input')?.value || '11', 10);
+    const t2 = parseInt(document.getElementById('admin-tier2-input')?.value || '21', 10);
+    const t3 = parseInt(document.getElementById('admin-tier3-input')?.value || '30', 10);
+    if (!Number.isFinite(t1) || !Number.isFinite(t2) || !Number.isFinite(t3) || t1 < 1 || t2 <= t1 || t3 <= t2 || t3 > 1000) {
+        window.showModalAlert('Target harus berurutan naik (1 <= T1 < T2 < T3 <= 1000).');
         return;
     }
     try {
-        await set(ref(db, 'config/creatorThreshold'), val);
-        creatorThreshold = val;
-        window.showModalAlert(`Target Misi Creator diperbarui menjadi ${val} item disetujui.`);
+        await set(ref(db, 'config/badgeTiers'), { tier1: t1, tier2: t2, tier3: t3 });
+        badgeTierConfig = { tier1: t1, tier2: t2, tier3: t3 };
+        window.showToast(`Target badge diperbarui: ${t1} / ${t2} / ${t3}.`, 'success');
     } catch (err) {
-        window.showModalAlert('Gagal menyimpan target Creator: ' + (err?.message || ''));
+        handleDbError('saveBadgeTierThresholds', err);
     }
 };
 
@@ -2469,10 +2784,7 @@ window.recalculateAllApprovedCounts = async () => {
     if (!isAdmin || !adminModeActive) return;
     const btn = document.getElementById('btn-recalc-approved');
     const orig = btn ? btn.textContent : 'Hitung Ulang';
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Menghitung...';
-    }
+    if (btn) { btn.disabled = true; btn.textContent = 'Menghitung...'; }
     try {
         const pubSnap = await get(ref(db, 'items_public'));
         const counts = {};
@@ -2484,19 +2796,203 @@ window.recalculateAllApprovedCounts = async () => {
                 }
             });
         }
-        const patch = {};
-        Object.keys(allProfilesMap || {}).forEach(uid => {
-            patch[`profiles/${uid}/approvedCount`] = counts[uid] || 0;
+        const patch = { 'config/creatorThreshold': null };
+        let migratedCount = 0;
+        Object.entries(allProfilesMap || {}).forEach(([uid, p]) => {
+            const cnt = counts[uid] || 0;
+            patch[`profiles/${uid}/approvedCount`] = cnt;
+            // Migrasi otomatis field creator lama -> badges/{tier} & bersihkan field lama
+            if (p && (p.creator !== undefined || p.creatorSince !== undefined || p.creatorSource !== undefined)) {
+                if (p.creator === true) {
+                    const mTier = cnt >= (badgeTierConfig.tier3 || 30) ? 'tier3' : (cnt >= (badgeTierConfig.tier2 || 21) ? 'tier2' : 'tier1');
+                    patch[`profiles/${uid}/badges/${mTier}`] = true;
+                    migratedCount++;
+                }
+                patch[`profiles/${uid}/creator`] = null;
+                patch[`profiles/${uid}/creatorSince`] = null;
+                patch[`profiles/${uid}/creatorSource`] = null;
+            }
         });
         await update(ref(db), patch);
-        window.showModalAlert(`Berhasil menghitung ulang approvedCount untuk ${Object.keys(patch).length} akun.`);
+        window.showModalAlert(`Hitung ulang selesai untuk ${Object.keys(allProfilesMap || {}).length} akun.${migratedCount > 0 ? ` (${migratedCount} akun Creator lama berhasil dimigrasi ke sistem bertingkat.)` : ''}`);
     } catch (err) {
-        window.showModalAlert('Gagal menghitung ulang: ' + (err?.message || ''));
+        handleDbError('recalculateAllApprovedCounts', err);
     } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.textContent = orig;
+        if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+};
+
+// --- ADMIN BAN / UNBAN / DELETE TOTAL AKUN + AUDIT LOGS ---
+async function writeAuditLog(action, targetUid, details = '') {
+    if (!currentUser || !isAdmin) return;
+    try {
+        await push(ref(db, 'auditLogs'), {
+            adminUid: currentUser.uid,
+            adminName: currentUsername || 'Admin',
+            targetUid: targetUid || '',
+            action,
+            details: String(details || '').slice(0, 200),
+            at: serverTimestamp()
+        });
+    } catch {}
+}
+
+window.selectBanDuration = (days, btnEl) => {
+    selectedBanDays = Number(days) || 0;
+    document.querySelectorAll('#admin-ban-duration-grid .admin-dur-btn').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+};
+
+window.openAdminBanModal = (targetUid, uname) => {
+    if (!isAdmin || !adminModeActive) return;
+    document.getElementById('admin-ban-target-uid').value = targetUid;
+    const lbl = document.getElementById('admin-ban-modal-user');
+    if (lbl) lbl.textContent = `Target: @${uname}`;
+    const rEl = document.getElementById('admin-ban-reason');
+    if (rEl) rEl.value = '';
+    selectedBanDays = 1;
+    document.querySelectorAll('#admin-ban-duration-grid .admin-dur-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-days') === '1');
+    });
+    window.openDialog('dialog-admin-ban');
+};
+
+window.submitAdminBanUser = async () => {
+    if (!isAdmin || !adminModeActive || !currentUser) return;
+    const targetUid = document.getElementById('admin-ban-target-uid')?.value;
+    const reason = sanitizePlainText(document.getElementById('admin-ban-reason')?.value || '', 200);
+    if (!targetUid || !reason) {
+        window.showToast('Harap isi alasan pemblokiran.', 'error');
+        return;
+    }
+    const btn = document.getElementById('btn-confirm-admin-ban');
+    if (btn) { btn.disabled = true; btn.textContent = 'Memblokir...'; }
+    try {
+        const until = selectedBanDays > 0 ? (Date.now() + selectedBanDays * 86400000) : 0;
+        await set(ref(db, `banned/${targetUid}`), {
+            reason,
+            until,
+            by: currentUser.uid,
+            at: serverTimestamp()
+        });
+        await writeAuditLog('ban', targetUid, `${selectedBanDays > 0 ? selectedBanDays + ' hari' : 'permanen'}: ${reason}`);
+        // Opsional: nonaktifkan di Firebase Auth via /api/admin-user bila service account sudah terpasang
+        let authNote = '';
+        try {
+            const tok = await currentUser.getIdToken();
+            const r = await fetch('/api/admin-user', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+                body: JSON.stringify({ action: 'ban', targetUid })
+            });
+            const jr = await safeParseJsonResponse(r);
+            if (!r.ok && jr && jr.configured === false) {
+                authNote = ' (Diblokir via RTDB; untuk menonaktifkan di Firebase Auth pasang FIREBASE_SERVICE_ACCOUNT di Vercel.)';
+            }
+        } catch {}
+        window.closeDialog('dialog-admin-ban');
+        window.showModalAlert(`Akun berhasil diblokir.${authNote}`);
+    } catch (err) {
+        handleDbError('submitAdminBanUser', err);
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Blokir Akun'; }
+    }
+};
+
+window.unbanAdminUser = (targetUid, uname) => {
+    if (!isAdmin || !adminModeActive) return;
+    window.showModalConfirm(`Buka blokir akun @${uname}?`, async () => {
+        try {
+            await remove(ref(db, `banned/${targetUid}`));
+            await writeAuditLog('unban', targetUid, `@${uname}`);
+            try {
+                const tok = await currentUser.getIdToken();
+                await fetch('/api/admin-user', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+                    body: JSON.stringify({ action: 'unban', targetUid })
+                });
+            } catch {}
+            window.showToast(`Blokir @${uname} telah dibuka.`, 'success');
+        } catch (err) {
+            handleDbError('unbanAdminUser', err);
         }
+    });
+};
+
+window.selectDeleteItemsMode = (mode) => {
+    selectedDeleteItemsMode = mode === 'delete' ? 'delete' : 'anonymize';
+    document.getElementById('admin-del-opt-anon')?.classList.toggle('active', selectedDeleteItemsMode === 'anonymize');
+    document.getElementById('admin-del-opt-purge')?.classList.toggle('active', selectedDeleteItemsMode === 'delete');
+};
+
+window.openAdminDeleteUserModal = (targetUid, uname) => {
+    if (!isAdmin || !adminModeActive) return;
+    document.getElementById('admin-del-target-uid').value = targetUid;
+    document.getElementById('admin-del-target-username').value = uname;
+    const desc = document.getElementById('admin-del-modal-desc');
+    if (desc) desc.textContent = `Anda akan menghapus total akun @${uname} beserta profil, username, notifikasi, dan datanya. Tindakan ini tidak dapat dibatalkan.`;
+    const inp = document.getElementById('admin-del-confirm-input');
+    if (inp) inp.value = '';
+    window.selectDeleteItemsMode('anonymize');
+    window.openDialog('dialog-admin-delete-user');
+};
+
+window.submitAdminDeleteUser = async () => {
+    if (!isAdmin || !adminModeActive || !currentUser) return;
+    const targetUid = document.getElementById('admin-del-target-uid')?.value;
+    const targetUname = document.getElementById('admin-del-target-username')?.value || '';
+    const typed = (document.getElementById('admin-del-confirm-input')?.value || '').trim();
+    if (!targetUid || typed !== targetUname) {
+        window.showToast(`Ketik persis "${targetUname}" untuk konfirmasi.`, 'error');
+        return;
+    }
+    const btn = document.getElementById('btn-confirm-admin-del');
+    if (btn) { btn.disabled = true; btn.textContent = 'Menghapus...'; }
+    try {
+        const patch = {};
+        patch[`profiles/${targetUid}`] = null;
+        patch[`users/${targetUid}`] = null;
+        patch[`notifications/${targetUid}`] = null;
+        if (targetUname) patch[`usernames/${toUsernameDbKey(targetUname)}`] = null;
+
+        // Tangani item publik milik user
+        latestDynamicItems.forEach(it => {
+            if (it && it.uid === targetUid) {
+                if (selectedDeleteItemsMode === 'delete') {
+                    patch[`items_public/${it.id}`] = null;
+                } else {
+                    patch[`items_public/${it.id}/username`] = 'Akun dihapus';
+                    patch[`items_public/${it.id}/uid`] = 'deleted_user';
+                }
+            }
+        });
+        await update(ref(db), patch);
+        await writeAuditLog('delete_account', targetUid, `@${targetUname} (items: ${selectedDeleteItemsMode})`);
+
+        let authMsg = 'Akun berhasil dihapus total dari RTDB dan Firebase Auth.';
+        try {
+            const tok = await currentUser.getIdToken();
+            const r = await fetch('/api/admin-user', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+                body: JSON.stringify({ action: 'delete', targetUid })
+            });
+            const jr = await safeParseJsonResponse(r);
+            if (!r.ok) {
+                // Tandai banned agar tidak bisa masuk lagi jika Auth belum dihapus
+                await set(ref(db, `banned/${targetUid}`), { reason: 'Akun telah dihapus oleh Admin.', until: 0, by: currentUser.uid, at: serverTimestamp() });
+                authMsg = 'Data akun di RTDB telah dihapus & akun diblokir. Karena FIREBASE_SERVICE_ACCOUNT belum diatur di Vercel, hapus akun Auth-nya secara manual di Firebase Console → Authentication.';
+            }
+        } catch {
+            authMsg = 'Data akun di RTDB telah dihapus. Hapus akun Auth-nya secara manual di Firebase Console → Authentication jika perlu.';
+        }
+        window.closeDialog('dialog-admin-delete-user');
+        window.showModalAlert(authMsg);
+    } catch (err) {
+        handleDbError('submitAdminDeleteUser', err);
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Hapus Permanen'; }
     }
 };
 
@@ -2646,6 +3142,10 @@ window.setAuthMode = (mode) => {
     if (submitBtn) submitBtn.innerText = nextRegister ? 'Daftar' : 'Masuk';
     if (promptEl) promptEl.innerText = nextRegister ? 'Sudah punya akun?' : 'Belum punya akun?';
     if (actionEl) actionEl.innerText = nextRegister ? 'Masuk' : 'Daftar di sini';
+    const gLabel = document.getElementById('google-auth-btn-label');
+    const gHelp = document.getElementById('google-auth-helper');
+    if (gLabel) gLabel.textContent = nextRegister ? 'Daftar dengan Google' : 'Masuk dengan Google';
+    if (gHelp) gHelp.textContent = nextRegister ? 'Buat akun baru dan pilih username setelah memilih akun Google.' : 'Gunakan akun Google yang sudah terdaftar.';
     if (!nextRegister && strWrap) strWrap.classList.add('hidden');
 };
 
@@ -2766,6 +3266,7 @@ window.loginGoogle = async () => {
         gBtn.innerHTML = `<span class="loader-inline"></span> <span>Menghubungkan Google...</span>`;
     }
 
+    sessionStorage.setItem('stecy_google_intent', isSignUpMode ? 'register' : 'login');
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
 
@@ -2797,6 +3298,31 @@ window.loginGoogle = async () => {
             gBtn.innerHTML = origHtml;
         }
     }
+};
+
+
+window.proceedRegisterFromGoogleModal = () => {
+    sessionStorage.removeItem('stecy_google_intent');
+    window.closeDialog('dialog-google-unregistered');
+    window.switchScreen('screen-username');
+};
+
+window.cancelUnregisteredGoogleLogin = async () => {
+    sessionStorage.removeItem('stecy_google_intent');
+    window.closeDialog('dialog-google-unregistered');
+    try {
+        const u = auth.currentUser;
+        if (u) {
+            const createdMs = Date.parse(u.metadata?.creationTime || '') || 0;
+            const isJustCreated = createdMs > 0 && (Date.now() - createdMs) < 120000;
+            if (isJustCreated) {
+                try { await u.delete(); } catch { await signOut(auth); }
+            } else {
+                await signOut(auth);
+            }
+        }
+    } catch {}
+    window.switchScreen('screen-login');
 };
 
 window.customLogout = () => {
@@ -2912,9 +3438,7 @@ async function proceedToHome(user, pData) {
          if (profImgEl) profImgEl.src = dp; 
          if (sideImgEl) sideImgEl.src = dp;
          
-         const roleB = getRoleBadge(pData.role, !!pData.verified);
-         if (profRoleBadge) profRoleBadge.innerHTML = roleB; 
-         if (sideRoleBadge) sideRoleBadge.innerHTML = roleB;
+         
          
          const iUserEl = document.getElementById('input-self-username');
          if (iUserEl) iUserEl.value = currentUsername;
@@ -2950,22 +3474,58 @@ setPersistence(auth, browserLocalPersistence).then(async () => {
       currentUser = user;
       updateHeaderAuthUI();
       try {
+          // 1. Cek apakah akun sedang diblokir (banned)
+          try {
+              const banSnap = await get(ref(db, `banned/${user.uid}`));
+              if (banSnap.exists()) {
+                  const bVal = banSnap.val() || {};
+                  const until = Number(bVal.until) || 0;
+                  if (until === 0 || until > Date.now()) {
+                      const rEl = document.getElementById('banned-reason-text');
+                      const uEl = document.getElementById('banned-until-text');
+                      if (rEl) rEl.textContent = 'Alasan: ' + (bVal.reason || 'Melanggar aturan komunitas.');
+                      if (uEl) uEl.textContent = until === 0 ? 'Durasi: Permanen' : ('Berakhir pada: ' + formatDate(until));
+                      await signOut(auth);
+                      authResolved = true;
+                      window.switchScreen('screen-banned');
+                      hideSplashScreen();
+                      return;
+                  }
+              }
+          } catch {}
+
+          const googleIntent = sessionStorage.getItem('stecy_google_intent') || '';
+          const isGoogleUser = Array.isArray(user.providerData) && user.providerData.some(p => p.providerId === 'google.com');
           const pSnap = await get(ref(db, `profiles/${user.uid}`));
+
           if (pSnap.exists() && pSnap.val().username) {
+              sessionStorage.removeItem('stecy_google_intent');
+              if (isGoogleUser && googleIntent === 'register') {
+                  window.showToast('Akun sudah terdaftar, kamu langsung masuk.', 'success');
+              }
               proceedToHome(user, pSnap.val());
           } else {
              const uSnap = await get(ref(db, `users/${user.uid}/username`));
              if (uSnap.exists() && uSnap.val()) {
+                 sessionStorage.removeItem('stecy_google_intent');
                  const oldUsername = uSnap.val();
                  const oldUserLower = oldUsername.toLowerCase();
                  const isAdm = (await get(ref(db, `admins/${user.uid}`))).val() === true;
                  const updates = {};
-                 updates[`profiles/${user.uid}`] = { username: oldUsername, role: isAdm ? 'admin' : 'user', joinedAt: serverTimestamp(), avatar: user.photoURL || '', itemCount: 0, points: 0 };
+                 updates[`profiles/${user.uid}`] = { username: oldUsername, role: isAdm ? 'admin' : 'user', joinedAt: serverTimestamp(), avatar: user.photoURL || '', itemCount: 0, approvedCount: 0, points: 0 };
                  updates[`usernames/${oldUserLower}`] = user.uid;
                  await update(ref(db), updates);
                  proceedToHome(user, updates[`profiles/${user.uid}`]);
+             } else if (isGoogleUser && googleIntent === 'login') {
+                 // Mode Masuk tetapi akun Google belum terdaftar -> jangan buat profil diam-diam!
+                 authResolved = true;
+                 window.switchScreen('screen-login');
+                 hideSplashScreen();
+                 window.openDialog('dialog-google-unregistered');
              } else {
-                 window.switchScreen('screen-username'); hideSplashScreen();
+                 sessionStorage.removeItem('stecy_google_intent');
+                 window.switchScreen('screen-username');
+                 hideSplashScreen();
              }
           }
       } catch (err) {
@@ -3680,13 +4240,19 @@ let profilesListenerBound = false;
 function startProfilesRealtimeListener() {
   if (profilesListenerBound) return;
   profilesListenerBound = true;
-  onValue(ref(db, 'config/creatorThreshold'), (cSnap) => {
-    const v = Number(cSnap.val());
-    creatorThreshold = (Number.isFinite(v) && v >= 1) ? v : 30;
-    if (currentUser && allProfilesMap[currentUser.uid]) {
-      updateCreatorMissionCard(allProfilesMap[currentUser.uid]);
+  onValue(ref(db, 'config/badgeTiers'), (cSnap) => {
+    const val = cSnap.exists() ? cSnap.val() : null;
+    if (val && typeof val === 'object') {
+      badgeTierConfig = {
+        tier1: Number(val.tier1) || 11,
+        tier2: Number(val.tier2) || 21,
+        tier3: Number(val.tier3) || 30
+      };
     }
-  });
+    if (currentUser && allProfilesMap[currentUser.uid]) {
+      renderCreatorJourneyAndCollection(allProfilesMap[currentUser.uid]);
+    }
+  }, (err) => console.warn('[config/badgeTiers]', err));
   onValue(ref(db, 'profiles'), (pSnap) => {
     allProfilesMap = pSnap.exists() ? pSnap.val() : {};
     globalProfilesCache = { ...allProfilesMap };
@@ -3703,15 +4269,10 @@ function startProfilesRealtimeListener() {
         const it = globalAllItems.find(i => i.id === currentDetailItemId);
         if (it && it.uid && allProfilesMap[it.uid]) {
           const prof = allProfilesMap[it.uid];
-          const isVer = !!prof.verified;
           const nameEl = document.getElementById('detail-uploader-name');
           const badgeEl = document.getElementById('detail-uploader-badge');
-          if (nameEl) {
-            nameEl.innerHTML = `${escapeHtml(prof.username || it.username || 'StecyMaster Official')}${getVerifiedBadge(isVer)}`;
-          }
-          if (badgeEl) {
-            badgeEl.innerHTML = getRoleBadge(prof.role, isVer);
-          }
+          if (nameEl) nameEl.textContent = prof.username || it.username || 'StecyMaster Official';
+          if (badgeEl) badgeEl.innerHTML = renderEquippedBadgeForProfile(prof, 'sm');
         }
         loadComments(currentDetailItemId);
       }
@@ -4004,36 +4565,29 @@ window.openDetail = async (itemId) => {
     const nameEl = document.getElementById('detail-uploader-name');
     if (nameEl) nameEl.innerText = displayUploaderName;
 
-    let uploaderRole = isSystemUpload ? 'official' : 'member';
-    let uploaderVerified = isSystemUpload;
-    let uploaderCreator = false;
+    let uploaderProfObj = isSystemUpload ? { role: 'official' } : null;
     let avatarUrl = isSystemUpload ? 'https://files.catbox.moe/f7cz1u.png' : generateDefaultAvatar(displayUploaderName);
 
     if (!isSystemUpload && item.uid) {
          if (allProfilesMap[item.uid]) {
-             const p = allProfilesMap[item.uid];
-             uploaderRole = p.role;
-             uploaderVerified = !!p.verified;
-             uploaderCreator = !!p.creator;
-             displayUploaderName = p.username || displayUploaderName;
-             avatarUrl = p.avatar || generateDefaultAvatar(displayUploaderName);
+             uploaderProfObj = allProfilesMap[item.uid];
+             displayUploaderName = uploaderProfObj.username || displayUploaderName;
+             avatarUrl = uploaderProfObj.avatar || generateDefaultAvatar(displayUploaderName);
          } else {
              try {
                  const pSnap = await get(ref(db, `profiles/${item.uid}`));
                  if (pSnap.exists()) {
-                     const p = pSnap.val();
-                     allProfilesMap[item.uid] = p;
-                     uploaderRole = p.role;
-                     uploaderVerified = !!p.verified;
-                     uploaderCreator = !!p.creator;
-                     displayUploaderName = p.username || displayUploaderName;
-                     avatarUrl = p.avatar || generateDefaultAvatar(displayUploaderName);
+                     uploaderProfObj = pSnap.val();
+                     allProfilesMap[item.uid] = uploaderProfObj;
+                     displayUploaderName = uploaderProfObj.username || displayUploaderName;
+                     avatarUrl = uploaderProfObj.avatar || generateDefaultAvatar(displayUploaderName);
                  }
              } catch (e) {}
          }
     }
 
-    const badgeEl = document.getElementById('detail-uploader-badge'); if (badgeEl) badgeEl.innerHTML = renderUserBadgesOrdered(uploaderRole, uploaderVerified, uploaderCreator, false);
+    const badgeEl = document.getElementById('detail-uploader-badge');
+    if (badgeEl) badgeEl.innerHTML = renderEquippedBadgeForProfile(uploaderProfObj, 'sm');
     const avatarEl = document.getElementById('detail-uploader-avatar'); if (avatarEl) avatarEl.src = avatarUrl;
     if (nameEl) nameEl.textContent = displayUploaderName;
     
@@ -4212,6 +4766,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
                 <span class="card-meta cat-badge cat-server" style="font-size:10px; padding:2px 7px; margin:0;">Server</span>
                 ${item.version && item.version !== ipTarget ? `<span class="card-meta" style="font-size:10px; padding:2px 7px; margin:0; background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
             </div>
+            ${item.username ? `<div style="font-size:10.5px; color:var(--text-muted); display:flex; align-items:center; gap:3px;">by: <b class="text-main">${escapeHtml(item.username)}</b>${renderEquippedBadgeForProfile(item.uid ? allProfilesMap[item.uid] : { role: "official" }, "sm")}</div>` : ""}
             <div class="server-ip-text"><svg class="icon" style="width:12px; height:12px;" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"></path><circle cx="12" cy="9" r="2.5"></circle></svg> ${escapeHtml(ipTarget)}</div>
             <div class="server-badges-row">
                 <div class="${initBadgeCls}" id="status-${item.id}" data-target="${ipTarget}">${initBadgeText}</div>
@@ -4279,6 +4834,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
          ${adminEditBtn}
          ${adminDeleteBtn}
       </div>
+      <div style="font-size:11px; color:var(--text-muted); margin-bottom:4px; display:flex; align-items:center; gap:3px;">by: <b class="text-main">${escapeHtml(item.username || "StecyMaster Official")}</b>${renderEquippedBadgeForProfile(item.uid ? allProfilesMap[item.uid] : { role: "official" }, "sm")}</div>
       <p class="card-desc">${escapeHtml(item.desc_id || item.desc || '')}</p>
       <div class="flex" style="gap:10px; margin-top:12px;">
           ${actionBtnHTML}
@@ -5471,6 +6027,22 @@ function detachAdminListeners() {
         linkReportsListenerRef = null;
     }
     linkReportsListenerBound = false;
+    if (adminBannedRef) {
+        try { off(adminBannedRef); } catch (e) {}
+        adminBannedRef = null;
+    }
+    adminBannedBound = false;
+}
+let adminBannedBound = false;
+let adminBannedRef = null;
+function loadAdminBannedMap() {
+    if (!isAdmin || !adminModeActive || adminBannedBound) return;
+    adminBannedBound = true;
+    adminBannedRef = ref(db, 'banned');
+    onValue(adminBannedRef, (snap) => {
+        allBannedMap = snap.exists() ? snap.val() : {};
+        renderAdminUsersList();
+    }, (err) => { adminBannedBound = false; console.warn('[banned]', err); });
 }
 let latestFeedbackList = [];
 let feedbackImagesById = {};
@@ -5934,32 +6506,23 @@ let globalProfilesCache = {};
 
 async function resolveCommentAuthorProfile(uid, fallbackName) {
     let avatarUrl = generateDefaultAvatar(fallbackName);
-    let role = 'member';
-    let isVerifiedUser = false;
-    let isCreatorUser = false;
-    const cachedProfile = allProfilesMap[uid] || globalProfilesCache[uid];
-    if (cachedProfile) {
-        avatarUrl = cachedProfile.avatar || avatarUrl;
-        isVerifiedUser = !!cachedProfile.verified;
-        isCreatorUser = !!cachedProfile.creator;
-        role = cachedProfile.role || 'member';
+    let profObj = allProfilesMap[uid] || globalProfilesCache[uid] || null;
+    if (profObj) {
+        avatarUrl = profObj.avatar || avatarUrl;
     } else if (uid) {
         try {
             const pSnap = await get(ref(db, `profiles/${uid}`));
             if (pSnap.exists()) {
-                const p = pSnap.val();
-                globalProfilesCache[uid] = p;
-                allProfilesMap[uid] = p;
-                avatarUrl = p.avatar || avatarUrl;
-                isVerifiedUser = !!p.verified;
-                isCreatorUser = !!p.creator;
-                role = p.role || 'member';
+                profObj = pSnap.val();
+                globalProfilesCache[uid] = profObj;
+                allProfilesMap[uid] = profObj;
+                avatarUrl = profObj.avatar || avatarUrl;
             }
         } catch (e) {}
     }
     return {
         avatarUrl,
-        roleBadge: renderUserBadgesOrdered(role, isVerifiedUser, isCreatorUser, true),
+        roleBadge: renderEquippedBadgeForProfile(profObj, 'sm'),
         verifiedBadge: ''
     };
 }
@@ -6304,48 +6867,113 @@ window.translateDesc = async () => {
 
 
 // ==========================================================
-// DETEKSI KONEKSI INTERNET NYATA (TERMASUK WIFI TANPA INTERNET)
+// DETEKSI KONEKSI INTERNET STABIL (ANTI FALSE-OFFLINE, STRIP TIPIS)
 // ==========================================================
 (function initWebConnectivityGuard() {
-  const overlayEl = () => document.getElementById('web-offline-skeleton');
-  function setWebOfflineState(offline) {
-    const el = overlayEl();
+  let rtdbConnected = true;
+  let consecutiveFails = 0;
+  let offlineDebounceTimer = null;
+  let isCurrentlyOffline = false;
+  let backoffTimer = null;
+
+  function setOfflineBanner(show) {
+    isCurrentlyOffline = !!show;
+    const el = document.getElementById('web-offline-banner');
     if (!el) return;
-    if (offline) {
-      el.classList.remove('hidden');
-    } else {
-      el.classList.add('hidden');
-    }
+    el.classList.toggle('hidden', !show);
   }
 
-  async function verifyActualInternet() {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setWebOfflineState(true);
-      return false;
-    }
+  async function pingOwnOrigin() {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 4000);
     try {
-      const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 4500);
-      await fetch('https://stetecymasterfire-default-rtdb.asia-southeast1.firebasedatabase.app/.json?shallow=true&t=' + Date.now(), {
+      const res = await fetch('/favicon.ico?ping=' + Date.now(), {
         method: 'GET',
         cache: 'no-store',
         signal: ctrl.signal
       });
       clearTimeout(tid);
-      setWebOfflineState(false);
-      return true;
-    } catch (e) {
-      setWebOfflineState(true);
+      return res.ok || res.status < 500;
+    } catch {
+      clearTimeout(tid);
       return false;
     }
   }
 
-  window.addEventListener('offline', () => setWebOfflineState(true));
-  window.addEventListener('online', () => { verifyActualInternet(); });
-  document.addEventListener('DOMContentLoaded', () => { verifyActualInternet(); });
-  setInterval(verifyActualInternet, 12000);
-})();
+  async function evaluateConnectivity() {
+    const suspectOffline = (typeof navigator !== 'undefined' && navigator.onLine === false) || !rtdbConnected;
+    if (!suspectOffline) {
+      consecutiveFails = 0;
+      clearTimeout(offlineDebounceTimer);
+      setOfflineBanner(false);
+      return true;
+    }
+    const ok = await pingOwnOrigin();
+    if (ok) {
+      consecutiveFails = 0;
+      clearTimeout(offlineDebounceTimer);
+      setOfflineBanner(false);
+      return true;
+    }
+    consecutiveFails++;
+    if (consecutiveFails >= 2 && !isCurrentlyOffline) {
+      clearTimeout(offlineDebounceTimer);
+      offlineDebounceTimer = setTimeout(() => {
+        if (consecutiveFails >= 2) setOfflineBanner(true);
+      }, 7000);
+    }
+    return false;
+  }
 
+  function runSilentBackoffCheck(step = 0) {
+    const delays = [1000, 2000, 4000, 8000];
+    clearTimeout(backoffTimer);
+    if (step >= delays.length) return;
+    backoffTimer = setTimeout(async () => {
+      const ok = await pingOwnOrigin();
+      if (ok) {
+        consecutiveFails = 0;
+        clearTimeout(offlineDebounceTimer);
+        setOfflineBanner(false);
+      } else {
+        consecutiveFails++;
+        if (consecutiveFails >= 2) setOfflineBanner(true);
+        runSilentBackoffCheck(step + 1);
+      }
+    }, delays[step]);
+  }
+
+  try {
+    onValue(ref(db, '.info/connected'), (snap) => {
+      rtdbConnected = snap.val() === true;
+      if (rtdbConnected) {
+        consecutiveFails = 0;
+        clearTimeout(offlineDebounceTimer);
+        setOfflineBanner(false);
+      } else {
+        evaluateConnectivity();
+      }
+    });
+  } catch {}
+
+  window.addEventListener('online', () => {
+    consecutiveFails = 0;
+    clearTimeout(offlineDebounceTimer);
+    clearTimeout(backoffTimer);
+    setOfflineBanner(false);
+  });
+  window.addEventListener('offline', () => {
+    evaluateConnectivity();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      runSilentBackoffCheck(0);
+    }
+  });
+  window.addEventListener('pageshow', () => {
+    runSilentBackoffCheck(0);
+  });
+})();
 
 // ==========================================================
 // PEMBERSIHAN CACHE SEMENTARA RUTIN YANG AMAN (NON-DESTRUKTIF)
@@ -7373,5 +8001,56 @@ document.addEventListener('click', (e) => {
     const itemId = card.getAttribute('data-item-id');
     if (itemId) {
         window.openDetail(itemId);
+    }
+});
+
+// ==========================================================
+// STABILITAS HARIAN: GLOBAL ERROR HANDLER, BACK BUTTON & KEYBOARD
+// ==========================================================
+window.addEventListener('error', (ev) => {
+    console.error('[GlobalError]', ev.error || ev.message);
+    window.showToast('Terjadi gangguan ringan. Aplikasi tetap berjalan normal.', 'error');
+});
+
+window.addEventListener('unhandledrejection', (ev) => {
+    console.error('[UnhandledRejection]', ev.reason);
+    const msg = String(ev.reason?.code || ev.reason?.message || '').toLowerCase();
+    if (msg.includes('permission_denied') || msg.includes('permission denied')) {
+        window.showToast('Akses ditolak oleh aturan server.', 'error');
+    }
+});
+
+// Tombol Back perangkat/browser menutup modal/sheet/detail dulu sebelum pindah halaman
+window.addEventListener('popstate', () => {
+    if (activeDialogs.length > 0) {
+        window.closeTopDialog();
+        return;
+    }
+    if (document.getElementById('badge-sheet-overlay')?.classList.contains('active')) {
+        window.closeBadgeDetailSheet();
+        return;
+    }
+    if (document.getElementById('bottom-sheet-overlay')?.classList.contains('active')) {
+        window.closeBottomSheet();
+        return;
+    }
+    if (document.getElementById('screen-article-container')?.style.display === 'flex') {
+        window.closeArticleReader();
+        return;
+    }
+    if (document.getElementById('screen-detail-container')?.classList.contains('active')) {
+        window.closeDetail();
+        return;
+    }
+    ScrollLock.syncWithDOM();
+});
+
+// Keyboard HP tidak menutupi input/textarea yang sedang difokuskan
+document.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
+        setTimeout(() => {
+            try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+        }, 280);
     }
 });
