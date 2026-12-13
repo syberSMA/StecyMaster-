@@ -1,6 +1,7 @@
 // File: sw.js
-// Service Worker ringan (cache-first untuk aset statis dengan versi cache).
-const CACHE_NAME = 'stecymaster-static-v13';
+// Service Worker StecyMaster v15: Network-First untuk HTML/CSS/JS agar deploy terbaru langsung aktif,
+// cache-first hanya untuk aset media/ikon statis, dan otomatis menghapus cache versi lama.
+const CACHE_NAME = 'stecymaster-static-v15';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -42,21 +43,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first untuk HTML agar update terbaru langsung terlihat, fallback cache jika offline
-  if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
+  // Network-first untuk HTML, JS, dan CSS milik origin sendiri agar update terbaru langsung terlihat
+  const isCoreCode =
+    req.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css');
+
+  if (url.origin === self.location.origin && isCoreCode) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+          }
           return res;
         })
-        .catch(() => caches.match(req).then((r) => r || caches.match('/index.html')))
+        .catch(() => caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('/index.html') : undefined)))
     );
     return;
   }
 
-  // Cache-first + background refresh untuk CSS/JS/Font/Ikon statis
+  // Cache-first + background refresh untuk ikon/gambar/manifest statis
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.match(req).then((cached) => {
