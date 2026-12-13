@@ -1,7 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, sendPasswordResetEmail, sendEmailVerification, GoogleAuthProvider, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { getDatabase, ref, onValue, off, set, get, update, remove, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
-import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-storage.js";
 import { staticItems } from "./data-static.js";
 import {
   TEMP_HOST_BLOCKLIST,
@@ -27,7 +26,6 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getDatabase(app);
-const storage = getStorage(app);
 
 
 // ==========================================================
@@ -717,39 +715,14 @@ function loadArticleComments(articleId) {
   const commentNode = 'article_' + String(articleId).replace(/[^a-zA-Z0-9_-]/g, '');
   currentArticleCommentRef = ref(db, `comments/${commentNode}`);
   onValue(currentArticleCommentRef, async (snap) => {
-    if (!snap.exists()) {
-      listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Belum ada komentar.</p>`;
-      return;
-    }
     const items = [];
-    snap.forEach(c => {
-      const v = c.val();
-      if (v && typeof v === 'object') items.push({ id: c.key, ...v });
-    });
-    items.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
-    let html = '';
-    for (const c of items) {
-      const { avatarUrl, roleBadge, verifiedBadge } = await resolveCommentAuthorProfile(c.uid, c.username);
-      const isOwner = currentUser && (currentUser.uid === c.uid || isAdmin);
-      const delBtn = isOwner
-        ? `<div class="comment-footer-actions"><button type="button" class="comment-inline-action danger" onclick="window.deleteComment('${commentNode}', '${c.id}')">${trashIconSVG} <span>Hapus</span></button></div>`
-        : '';
-      html += `
-        <div class="comment-item">
-          <div class="comment-header">
-            <div class="comment-author-info">
-              <img src="${avatarUrl}" class="comment-avatar" loading="lazy" decoding="async" alt="${escapeHtml(c.username)}">
-              <div class="comment-author-meta">
-                <span class="comment-author">${escapeHtml(c.username)}</span>${verifiedBadge}${roleBadge}
-              </div>
-            </div>
-            <span class="comment-date">${formatDate(c.createdAt)}</span>
-          </div>
-          <p class="comment-text">${escapeHtml(c.text)}</p>
-          ${delBtn}
-        </div>`;
+    if (snap.exists()) {
+      snap.forEach(c => {
+        const v = c.val();
+        if (v && typeof v === 'object') items.push({ id: c.key, ...v });
+      });
     }
-    listEl.innerHTML = html;
+    await renderFlatCommentsInto(listEl, commentNode, items, true);
   });
 }
 
@@ -765,18 +738,27 @@ window.postArticleComment = async () => {
     return;
   }
   const commentNode = 'article_' + String(currentArticleId).replace(/[^a-zA-Z0-9_-]/g, '');
+  const repSnap = activeArticleReplyTarget ? { ...activeArticleReplyTarget } : null;
   try {
-    await push(ref(db, `comments/${commentNode}`), {
+    const payload = {
       uid: currentUser.uid,
       username: currentUsername || 'User',
       text: txt,
       createdAt: serverTimestamp(),
-      parentId: null
-    });
+      parentId: repSnap ? repSnap.parentId : null
+    };
+    if (repSnap) {
+      payload.replyToCommentId = repSnap.replyToCommentId || repSnap.parentId;
+      payload.replyToUsername = repSnap.replyToUsername || '';
+      expandedReplyRoots.add(repSnap.parentId);
+    }
+    const newRef = await push(ref(db, `comments/${commentNode}`), payload);
     lastCommentTime = now;
     inputEl.value = '';
     inputEl.style.height = '';
     window.updateCommentCounter('article-comment-input', 'article-comment-counter');
+    window.cancelArticleReplyComment();
+    if (newRef && newRef.key) setTimeout(() => window.scrollToAndHighlightComment(newRef.key), 250);
   } catch (e) {
     window.showModalAlert('Gagal mengirim komentar artikel.');
   }
@@ -953,7 +935,7 @@ const uiTranslations = {
         "register_here": "Daftar di sini", "email_placeholder": "Alamat Email", "pass_placeholder": "Password (Min 6)", "btn_login": "Masuk", "or_via": "atau via", 
         "login_google": "Masuk dengan Google", "create_user": "Buat Username", "user_rule": "Hanya huruf, angka, dan underscore (3-16 karakter).", "save_user": "Simpan Username",
         "search_placeholder": "Cari item...", "nav_home": "Beranda", "nav_upload": "Upload", "nav_profile": "Profil", "my_profile": "Profil Saya",
-        "total_up": "Total Upload", "total_down": "Total Download", "menu_content": "Konten Saya", "menu_notif": "Notifikasi", "menu_settings": "Pengaturan Akun", "menu_logout": "Keluar Akun",
+        "total_up": "Total Upload", "menu_content": "Konten Saya", "menu_notif": "Notifikasi", "menu_settings": "Pengaturan Akun", "menu_logout": "Keluar Akun",
         "list_content": "Daftar Konten Saya", "no_content": "Belum ada konten.", "history_notif": "Riwayat Notifikasi", "edit_profile": "Edit Profil", "edit_bio": "Edit Bio (Maks 80 kar):",
         "save_bio": "Simpan Bio", "change_user": "Ganti Username (Batas 1x / 30 Hari):", "btn_change": "Ubah", "change_pass": "Ganti Password (Hanya via Email):",
         "old_pass": "Password Lama", "new_pass": "Password Baru (Min 6)", "confirm_pass": "Konfirmasi Password Baru", "update_pass": "Update Password",
@@ -973,7 +955,7 @@ const uiTranslations = {
         "register_here": "Register here", "email_placeholder": "Email Address", "pass_placeholder": "Password (Min 6)", "btn_login": "Login", "or_via": "or via", 
         "login_google": "Login with Google", "create_user": "Create Username", "user_rule": "Letters, numbers, and underscores only (3-16 chars).", "save_user": "Save Username",
         "search_placeholder": "Search items...", "nav_home": "Home", "nav_upload": "Upload", "nav_profile": "Profile", "my_profile": "My Profile",
-        "total_up": "Total Uploads", "total_down": "Total Downloads", "menu_content": "My Content", "menu_notif": "Notifications", "menu_settings": "Account Settings", "menu_logout": "Logout",
+        "total_up": "Total Uploads", "menu_content": "My Content", "menu_notif": "Notifications", "menu_settings": "Account Settings", "menu_logout": "Logout",
         "list_content": "My Content List", "no_content": "No content yet.", "history_notif": "Notification History", "edit_profile": "Edit Profile", "edit_bio": "Edit Bio (Max 80 char):",
         "save_bio": "Save Bio", "change_user": "Change Username (Limit 1x / 30 Days):", "btn_change": "Change", "change_pass": "Change Password (Email only):",
         "old_pass": "Old Password", "new_pass": "New Password (Min 6)", "confirm_pass": "Confirm New Password", "update_pass": "Update Password",
@@ -1222,35 +1204,6 @@ function formatRegistrationDate(val) {
     } catch (e) {
         return '-';
     }
-}
-
-function formatCompactCount(num) {
-    const n = Math.max(0, Number(num) || 0);
-    if (n >= 1000000) {
-        const val = (n / 1000000).toFixed(1).replace(/\.0$/, '').replace('.', ',');
-        return val + 'jt';
-    }
-    if (n >= 1000) {
-        const val = (n / 1000).toFixed(1).replace(/\.0$/, '').replace('.', ',');
-        return val + 'rb';
-    }
-    return String(n);
-}
-
-function getItemDownloadCount(item) {
-    if (!item) return 0;
-    const direct = Number(item.downloadCount) || 0;
-    const legacy = item.downloadsData && typeof item.downloadsData === 'object'
-        ? Object.keys(item.downloadsData).length
-        : 0;
-    return Math.max(direct, legacy);
-}
-
-const dlCountMiniSvg = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
-
-function buildDownloadCountBadgeHTML(item) {
-    const count = getItemDownloadCount(item);
-    return `<span class="dl-count-badge" title="Total unduhan">${dlCountMiniSvg}<span>${formatCompactCount(count)}</span></span>`;
 }
 
 function renderCategoryChips() {
@@ -1911,51 +1864,6 @@ window.openDownloadsScreen = () => {
     DownloadManager.renderDownloadsScreen();
 };
 
-async function trackDownloadOnServer(itemId) {
-    if (!currentUser || !itemId) return;
-    const cleanId = String(itemId).replace(/[^a-zA-Z0-9_-]/g, '');
-    if (!cleanId) return;
-
-    // Optimistic UI +1 hanya jika belum dihitung dalam 24 jam terakhir di perangkat ini
-    const localKey = `stecy_dl_24h_${currentUser.uid}_${cleanId}`;
-    const lastLocal = Number(localStorage.getItem(localKey) || 0);
-    const shouldOptimistic = !lastLocal || (Date.now() - lastLocal >= 24 * 60 * 60 * 1000);
-    const targetItem = globalAllItems.find(i => String(i.id) === cleanId);
-
-    if (shouldOptimistic && targetItem) {
-        targetItem.downloadCount = getItemDownloadCount(targetItem) + 1;
-        renderItemsToUI(true);
-    }
-
-    try {
-        const idToken = await currentUser.getIdToken();
-        const res = await fetch('/api/track-download', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + idToken
-            },
-            body: JSON.stringify({ itemId: cleanId })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-            console.error('[DownloadCount] Gagal mencatat download:', res.status, data.error || '');
-            return;
-        }
-        localStorage.setItem(localKey, String(Date.now()));
-        if (targetItem && typeof data.downloadCount === 'number') {
-            targetItem.downloadCount = data.downloadCount;
-            renderItemsToUI(true);
-            if (currentDetailItemId && String(currentDetailItemId) === cleanId) {
-                const detBadge = document.querySelector('.detail-dl-count-badge span');
-                if (detBadge) detBadge.textContent = formatCompactCount(data.downloadCount);
-            }
-        }
-    } catch (err) {
-        console.error('[DownloadCount] Error jaringan saat mencatat download:', err);
-    }
-}
-
 window.handleDownload = async (url, itemId, event) => {
     if (!currentUser) {
         window.openDialog('dialog-guest-download');
@@ -1966,9 +1874,6 @@ window.handleDownload = async (url, itemId, event) => {
         return;
     }
     if (!allowClientAction('download_' + (itemId || url), 900)) return;
-
-    // Panggil pencatat download sisi server untuk SEMUA jenis download (eksternal, proxy, APK, data URL)
-    trackDownloadOnServer(itemId);
 
     const rawTarget = (event && event.currentTarget)
         || (event && event.target && event.target.closest ? event.target.closest('button') : null)
@@ -2036,7 +1941,17 @@ function updateBottomNavState(screenId) {
     }
 }
 
+const screenScrollPositions = {};
+let activeScreenId = 'screen-home';
+
 window.switchScreen = (id) => {
+    if (activeScreenId) {
+        screenScrollPositions[activeScreenId] = window.scrollY || 0;
+    }
+    if (id !== 'screen-home') {
+        abortAllPendingServerPings();
+    }
+
     window.closeAllDrawers();
     window.closeBottomSheet();
     window.closeHalfFilePicker();
@@ -2047,7 +1962,13 @@ window.switchScreen = (id) => {
     const el = document.getElementById(id);
     if (el) {
         el.classList.remove('hidden');
-        window.scrollTo(0, 0);
+        activeScreenId = id;
+        const savedY = (id === 'screen-home' || id === 'screen-profile') ? (screenScrollPositions[id] || 0) : 0;
+        window.scrollTo(0, savedY);
+        const hashMap = { 'screen-home': '#home', 'screen-add': '#upload', 'screen-profile': '#profile', 'screen-admin': '#admin', 'screen-downloads': '#downloads' };
+        if (hashMap[id] && window.location.hash !== hashMap[id]) {
+            try { history.replaceState(null, '', hashMap[id]); } catch {}
+        }
     }
 
     updateBottomNavState(id);
@@ -2912,7 +2833,12 @@ window.handleProfileUpload = async (event) => {
               const offsetX = (img.width - size) / 2;
               const offsetY = (img.height - size) / 2;
               ctx.drawImage(img, offsetX, offsetY, size, size, 0, 0, targetSize, targetSize);
-              let base64Image = canvas.toDataURL('image/jpeg', 0.8); 
+              let q = 0.8;
+              let base64Image = canvas.toDataURL('image/jpeg', q);
+              while (base64Image.length > 80000 && q > 0.45) {
+                  q -= 0.1;
+                  base64Image = canvas.toDataURL('image/jpeg', q);
+              }
               await update(ref(db, `profiles/${currentUser.uid}`), { avatar: base64Image });
               const imgEl1 = document.getElementById('profile-img');
               const imgEl2 = document.getElementById('sidebar-profile-img');
@@ -2998,12 +2924,12 @@ window.loadMyContent = () => {
                 : '';
 
             html += `
-            <div class="card-horizontal" style="height:auto; min-height:80px; align-items:center; margin-bottom:10px;">
+            <div class="card-horizontal" data-item-id="${item.id}" style="height:auto; min-height:80px; align-items:center; margin-bottom:10px;">
                 <div class="card-img-wrapper skeleton" style="width:80px; min-width:80px; height:80px;"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
                 <div class="card-body" style="padding:8px;">
                     <h3 style="font-size:13px; margin-bottom:4px;">${escapeHtml(item.title)}</h3>
                     <div style="font-size:10px; margin-bottom:4px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">${statusBadge}${linkHealthBadge}</div>
-                    <div style="margin-top:4px; display:flex; align-items:center; flex-wrap:wrap; gap:5px;"><span class="card-meta ${getCategoryBadgeClass(item.category)}" style="font-size:10px; padding:2px 7px; margin:0;">${escapeHtml(item.category || 'Lainnya')}</span>${!isSrv ? buildDownloadCountBadgeHTML(item) : ''}</div>
+                    <div style="margin-top:4px; display:flex; align-items:center; flex-wrap:wrap; gap:5px;"><span class="card-meta ${getCategoryBadgeClass(item.category)}" style="font-size:10px; padding:2px 7px; margin:0;">${escapeHtml(item.category || 'Lainnya')}</span></div>
                 </div>
                 ${editLinkBtn}
                 <button class="icon-btn" style="color:var(--danger); border-color:var(--danger); margin-right:10px; flex-shrink:0;" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', '${item.status}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
@@ -3339,7 +3265,7 @@ window.handleSearch = (query) => {
         currentSearchQuery = normalized;
         renderedItemLimit = ITEMS_PER_PAGE;
         renderItemsToUI(true);
-    }, 200);
+    }, 250);
 };
 
 window.setCategoryFilter = (category, btnElement) => {
@@ -3375,7 +3301,6 @@ function patchAllVisibleStarCounts() {
 
 let latestDynamicItems = [];
 let latestStaticVotes = {};
-let latestStaticDownloads = {};
 
 const OFFICIAL_ITEM_CATEGORIES_LOWER = new Set([
     'mod',
@@ -3454,22 +3379,80 @@ function isValidCatalogItem(item) {
     return getItemValidationErrors(item).length === 0;
 }
 
-function rebuildAllItems() {
+const CATALOG_CACHE_KEY = 'stecy_catalog_cache_v1';
+
+function hydrateCatalogFromCache() {
+    try {
+        const raw = localStorage.getItem(CATALOG_CACHE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+            latestDynamicItems = parsed.filter(isValidCatalogItem);
+            rebuildAllItems(false);
+            return true;
+        }
+    } catch {}
+    return false;
+}
+
+function saveCatalogCache(items) {
+    try {
+        const compact = (items || []).slice(0, 60).map(it => ({
+            id: it.id,
+            source: it.source || 'firebase',
+            title: it.title,
+            category: it.category,
+            version: it.version || '',
+            desc_id: it.desc_id || '',
+            desc_short: it.desc_short || '',
+            url_img: (typeof it.url_img === 'string' && it.url_img.length < 300) ? it.url_img : '',
+            url_file: (typeof it.url_file === 'string' && it.url_file.length < 400) ? it.url_file : '',
+            server_ip: it.server_ip || '',
+            server_port: it.server_port || '',
+            country: it.country || '',
+            uid: it.uid || '',
+            username: it.username || '',
+            createdAt: it.createdAt || 0,
+            stars: it.stars || 0,
+            linkStatus: it.linkStatus || 'active',
+            isHidden: !!it.isHidden
+        })).filter(it => it.url_img);
+        localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(compact));
+    } catch {}
+}
+
+function renderCatalogSkeletons() {
+    const container = document.getElementById('public-items-container');
+    if (!container || container.children.length > 1) return;
+    let sk = '';
+    for (let i = 0; i < 4; i++) {
+        sk += `<div class="skeleton-catalog-card">
+            <div class="skeleton-catalog-thumb skeleton"></div>
+            <div class="skeleton-catalog-lines">
+                <div class="skeleton-catalog-line skeleton" style="width:72%;"></div>
+                <div class="skeleton-catalog-line skeleton" style="width:44%;"></div>
+            </div>
+        </div>`;
+    }
+    container.innerHTML = sk;
+}
+
+function rebuildAllItems(persistCache = true) {
     const mergedStatic = staticItems
         .map(st => {
             const vMap = latestStaticVotes[st.id] || {};
             const vCount = Object.keys(vMap).length;
-            const dlObj = latestStaticDownloads[st.id] || {};
-            const dlCount = Number(dlObj.downloadCount) || 0;
             return {
                 ...st,
                 votes: vMap,
-                stars: Math.max(st.stars || 0, vCount),
-                downloadCount: Math.max(Number(st.downloadCount) || 0, dlCount)
+                stars: Math.max(st.stars || 0, vCount)
             };
         })
         .filter(isValidCatalogItem);
     const cleanDynamic = latestDynamicItems.filter(isValidCatalogItem);
+    if (persistCache && cleanDynamic.length > 0) {
+        saveCatalogCache(cleanDynamic);
+    }
     globalAllItems = [...mergedStatic, ...cleanDynamic];
     renderItemsToUI();
     if (isAdmin && adminModeActive) {
@@ -3522,6 +3505,9 @@ function fetchAllItemsAndRender() {
     return;
   }
   coreRealtimeListenersBound = true;
+  if (!hydrateCatalogFromCache()) {
+    renderCatalogSkeletons();
+  }
 
   onValue(ref(db, 'articles'), (artSnap) => {
     const list = [];
@@ -3562,11 +3548,6 @@ function fetchAllItemsAndRender() {
     rebuildAllItems();
   });
 
-  onValue(ref(db, 'downloads_static'), (dSnap) => {
-    latestStaticDownloads = dSnap.exists() ? dSnap.val() : {};
-    rebuildAllItems();
-  });
-
   onValue(ref(db, 'items_public'), (snapshot) => {
     let dynamicItems = [];
     if (snapshot.exists()) {
@@ -3591,7 +3572,27 @@ function fetchAllItemsAndRender() {
 }
 
 const SERVER_CACHE_KEY = 'stecy_server_status_cache';
-const SERVER_CACHE_TTL_MS = 10 * 60 * 1000;
+const SERVER_CACHE_TTL_MS = 60 * 1000;
+const MAX_PARALLEL_SERVER_PINGS = 4;
+let activeServerPings = 0;
+const serverPingQueue = [];
+const serverPingAbortControllers = new Map();
+
+function abortAllPendingServerPings() {
+  serverPingQueue.length = 0;
+  serverPingAbortControllers.forEach(ctrl => { try { ctrl.abort(); } catch {} });
+  serverPingAbortControllers.clear();
+  activeServerPings = 0;
+  inFlightServerChecks.clear();
+}
+
+function drainServerPingQueue() {
+  while (activeServerPings < MAX_PARALLEL_SERVER_PINGS && serverPingQueue.length > 0) {
+    const job = serverPingQueue.shift();
+    if (!job) break;
+    executeServerPing(job.id, job.target);
+  }
+}
 let serverStatusCache = (() => {
   try {
     const parsed = JSON.parse(localStorage.getItem(SERVER_CACHE_KEY) || '{}');
@@ -3631,17 +3632,25 @@ function fetchServerStatus(id, target, forceRefresh = false) {
   const cached = getCachedServerStatus(id);
   if (cached) {
     applyServerStatusToDom(id, cached);
-    if (!forceRefresh && (Date.now() - cached.updatedAt < 15000)) {
-      return;
-    }
+    if (!forceRefresh) return;
   }
   if (inFlightServerChecks.has(id)) return;
   inFlightServerChecks.add(id);
+  serverPingQueue.push({ id, target });
+  drainServerPingQueue();
+}
 
+function executeServerPing(id, target) {
+  activeServerPings++;
+  const ctrl = new AbortController();
+  serverPingAbortControllers.set(id, ctrl);
   const [host, portRaw] = String(target).split(':');
   const port = portRaw || '19132';
 
-  fetch(`/api/server?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}`, { cache: 'no-store' })
+  fetch(`/api/server?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}`, {
+    cache: 'no-store',
+    signal: ctrl.signal
+  })
     .then(res => res.json())
     .then(data => {
       const entry = data && data.online
@@ -3661,8 +3670,8 @@ function fetchServerStatus(id, target, forceRefresh = false) {
       persistServerStatusCache();
       applyServerStatusToDom(id, entry);
     })
-    .catch(() => {
-      // Jangan timpa status terakhir yang valid jika hanya gangguan jaringan sesaat
+    .catch((err) => {
+      if (err && err.name === 'AbortError') return;
       const prev = getCachedServerStatus(id);
       if (prev) {
         applyServerStatusToDom(id, prev);
@@ -3673,7 +3682,10 @@ function fetchServerStatus(id, target, forceRefresh = false) {
       }
     })
     .finally(() => {
+      serverPingAbortControllers.delete(id);
       inFlightServerChecks.delete(id);
+      activeServerPings = Math.max(0, activeServerPings - 1);
+      drainServerPingQueue();
     });
 }
 
@@ -3755,10 +3767,13 @@ window.toggleVote = async (itemId) => {
 };
 
 
+let detailReturnScrollY = 0;
+
 window.openDetail = async (itemId) => {
-    const item = globalAllItems.find(i => i.id === itemId); if (!item || !isValidCatalogItem(item)) return;
-    currentDetailItemId = itemId;
-    if ((item.category || '').toLowerCase() === 'server') return;
+    const item = globalAllItems.find(i => String(i.id) === String(itemId));
+    if (!item || !isValidCatalogItem(item)) return;
+    detailReturnScrollY = window.scrollY || 0;
+    currentDetailItemId = item.id;
 
     const imgEl = document.getElementById('detail-img'); if (imgEl) imgEl.src = item.url_img; 
     const titleEl = document.getElementById('detail-title'); if (titleEl) titleEl.innerText = item.title; 
@@ -3804,12 +3819,7 @@ window.openDetail = async (itemId) => {
     } 
     const verEl = document.getElementById('detail-version');
     if (verEl) verEl.innerText = item.version || 'All Vers.';
-    const detailBadgesRow = verEl ? verEl.parentElement : null;
-    if (detailBadgesRow) {
-        const oldDlB = detailBadgesRow.querySelector('.detail-dl-count-badge');
-        if (oldDlB) oldDlB.remove();
-        detailBadgesRow.insertAdjacentHTML('beforeend', `<span class="dl-count-badge detail-dl-count-badge" title="Total unduhan">${dlCountMiniSvg}<span>${formatCompactCount(getItemDownloadCount(item))}</span></span>`);
-    } 
+ 
     const descEl = document.getElementById('detail-desc'); if (descEl) { descEl.innerText = item.desc_id || item.desc || '-'; }
 
     const actionContainer = document.getElementById('detail-action-container'); 
@@ -3825,9 +3835,11 @@ window.openDetail = async (itemId) => {
     }
 
     if (actionContainer) {
-        const isDeadLink = item.linkStatus === 'dead';
-        const isBrokenLink = item.linkStatus === 'broken' || isTempHostUrl(item.url_file);
-        const hasValidFile = isValidDownloadUrl(item.url_file);
+        const isSrvDetail = (item.category || '').toLowerCase() === 'server';
+        const srvIpTarget = isSrvDetail ? (item.server_ip ? `${item.server_ip}:${item.server_port || 19132}` : (item.version || '')) : '';
+        const isDeadLink = !isSrvDetail && item.linkStatus === 'dead';
+        const isBrokenLink = !isSrvDetail && (item.linkStatus === 'broken' || isTempHostUrl(item.url_file));
+        const hasValidFile = !isSrvDetail && isValidDownloadUrl(item.url_file);
         const textDl = isDeadLink
             ? 'Link Bermasalah'
             : (hasValidFile ? (currentLang === 'id' ? 'Unduh' : 'Download') : (currentLang === 'id' ? 'File tidak tersedia' : 'File unavailable'));
@@ -3836,7 +3848,9 @@ window.openDetail = async (itemId) => {
             ? `<div class="dead-link-banner"><span>${DEAD_LINK_USER_MESSAGE}</span></div>`
             : (isBrokenLink ? `<div class="dead-link-banner"><span>Perhatian: Link download item ini dilaporkan bermasalah atau menggunakan hosting sementara.</span></div>` : '');
 
-        const dlBtnHtml = isDeadLink
+        const dlBtnHtml = isSrvDetail
+            ? `<button type="button" id="detail-download-btn" class="btn btn-primary" style="flex:2;" onclick="window.copyText('${escapeHtml(srvIpTarget)}')"><span>Salin IP: ${escapeHtml(srvIpTarget)}</span></button>`
+            : isDeadLink
             ? `<button type="button" id="detail-download-btn" class="btn btn-secondary" style="flex:2;" onclick="window.showDeadLinkModal('${item.id}', '${escapeHtml(item.title)}')"><span>${textDl}</span></button>`
             : (hasValidFile
                 ? `<button type="button" id="detail-download-btn" data-dl-item-id="${item.id}" class="btn btn-primary" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>`
@@ -3859,7 +3873,7 @@ window.openDetail = async (itemId) => {
         ${deadBannerHtml}
         <div style="display:flex; width:100%; gap:10px;">
              ${dlBtnHtml}
-             <button type="button" data-star-item-id="${item.id}" class="btn-star ${isVoted ? 'voted' : ''}" onclick="window.toggleVote('${item.id}')" style="padding:10px 16px;">
+             <button type="button" data-star-item-id="${item.id}" class="btn-star ${isVoted ? 'voted' : ''}" onclick="event.stopPropagation(); window.toggleVote('${item.id}')" style="padding:10px 16px;">
                  ${starIconSVG} <span>${starsCount}</span>
              </button>
              ${adminActionHTML}
@@ -3919,6 +3933,9 @@ window.closeDetail = () => {
     window.cancelReplyComment();
     currentDetailItemId = null;
     ScrollLock.unlock('detail');
+    if (detailReturnScrollY > 0) {
+        requestAnimationFrame(() => window.scrollTo(0, detailReturnScrollY));
+    }
 };
 
 window.closeDetailAndLogin = () => {
@@ -3951,7 +3968,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
     setTimeout(() => fetchServerStatus(item.id, ipTarget, false), 120);
 
     return `
-    <div class="card-server-compact">
+    <div class="card-server-compact" data-item-id="${item.id}" style="cursor:pointer;">
         <div class="server-banner-wrapper skeleton">
             ${mediaHTML}
             ${countryFlag}
@@ -3961,7 +3978,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
                 <div class="server-title-wrap">
                     <span class="server-title-text">${escapeHtml(item.title)}</span>
                 </div>
-                <button type="button" class="icon-btn btn-copy-ip" aria-label="Salin IP Server" onclick="window.copyText('${ipTarget}')">
+                <button type="button" class="icon-btn btn-copy-ip" aria-label="Salin IP Server" onclick="event.stopPropagation(); window.copyText('${ipTarget}')">
                     <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                 </button>
             </div>
@@ -3973,7 +3990,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
             <div class="server-ip-text"><svg class="icon" style="width:12px; height:12px;" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"></path><circle cx="12" cy="9" r="2.5"></circle></svg> ${escapeHtml(ipTarget)}</div>
             <div class="server-badges-row">
                 <div class="${initBadgeCls}" id="status-${item.id}" data-target="${ipTarget}">${initBadgeText}</div>
-                <div class="${starClass}" data-star-item-id="${item.id}" onclick="window.toggleVote('${item.id}')">
+                <div class="${starClass}" data-star-item-id="${item.id}" onclick="event.stopPropagation(); window.toggleVote('${item.id}')">
                     <svg style="width:14px; height:14px;" viewBox="0 0 24 24" fill="${isVoted ? '#fbc02d' : 'none'}" stroke="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
                     <span>${item.stars || 0}</span>
                 </div>
@@ -4004,14 +4021,13 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
 
   if (isSemua) {
       return `
-      <div class="card-compact-all" onclick="window.openDetail('${item.id}')" style="cursor:pointer;">
+      <div class="card-compact-all" data-item-id="${item.id}" style="cursor:pointer;">
           <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
           <div class="card-body">
               <h3 class="text-main">${escapeHtml(item.title)}</h3>
               <div class="card-meta-container">
                   <span class="card-meta ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category)}</span>
                   ${item.version ? `<span class="card-meta" style="background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
-                  ${buildDownloadCountBadgeHTML(item)}
               </div>
           </div>
           <div class="card-compact-actions">
@@ -4028,14 +4044,13 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
       : `<button type="button" class="btn btn-secondary" disabled style="flex:1; opacity:0.55; cursor:not-allowed;"><span>File tidak tersedia</span></button>`;
 
   return `
-  <div class="card-vertical" onclick="window.openDetail('${item.id}')">
+  <div class="card-vertical" data-item-id="${item.id}">
     <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.src='icons/icon.png'; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
     <div class="card-body">
       <h3 class="font-bold text-main" style="margin-bottom:4px;">${escapeHtml(item.title)}</h3>
       <div class="card-meta-container" style="margin-bottom:8px;">
          <span class="card-meta ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category)}</span>
          ${item.version ? `<span class="card-meta" style="background:none; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
-         ${buildDownloadCountBadgeHTML(item)}
          ${adminEditBtn}
          ${adminDeleteBtn}
       </div>
@@ -4053,17 +4068,11 @@ let cachedFilteredItems = [];
 function updateMyProfileStats() {
   if (!currentUser) return;
   let totalMyUploads = 0;
-  let totalMyDownloads = 0;
   globalAllItems.forEach(it => {
-      if (it.uid === currentUser.uid) {
-          totalMyUploads++;
-          totalMyDownloads += getItemDownloadCount(it);
-      }
+      if (it.uid === currentUser.uid) totalMyUploads++;
   });
   const statUpEl = document.getElementById('stat-upload');
-  const statDlEl = document.getElementById('stat-download');
   if (statUpEl) statUpEl.innerText = totalMyUploads;
-  if (statDlEl) statDlEl.innerText = formatCompactCount(totalMyDownloads);
 }
 
 window.loadMoreCatalogItems = () => {
@@ -4158,7 +4167,7 @@ function renderItemsToUI(forceFullRender = false) {
       currentSearchQuery,
       currentLang,
       isAdmin && adminModeActive ? '1' : '0',
-      displayItems.map(i => `${i.id}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}:${getItemDownloadCount(i)}`).join('|')
+      displayItems.map(i => `${i.id}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}`).join('|')
   ].join('::');
 
   if (!forceFullRender && structSig === lastCatalogStructureSig && container.children.length > 0) {
@@ -4393,41 +4402,6 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
       }
     } catch (apiErr) {}
   }
-
-  // Jalur 2: Firebase Storage permanen (jika aktif)
-  try {
-    const uidScope = (currentUser && currentUser.uid) ? currentUser.uid : 'anon';
-    const storagePath = `${folder}/${uidScope}/${Date.now()}_${safeName}`;
-    const storageRef = sRef(storage, storagePath);
-    const fbUrl = await new Promise((resolve, reject) => {
-      const task = uploadBytesResumable(storageRef, targetBlob);
-      const guard = setTimeout(() => {
-        try { task.cancel(); } catch {}
-        reject(new Error('Timeout Firebase Storage'));
-      }, 25000);
-      task.on(
-        'state_changed',
-        (snap) => {
-          if (snap.totalBytes > 0 && typeof onProgressPct === 'function') {
-            const pct = Math.min(95, Math.max(15, Math.round((snap.bytesTransferred / snap.totalBytes) * 100)));
-            onProgressPct(pct);
-          }
-        },
-        (err) => { clearTimeout(guard); reject(err); },
-        async () => {
-          clearTimeout(guard);
-          try {
-            const url = await getDownloadURL(task.snapshot.ref);
-            resolve(url);
-          } catch (e) { reject(e); }
-        }
-      );
-    });
-    if (fbUrl && fbUrl.startsWith('https://')) {
-      if (typeof onProgressPct === 'function') onProgressPct(100);
-      return fbUrl;
-    }
-  } catch (fbErr) {}
 
   // Jalur 3: Fallback Data URL permanen untuk file kecil <= 1.8MB
   if (targetBlob.size <= 1.8 * 1024 * 1024) {
@@ -5047,6 +5021,11 @@ window.submitItem = async () => {
     const newItemRef = push(ref(db, targetNode));
     try {
       await set(newItemRef, data);
+      if (targetNode === 'items_public') {
+        const localItem = { id: newItemRef.key, source: 'firebase', ...data, createdAt: Date.now(), votes: {} };
+        latestDynamicItems = [localItem, ...latestDynamicItems.filter(i => i.id !== newItemRef.key)];
+        rebuildAllItems(true);
+      }
     } catch (writeErr) {
       // Hapus bila terjadi tulis parsial yang gagal
       try { await remove(newItemRef); } catch {}
@@ -5456,8 +5435,12 @@ window.approveItem = async (id, uid, title) => {
     try {
         const snap = await get(ref(db, `items_pending/${id}`));
         if (snap.exists()) {
-            await set(ref(db, `items_public/${id}`), snap.val());
+            const approvedVal = snap.val();
+            await set(ref(db, `items_public/${id}`), approvedVal);
             await remove(ref(db, `items_pending/${id}`));
+            const localApproved = { id, source: 'firebase', ...approvedVal, votes: approvedVal.votes || {} };
+            latestDynamicItems = [localApproved, ...latestDynamicItems.filter(i => i.id !== id)];
+            rebuildAllItems(true);
             await push(ref(db, `notifications/${uid}`), { type: 'accepted', title: title, time: serverTimestamp(), read: false });
             const pSnap = await get(ref(db, `profiles/${uid}`));
             if (pSnap.exists()) {
@@ -5612,26 +5595,60 @@ window.updateCommentCounter = (inputId, counterId) => {
     inEl.style.overflowY = inEl.scrollHeight > 140 ? 'auto' : 'hidden';
 };
 
-window.startReplyComment = (commentId, rootParentId, targetUid, targetUsername, currentDepth = 0) => {
+const expandedReplyRoots = new Set();
+let activeArticleReplyTarget = null;
+
+window.toggleCommentExpand = (btn) => {
+    if (!btn) return;
+    const textEl = btn.previousElementSibling;
+    if (!textEl) return;
+    const isExp = textEl.classList.toggle('expanded');
+    btn.textContent = isExp ? 'Sembunyikan' : 'Selengkapnya';
+};
+
+window.toggleReplyThread = (rootId, totalCount) => {
+    const threadEl = document.getElementById(`reply-thread-${rootId}`);
+    const pillEl = document.getElementById(`reply-pill-${rootId}`);
+    if (!threadEl || !pillEl) return;
+    const willOpen = !expandedReplyRoots.has(rootId);
+    if (willOpen) expandedReplyRoots.add(rootId);
+    else expandedReplyRoots.delete(rootId);
+
+    threadEl.classList.toggle('hidden', !willOpen);
+    pillEl.setAttribute('aria-expanded', String(willOpen));
+    const span = pillEl.querySelector('span');
+    if (span) span.textContent = willOpen ? `Sembunyikan balasan` : `+${totalCount} balasan`;
+    if (willOpen) {
+        const firstRep = threadEl.querySelector('.comment-reply-flat-row');
+        if (firstRep) firstRep.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+};
+
+window.scrollToAndHighlightComment = (targetCommentId) => {
+    if (!targetCommentId) return;
+    const el = document.querySelector(`[data-comment-id="${CSS.escape(String(targetCommentId))}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('comment-highlight-flash');
+    void el.offsetWidth;
+    el.classList.add('comment-highlight-flash');
+    setTimeout(() => el.classList.remove('comment-highlight-flash'), 1550);
+};
+
+window.startReplyComment = (commentId, rootParentId, targetUid, targetUsername, targetExcerpt = '') => {
     if (!currentUser) {
         window.showModalAlert(currentLang === 'id' ? 'Silakan masuk untuk membalas komentar.' : 'Please login to reply to comments.');
         return;
     }
-    // Batasi kedalaman maksimal 2 level agar tampilan tetap rapi
-    const nextParentId = currentDepth >= 2 && rootParentId ? rootParentId : commentId;
     activeReplyTarget = {
-        parentId: nextParentId,
+        parentId: rootParentId || commentId,
+        replyToCommentId: commentId,
         replyToUid: targetUid || '',
-        replyToUsername: targetUsername || 'User',
-        depth: Math.min(2, currentDepth + 1)
+        replyToUsername: targetUsername || 'User'
     };
     const banner = document.getElementById('comment-reply-banner');
     const bannerText = document.getElementById('comment-reply-banner-text');
-    if (bannerText) {
-        bannerText.innerText = currentLang === 'id'
-            ? `Membalas @${activeReplyTarget.replyToUsername}`
-            : `Replying to @${activeReplyTarget.replyToUsername}`;
-    }
+    if (bannerText) bannerText.textContent = `Membalas @${activeReplyTarget.replyToUsername}`;
     if (banner) banner.classList.remove('hidden');
 
     const inputEl = document.getElementById('new-comment-text');
@@ -5647,8 +5664,31 @@ window.cancelReplyComment = () => {
     if (banner) banner.classList.add('hidden');
 };
 
-const trashIconSVG = `<svg class="icon" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
-const replyIconSVG = `<svg class="icon" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="9 17 4 12 9 7"></polyline><path d="M20 18v-2a4 4 0 0 0-4-4H4"></path></svg>`;
+window.startArticleReplyComment = (commentId, rootParentId, targetUid, targetUsername) => {
+    if (!currentUser) {
+        window.showModalAlert('Silakan masuk untuk membalas komentar.');
+        return;
+    }
+    activeArticleReplyTarget = {
+        parentId: rootParentId || commentId,
+        replyToCommentId: commentId,
+        replyToUid: targetUid || '',
+        replyToUsername: targetUsername || 'User'
+    };
+    const banner = document.getElementById('article-comment-reply-banner');
+    const bannerText = document.getElementById('article-comment-reply-banner-text');
+    if (bannerText) bannerText.textContent = `Membalas @${activeArticleReplyTarget.replyToUsername}`;
+    if (banner) banner.classList.remove('hidden');
+    document.getElementById('article-comment-input')?.focus();
+};
+
+window.cancelArticleReplyComment = () => {
+    activeArticleReplyTarget = null;
+    document.getElementById('article-comment-reply-banner')?.classList.add('hidden');
+};
+
+const trashIconSVG = `<svg class="icon" style="width:13px !important; height:13px !important;" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
+const replyIconSVG = `<svg class="icon" style="width:13px !important; height:13px !important;" viewBox="0 0 24 24"><polyline points="9 17 4 12 9 7"></polyline><path d="M20 18v-2a4 4 0 0 0-4-4H4"></path></svg>`;
 
 let globalProfilesCache = {};
 
@@ -5677,6 +5717,128 @@ async function resolveCommentAuthorProfile(uid, fallbackName) {
     return { avatarUrl, roleBadge, verifiedBadge: getVerifiedBadge(isVerifiedUser) };
 }
 
+function resolveRootIdForComment(c, byId) {
+    let cur = c;
+    const seen = new Set();
+    while (cur && cur.parentId && byId.has(cur.parentId) && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        cur = byId.get(cur.parentId);
+    }
+    return cur ? cur.id : c.id;
+}
+
+async function renderFlatCommentsInto(listEl, commentNodeKey, allComments, isArticleMode = false) {
+    if (!listEl) return;
+    if (!allComments || allComments.length === 0) {
+        listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:12px 0;">${currentLang === 'id' ? 'Belum ada komentar.' : 'No comments yet.'}</p>`;
+        return;
+    }
+
+    const byId = new Map(allComments.map(c => [c.id, c]));
+    const repliesByRoot = new Map();
+    const rootComments = [];
+
+    allComments.forEach(c => {
+        if (c.parentId && byId.has(c.parentId)) {
+            const rootId = resolveRootIdForComment(c, byId);
+            if (!repliesByRoot.has(rootId)) repliesByRoot.set(rootId, []);
+            repliesByRoot.get(rootId).push(c);
+        } else {
+            rootComments.push(c);
+        }
+    });
+
+    rootComments.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+    const replyFnName = isArticleMode ? 'startArticleReplyComment' : 'startReplyComment';
+
+    const buildBodyBubble = (text, mentionUser = '') => {
+        const raw = String(text || '');
+        const needsClamp = raw.length > 140 || raw.split('\n').length > 4;
+        const mentionHtml = mentionUser ? `<span class="comment-reply-mention-inline">@${escapeHtml(mentionUser)}</span>` : '';
+        return `
+            <div class="comment-bubble">
+                <div class="comment-text-clamped">${mentionHtml}${escapeHtml(raw)}</div>
+                ${needsClamp ? `<button type="button" class="btn-comment-more" onclick="window.toggleCommentExpand(this)">Selengkapnya</button>` : ''}
+            </div>`;
+    };
+
+    let htmlBuf = '';
+    for (const rootC of rootComments) {
+        const { avatarUrl, roleBadge, verifiedBadge } = await resolveCommentAuthorProfile(rootC.uid, rootC.username);
+        const isOwner = currentUser && (currentUser.uid === rootC.uid || isAdmin);
+        const safeUnameArg = String(rootC.username || 'User').replace(/'/g, "\'");
+        const safeUidArg = String(rootC.uid || '').replace(/'/g, "\'");
+
+        const replyBtnHtml = currentUser
+            ? `<button type="button" class="comment-inline-action" onclick="window.${replyFnName}('${rootC.id}', '${rootC.id}', '${safeUidArg}', '${safeUnameArg}')">${replyIconSVG} <span>Balas</span></button>`
+            : '';
+        const deleteBtnHtml = isOwner
+            ? `<button type="button" class="comment-inline-action danger" onclick="window.deleteComment('${commentNodeKey}', '${rootC.id}')">${trashIconSVG} <span>Hapus</span></button>`
+            : '';
+
+        const flatReplies = (repliesByRoot.get(rootC.id) || [])
+            .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+
+        let pillAndRepliesHtml = '';
+        if (flatReplies.length > 0) {
+            const isOpen = expandedReplyRoots.has(rootC.id);
+            let repRowsHtml = '';
+            for (const rep of flatReplies) {
+                const repProf = await resolveCommentAuthorProfile(rep.uid, rep.username);
+                const repIsOwner = currentUser && (currentUser.uid === rep.uid || isAdmin);
+                const rUnameArg = String(rep.username || 'User').replace(/'/g, "\'");
+                const rUidArg = String(rep.uid || '').replace(/'/g, "\'");
+                const mentionTarget = rep.replyToUsername || '';
+                const repReplyBtn = currentUser
+                    ? `<button type="button" class="comment-inline-action" onclick="window.${replyFnName}('${rep.id}', '${rootC.id}', '${rUidArg}', '${rUnameArg}')">${replyIconSVG} <span>Balas</span></button>`
+                    : '';
+                const repDelBtn = repIsOwner
+                    ? `<button type="button" class="comment-inline-action danger" onclick="window.deleteComment('${commentNodeKey}', '${rep.id}')">${trashIconSVG} <span>Hapus</span></button>`
+                    : '';
+                repRowsHtml += `
+                <div class="comment-reply-flat-row" data-comment-id="${rep.id}">
+                    <img src="${repProf.avatarUrl}" class="comment-avatar" loading="lazy" decoding="async" alt="${escapeHtml(rep.username)}">
+                    <div class="comment-body-col">
+                        <div class="comment-meta-top">
+                            <div class="comment-name-group">
+                                <span class="comment-author">${escapeHtml(rep.username)}</span>${repProf.verifiedBadge}${repProf.roleBadge}
+                            </div>
+                            <span class="comment-date">${formatDate(rep.createdAt)}</span>
+                        </div>
+                        ${buildBodyBubble(rep.text, mentionTarget)}
+                        ${(repReplyBtn || repDelBtn) ? `<div class="comment-actions-row">${repReplyBtn}${repDelBtn}</div>` : ''}
+                    </div>
+                </div>`;
+            }
+
+            pillAndRepliesHtml = `
+                <button type="button" id="reply-pill-${rootC.id}" class="comment-replies-pill" aria-expanded="${isOpen}" onclick="window.toggleReplyThread('${rootC.id}', ${flatReplies.length})">
+                    ${replyIconSVG}<span>${isOpen ? 'Sembunyikan balasan' : `+${flatReplies.length} balasan`}</span>
+                </button>
+                <div id="reply-thread-${rootC.id}" class="comment-replies-flat ${isOpen ? '' : 'hidden'}">${repRowsHtml}</div>`;
+        }
+
+        htmlBuf += `
+        <div class="comment-item" data-comment-id="${rootC.id}">
+            <div class="comment-row-layout">
+                <img src="${avatarUrl}" class="comment-avatar" loading="lazy" decoding="async" alt="${escapeHtml(rootC.username)}">
+                <div class="comment-body-col">
+                    <div class="comment-meta-top">
+                        <div class="comment-name-group">
+                            <span class="comment-author">${escapeHtml(rootC.username)}</span>${verifiedBadge}${roleBadge}
+                        </div>
+                        <span class="comment-date">${formatDate(rootC.createdAt)}</span>
+                    </div>
+                    ${buildBodyBubble(rootC.text)}
+                    ${(replyBtnHtml || deleteBtnHtml) ? `<div class="comment-actions-row">${replyBtnHtml}${deleteBtnHtml}</div>` : ''}
+                    ${pillAndRepliesHtml}
+                </div>
+            </div>
+        </div>`;
+    }
+    listEl.innerHTML = htmlBuf;
+}
+
 function loadComments(itemId) {
     const commentsList = document.getElementById('comments-list');
     if (!commentsList) return;
@@ -5688,94 +5850,16 @@ function loadComments(itemId) {
     currentCommentRef = ref(db, `comments/${itemId}`);
 
     onValue(currentCommentRef, async (snapshot) => {
-        commentsList.innerHTML = '';
-        if (!snapshot.exists()) {
-            commentsList.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px;">${currentLang === 'id' ? 'Belum ada komentar.' : 'No comments yet.'}</p>`;
-            return;
-        }
-
         const allComments = [];
-        snapshot.forEach(child => {
-            const val = child.val();
-            if (val && typeof val === 'object') {
-                allComments.push({ id: child.key, ...val });
-            }
-        });
-
-        const byId = new Map(allComments.map(c => [c.id, c]));
-        const childrenByParent = new Map();
-        const rootComments = [];
-
-        allComments.forEach(c => {
-            if (c.parentId && byId.has(c.parentId)) {
-                if (!childrenByParent.has(c.parentId)) childrenByParent.set(c.parentId, []);
-                childrenByParent.get(c.parentId).push(c);
-            } else {
-                rootComments.push(c);
-            }
-        });
-
-        rootComments.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
-
-        if (rootComments.length === 0) {
-            commentsList.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px;">${currentLang === 'id' ? 'Belum ada komentar.' : 'No comments yet.'}</p>`;
-            return;
-        }
-
-        const renderCommentCard = async (comment, depth, parentRootId) => {
-            const { avatarUrl, roleBadge, verifiedBadge } = await resolveCommentAuthorProfile(comment.uid, comment.username);
-            const isOwner = currentUser && (currentUser.uid === comment.uid || isAdmin);
-            const safeUnameArg = String(comment.username || 'User').replace(/'/g, "\\'");
-            const safeUidArg = String(comment.uid || '').replace(/'/g, "\\'");
-            const safeRootArg = String(parentRootId || comment.id).replace(/'/g, "\\'");
-
-            const replyBtnHtml = currentUser
-                ? `<button type="button" class="comment-inline-action" onclick="window.startReplyComment('${comment.id}', '${safeRootArg}', '${safeUidArg}', '${safeUnameArg}', ${depth})">${replyIconSVG} <span>${currentLang === 'id' ? 'Balas' : 'Reply'}</span></button>`
-                : '';
-            const deleteBtnHtml = isOwner
-                ? `<button type="button" class="comment-inline-action danger" onclick="window.deleteComment('${itemId}', '${comment.id}')">${trashIconSVG} <span>${currentLang === 'id' ? 'Hapus' : 'Delete'}</span></button>`
-                : '';
-
-            const mentionPrefix = (depth > 0 && comment.replyToUsername)
-                ? `<span class="comment-reply-mention">@${escapeHtml(comment.replyToUsername)}</span>`
-                : '';
-
-            const directReplies = (childrenByParent.get(comment.id) || [])
-                .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
-
-            let nestedRepliesHtml = '';
-            if (directReplies.length > 0) {
-                let inner = '';
-                for (const rep of directReplies) {
-                    inner += await renderCommentCard(rep, Math.min(2, depth + 1), depth === 0 ? comment.id : parentRootId);
+        if (snapshot.exists()) {
+            snapshot.forEach(child => {
+                const val = child.val();
+                if (val && typeof val === 'object') {
+                    allComments.push({ id: child.key, ...val });
                 }
-                nestedRepliesHtml = `<div class="comment-replies-list">${inner}</div>`;
-            }
-
-            const depthCls = depth > 0 ? ` comment-reply-item depth-${Math.min(2, depth)}` : '';
-
-            return `
-            <div class="comment-item${depthCls}">
-                <div class="comment-header">
-                    <div class="comment-author-info">
-                        <img src="${avatarUrl}" class="comment-avatar" loading="lazy" decoding="async" alt="${escapeHtml(comment.username)}">
-                        <div class="comment-author-meta">
-                            <span class="comment-author">${escapeHtml(comment.username)}</span>${verifiedBadge}${roleBadge}
-                        </div>
-                    </div>
-                    <span class="comment-date">${formatDate(comment.createdAt)}</span>
-                </div>
-                <p class="comment-text">${mentionPrefix}${escapeHtml(comment.text)}</p>
-                ${(replyBtnHtml || deleteBtnHtml) ? `<div class="comment-footer-actions">${replyBtnHtml}${deleteBtnHtml}</div>` : ''}
-                ${nestedRepliesHtml}
-            </div>`;
-        };
-
-        let htmlBuf = '';
-        for (const rootC of rootComments) {
-            htmlBuf += await renderCommentCard(rootC, 0, rootC.id);
+            });
         }
-        commentsList.innerHTML = htmlBuf;
+        await renderFlatCommentsInto(commentsList, itemId, allComments, false);
     });
 }
 
@@ -5803,8 +5887,11 @@ window.postComment = async () => {
             parentId: replySnapshot ? replySnapshot.parentId : null
         };
         if (replySnapshot) {
+            commentPayload.replyToCommentId = replySnapshot.replyToCommentId || replySnapshot.parentId;
             commentPayload.replyToUid = replySnapshot.replyToUid || '';
             commentPayload.replyToUsername = replySnapshot.replyToUsername || '';
+            commentPayload.replyToExcerpt = replySnapshot.replyToExcerpt || '';
+            expandedReplyRoots.add(replySnapshot.parentId);
         }
 
         const updates = {};
@@ -5812,7 +5899,6 @@ window.postComment = async () => {
         updates[`users/${currentUser.uid}/lastCommentAt`] = serverTimestamp();
         await update(ref(db), updates);
 
-        // Kirim notifikasi ke pemilik komentar induk (bukan untuk balasan ke komentar sendiri)
         if (replySnapshot && replySnapshot.replyToUid && replySnapshot.replyToUid !== currentUser.uid) {
             const matchedItem = globalAllItems.find(i => String(i.id) === String(currentDetailItemId));
             const itemTitle = (matchedItem && matchedItem.title) ? matchedItem.title : 'Item';
@@ -5836,6 +5922,7 @@ window.postComment = async () => {
         tEl.style.overflowY = 'hidden';
         window.updateCommentCounter('new-comment-text', 'new-comment-counter');
         window.cancelReplyComment();
+        setTimeout(() => window.scrollToAndHighlightComment(refC.key), 250);
     } catch (e) {
         window.showModalAlert((currentLang === 'id' ? 'Gagal mengirim komentar: ' : 'Failed posting comment: ') + (e && e.message ? e.message : ''));
     }
@@ -5846,11 +5933,10 @@ window.deleteComment = async (itemId, commentId) => {
         try {
             const snap = await get(ref(db, `comments/${itemId}`));
             const delPatch = { [`comments/${itemId}/${commentId}`]: null };
-            // Ikut hapus balasan langsung di bawah komentar yang dihapus agar tidak yatim
             if (snap.exists()) {
                 snap.forEach(c => {
                     const v = c.val();
-                    if (v && v.parentId === commentId) {
+                    if (v && (v.parentId === commentId || v.replyToCommentId === commentId)) {
                         delPatch[`comments/${itemId}/${c.key}`] = null;
                     }
                 });
@@ -5861,7 +5947,6 @@ window.deleteComment = async (itemId, commentId) => {
         }
     });
 };
-
 
 // ==========================================================
 // SECURITY & INPUT SANITIZATION / RATE LIMITING
@@ -6923,3 +7008,28 @@ window.handleServerShortDescInput = (el, counterId, errId) => {
     if (cEl) cEl.textContent = `${val.length}/100`;
     if (errEl) errEl.textContent = warnMsg;
 };
+
+// ==========================================================
+// SERVICE WORKER REGISTRATION (CACHE-FIRST STATIC ASSETS)
+// ==========================================================
+if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}
+
+// ==========================================================
+// UNIFIED CARD CLICK EVENT DELEGATION (SEMUA, KATEGORI, KONTEN SAYA)
+// ==========================================================
+document.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!target || typeof target.closest !== 'function') return;
+    // Abaikan klik pada tombol aksi di dalam card (Download, Bintang, Salin, Edit, Hapus)
+    if (target.closest('button, a, .badge-star, .btn-star, .btn-download-compact, .btn-copy-ip')) return;
+    const card = target.closest('[data-item-id]');
+    if (!card) return;
+    const itemId = card.getAttribute('data-item-id');
+    if (itemId) {
+        window.openDetail(itemId);
+    }
+});
