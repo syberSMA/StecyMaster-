@@ -4263,141 +4263,215 @@ body.theme-manga .comment-bubble::after {
 }
 
 /* ==========================================================
-   UPGRADE v15: CREATOR GOLD BADGE + SHIMMER, CREATOR MISSION
-   CARD, ADMIN USERS CLEAN 360px LAYOUT & BATCH PROGRESS BAR
+   UPGRADE v16: 3-TIER BRONZE/DIAMOND-WING BADGES, EQUIPPED
+   COLLECTION, NON-BLOCKING OFFLINE STRIP, TOASTS & ADMIN UI
    ========================================================== */
 
-/* --- 1. BADGE EMAS CREATOR (SATU KOMPONEN BERSAMA + ANIMASI BERKILAU) --- */
-.badge-creator-gold {
+/* --- 1. NON-BLOCKING OFFLINE TOP STRIP & FRIENDLY TOASTS --- */
+.offline-strip-banner {
+  position: sticky;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 14px;
+  background: #2A2D34;
+  color: #FF8C00;
+  border-bottom: 2px solid #FF8C00;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+body.theme-manga .offline-strip-banner {
+  background: #111111;
+  color: #FF8C00;
+  border-bottom: 2px solid #FF8C00;
+}
+.app-toast-container {
+  position: fixed;
+  bottom: calc(var(--bottom-nav-h, 64px) + env(safe-area-inset-bottom, 0px) + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 28px);
+  max-width: 420px;
+  z-index: 2147483610;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.app-toast {
+  background: var(--surface);
+  color: var(--text-main);
+  border: var(--panel-border-sm);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--panel-radius-sm);
+  box-shadow: var(--shadow-sm);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  pointer-events: auto;
+  animation: toastSlideUp 0.2s ease;
+}
+.app-toast.toast-error { border-left-color: var(--danger); }
+.app-toast.toast-success { border-left-color: var(--success); }
+@keyframes toastSlideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- 2. SISTEM BADGE BERTINGKAT (SVG FOKUS IKON, 1 KOMPONEN BERSAMA) --- */
+.stecy-badge {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 7px 2px 5px;
-  border-radius: 4px;
-  background: linear-gradient(135deg, #F5C542 0%, #D9A11E 55%, #B8860B 100%);
-  color: #111111 !important;
-  border: 1.5px solid #111111;
-  font-family: var(--font-body);
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1.15;
+  justify-content: center;
   vertical-align: middle;
-  overflow: hidden;
   flex-shrink: 0;
-  cursor: default;
+  line-height: 1;
+  cursor: pointer;
 }
-.badge-creator-gold.badge-creator-icon-only {
-  padding: 2px 4px;
+.stecy-badge-sm {
+  width: 20px;
+  height: 20px;
+  margin-left: 3px;
+}
+.stecy-badge-sm.stecy-badge-tier3 {
+  width: 30px;
+  height: 20px;
+}
+.stecy-badge-md {
+  width: 36px;
+  height: 36px;
+}
+.stecy-badge-md.stecy-badge-tier3 {
+  width: 52px;
+  height: 36px;
+}
+.stecy-badge-lg {
+  width: 64px;
+  height: 64px;
+}
+.stecy-badge-lg.stecy-badge-tier3 {
+  width: 92px;
+  height: 64px;
+}
+.stecy-badge svg {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
   overflow: visible;
 }
-.badge-creator-gold svg {
-  width: 12px !important;
-  height: 12px !important;
-  fill: #FFF4C2;
-  stroke: #111111;
-  stroke-width: 1.8;
-  flex-shrink: 0;
-  position: relative;
-  z-index: 2;
+/* Kilau diagonal halus tiap 4 detik (transform/opacity saja) */
+.stecy-badge-shimmer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: 4px;
 }
-.badge-creator-gold span {
-  position: relative;
-  z-index: 2;
-}
-/* Garis kilau diagonal tipis (transform/opacity only) */
-.badge-creator-gold::after {
+.stecy-badge-shimmer::after {
   content: '';
   position: absolute;
-  top: -40%;
+  top: -30%;
   left: -60%;
-  width: 38%;
-  height: 180%;
-  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.72) 50%, transparent 100%);
-  transform: translateX(-120%) skewX(-20deg);
-  animation: creatorShimmerSweep 3.6s ease-in-out infinite;
-  pointer-events: none;
-  z-index: 3;
+  width: 40%;
+  height: 160%;
+  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.7) 50%, transparent 100%);
+  transform: translateX(-140%) skewX(-20deg);
+  animation: badgeShimmerSweep 4s ease-in-out infinite;
 }
-@keyframes creatorShimmerSweep {
-  0%, 62% { transform: translateX(-120%) skewX(-20deg); opacity: 0; }
-  74% { opacity: 0.95; }
+@keyframes badgeShimmerSweep {
+  0%, 66% { transform: translateX(-140%) skewX(-20deg); opacity: 0; }
+  78% { opacity: 0.9; }
   100% { transform: translateX(460%) skewX(-20deg); opacity: 0; }
 }
-.creator-sparkle {
+/* Sayap diamond bergerak sangat pelan untuk Tier 3 */
+.stecy-wing-left {
+  transform-origin: 36px 32px;
+  animation: diamondWingLeft 3.8s ease-in-out infinite;
+}
+.stecy-wing-right {
+  transform-origin: 56px 32px;
+  animation: diamondWingRight 3.8s ease-in-out infinite;
+}
+@keyframes diamondWingLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-4deg) translateY(-0.6px); }
+}
+@keyframes diamondWingRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(4deg) translateY(-0.6px); }
+}
+.stecy-sparkle-dot {
   position: absolute;
   width: 3px;
   height: 3px;
   border-radius: 50%;
   background: #FFFFFF;
   pointer-events: none;
-  z-index: 4;
   opacity: 0;
 }
-.creator-sparkle.sp1 {
-  top: 2px;
-  right: 3px;
-  animation: creatorSparkleBlink 3.4s ease-in-out infinite;
+.stecy-sparkle-dot.d1 { top: 2px; right: 3px; animation: badgeSparkle 3.6s ease-in-out infinite; }
+.stecy-sparkle-dot.d2 { bottom: 3px; left: 4px; animation: badgeSparkle 3.6s ease-in-out 1.8s infinite; }
+@keyframes badgeSparkle {
+  0%, 72%, 100% { opacity: 0; transform: scale(0.5); }
+  86% { opacity: 1; transform: scale(1.2); }
 }
-.creator-sparkle.sp2 {
-  bottom: 2px;
-  left: 4px;
-  animation: creatorSparkleBlink 3.4s ease-in-out 1.7s infinite;
-}
-@keyframes creatorSparkleBlink {
-  0%, 70%, 100% { opacity: 0; transform: scale(0.5); }
-  85% { opacity: 1; transform: scale(1.15); }
-}
-/* Tooltip kustom untuk badge icon-only (tanpa title native browser) */
-.badge-creator-icon-only[data-tooltip]:hover::before,
-.badge-creator-icon-only[data-tooltip]:focus-visible::before {
+/* Custom CSS Tooltip (tanpa atribut title bawaan browser) */
+.stecy-badge[data-tooltip]:hover::before,
+.stecy-badge[data-tooltip]:focus-visible::before {
   content: attr(data-tooltip);
   position: absolute;
   bottom: calc(100% + 5px);
   left: 50%;
   transform: translateX(-50%);
   background: #111111;
-  color: #F5C542;
+  color: #F4F1EA;
+  border: 1px solid #FF8C00;
   font-size: 10px;
   font-weight: 700;
-  padding: 2px 6px;
+  padding: 3px 7px;
   border-radius: 3px;
   white-space: nowrap;
   pointer-events: none;
-  z-index: 50;
-}
-body.theme-dark .badge-creator-gold {
-  border-color: #2B2207;
+  z-index: 60;
 }
 @media (prefers-reduced-motion: reduce) {
-  .badge-creator-gold::after,
-  .creator-sparkle {
+  .stecy-badge-shimmer::after,
+  .stecy-wing-left,
+  .stecy-wing-right,
+  .stecy-sparkle-dot {
     animation: none !important;
-    opacity: 0 !important;
   }
 }
 
-/* --- 2. KARTU MISI CREATOR DI PROFIL --- */
-.creator-mission-card {
+/* --- 3. PERJALANAN CREATOR (STEPPER) & KOLEKSI BADGE DI PROFIL --- */
+.creator-journey-card {
   background: var(--surface);
   border: var(--panel-border);
   border-radius: var(--panel-radius);
   box-shadow: var(--shadow-sm);
   padding: 12px 14px;
 }
-.creator-mission-head {
+.creator-journey-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
-.creator-mission-title {
+.creator-journey-title {
   font-size: 13.5px;
   font-weight: 700;
   color: var(--text-main);
 }
-.creator-mission-status {
+.creator-journey-pill {
   font-size: 11px;
   font-weight: 700;
   color: var(--primary);
@@ -4406,33 +4480,114 @@ body.theme-dark .badge-creator-gold {
   padding: 2px 7px;
   border-radius: 3px;
 }
-.creator-mission-desc {
-  font-size: 12px;
-  color: var(--text-muted);
-  line-height: 1.4;
-  margin-bottom: 8px;
-}
-.creator-mission-track {
+.creator-journey-track {
   width: 100%;
-  height: 9px;
+  height: 8px;
   background: var(--elevated);
   border: 1.5px solid var(--border-color);
   border-radius: 4px;
   overflow: hidden;
+  margin-bottom: 10px;
 }
-.creator-mission-fill {
+.creator-journey-fill {
   height: 100%;
-  background: linear-gradient(90deg, #FF8C00 0%, #F5C542 100%);
+  background: var(--primary);
   transition: width 0.25s ease;
 }
-.creator-mission-since {
-  font-size: 12px;
+.creator-journey-stepper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.journey-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: var(--panel-radius-sm);
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+}
+.journey-step.locked {
+  opacity: 0.62;
+  filter: grayscale(0.85);
+}
+.journey-step.claimed {
+  border-color: var(--success);
+}
+.journey-step.claimable {
+  border-color: var(--primary);
+}
+.journey-step-label {
+  font-size: 10.5px;
   font-weight: 700;
-  color: var(--success);
-  margin-top: 4px;
+  color: var(--text-main);
+  line-height: 1.2;
+}
+.journey-step-req {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.btn-claim-tier {
+  margin-top: 2px;
+  padding: 5px 8px !important;
+  font-size: 10.5px !important;
+  min-height: 32px !important;
 }
 
-/* --- 3. PERAPIAN UI PENGGUNA TERDAFTAR DI PANEL ADMIN (360px & DESKTOP) --- */
+.badge-collection-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.badge-grid-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px 6px;
+  min-height: 84px;
+  border-radius: var(--panel-radius-sm);
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  cursor: pointer;
+  text-align: center;
+}
+.badge-grid-item.locked {
+  opacity: 0.55;
+  filter: grayscale(0.95);
+}
+.badge-grid-item.equipped {
+  border: 2px solid var(--primary);
+}
+.badge-equipped-tag {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 8.5px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--primary);
+  color: #111111;
+}
+.badge-grid-name {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.2;
+}
+.badge-grid-req {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
+/* --- 4. ADMIN USERS CLEAN 360px LAYOUT, BAN DURATION & BATCH PROGRESS --- */
 .admin-users-header-row {
   display: flex;
   align-items: center;
@@ -4487,7 +4642,7 @@ body.theme-dark .badge-creator-gold {
 .admin-filter-chips .chip {
   padding: 7px 12px;
   font-size: 12px;
-  min-height: 36px;
+  min-height: 40px;
 }
 .admin-user-card {
   display: flex !important;
@@ -4510,6 +4665,7 @@ body.theme-dark .badge-creator-gold {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
+  overflow-wrap: anywhere;
 }
 .admin-user-actions-bar {
   display: flex;
@@ -4519,19 +4675,55 @@ body.theme-dark .badge-creator-gold {
   border-top: 1px dashed var(--border-color);
 }
 .admin-user-action-btn {
-  flex: 1 1 110px;
+  flex: 1 1 92px;
   min-height: 40px !important;
-  padding: 8px 10px !important;
-  font-size: 11.5px !important;
+  padding: 7px 8px !important;
+  font-size: 11px !important;
   font-weight: 700 !important;
   justify-content: center;
 }
-
-/* --- 4. PROGRESS BAR PEMERIKSAAN BATCH LINK --- */
+.admin-ban-duration-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.admin-dur-btn {
+  min-height: 40px;
+  padding: 7px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  background: var(--elevated);
+  border: var(--panel-border-sm);
+  border-radius: var(--panel-radius-sm);
+}
+.admin-dur-btn.active {
+  background: var(--danger);
+  color: #FFFFFF;
+  border-color: #111111;
+}
+.admin-badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--panel-radius-sm);
+}
 .admin-batch-progress-box {
   background: var(--surface);
   border: var(--panel-border-sm);
   border-radius: var(--panel-radius);
   padding: 12px;
   margin-bottom: 12px;
+}
+/* Proteksi teks panjang tanpa spasi di seluruh konten */
+.card-desc,
+.detail-desc-text,
+.article-prose,
+.admin-user-name {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
