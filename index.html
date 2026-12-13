@@ -86,7 +86,7 @@
   <meta name="twitter:description" content="Forum komunitas Mod, Texture, Map, Launcher, Plugin Server &amp; Server MCPE 0.14.3-0.15.10.">
   <meta name="twitter:image" content="https://stecy-master.web.id/icons/og-banner.png">
 
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
@@ -95,11 +95,13 @@
   <script>
     (function () {
       try {
-        if (localStorage.getItem('theme') !== 'dark') {
-          document.body.classList.add('light-theme');
-        }
+        var saved = localStorage.getItem('theme');
+        var theme = (saved === 'dark') ? 'dark' : 'manga';
+        document.documentElement.setAttribute('data-theme', theme);
+        document.body.classList.add('theme-' + theme);
       } catch (e) {
-        document.body.classList.add('light-theme');
+        document.documentElement.setAttribute('data-theme', 'manga');
+        document.body.classList.add('theme-manga');
       }
     })();
   </script>
@@ -676,13 +678,13 @@
 
                 <label class="form-label" style="display:block; font-size:11px; color:var(--text-muted); margin-bottom:8px;" data-i18n="theme_title">Mode Warna</label>
                 <div class="theme-selection-container" style="margin-bottom:0;">
-                    <div class="theme-card light-card" id="theme-card-light" onclick="window.setTheme('light')">
+                    <div class="theme-card manga-card" id="theme-card-manga" onclick="window.setTheme('manga')">
                         <div class="theme-preview-box">
                             <div class="preview-line long"></div>
                             <div class="preview-line short"></div>
                             <div class="preview-accent"></div>
                         </div>
-                        <div class="theme-label">Terang <div class="theme-radio"></div></div>
+                        <div class="theme-label">Manga <div class="theme-radio"></div></div>
                     </div>
                     <div class="theme-card dark-card" id="theme-card-dark" onclick="window.setTheme('dark')">
                         <div class="theme-preview-box">
