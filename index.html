@@ -151,7 +151,7 @@
       <p id="dialog-confirm-msg" style="color:var(--text-main); font-size:14px; margin-bottom:20px; line-height:1.4;"></p>
       <div class="flex" style="gap:10px;">
         <button class="btn btn-secondary" style="flex:1;" onclick="window.closeDialog('dialog-confirm')" data-i18n="cancel">Batal</button>
-        <button class="btn btn-danger" style="flex:1;" id="btn-dialog-confirm" data-i18n="sure">Yakin</button>
+        <button class="btn btn-danger" style="flex:1;" id="btn-dialog-confirm" data-i18n="sure">Ya, Lanjutkan</button>
       </div>
     </div>
 
@@ -345,15 +345,6 @@
       </div>
     </div>
 
-    <!-- DIALOG ADMIN: KELOLA BADGE USER -->
-    <div id="dialog-admin-badges" class="dialog-box" style="max-width: 430px; text-align:left;">
-      <h3 class="text-primary font-bold" style="margin-bottom: 4px; text-align:center;">Kelola Badge User</h3>
-      <p id="admin-badge-modal-user" style="font-size:12px; color:var(--text-muted); margin-bottom:12px; text-align:center; font-weight:600;"></p>
-      <input type="hidden" id="admin-badge-target-uid">
-      <div id="admin-badge-modal-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;"></div>
-      <button type="button" class="btn btn-secondary" style="min-height:42px;" onclick="window.closeDialog('dialog-admin-badges')">Tutup</button>
-    </div>
-
     <!-- DIALOG ADMIN: BANNED USER -->
     <div id="dialog-admin-ban" class="dialog-box" style="max-width: 410px; text-align:left;">
       <h3 class="text-danger font-bold" style="margin-bottom: 4px; text-align:center;">Blokir Akun</h3>
@@ -418,6 +409,60 @@
       <div class="flex" style="gap:10px;">
         <button type="button" class="btn btn-secondary" style="flex:1; min-height:44px;" onclick="window.closeBadgeDetailSheet()">Tutup</button>
         <button type="button" id="badge-sheet-action-btn" class="btn btn-primary" style="flex:1; min-height:44px;">Pakai</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM SHEET ADMIN: AKSI PER USER (TITIK TIGA) -->
+  <div id="admin-user-actions-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeAdminUserActionsSheet()">
+    <div id="admin-user-actions-sheet" class="bottom-sheet admin-full-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-drag-handle"></div>
+      <div class="admin-sheet-header">
+        <img id="admin-uact-avatar" src="" alt="" class="admin-sheet-avatar" onerror="this.src=window.BROKEN_IMG_PLACEHOLDER">
+        <div class="admin-sheet-head-text">
+          <div id="admin-uact-name" class="admin-sheet-name">User</div>
+          <div id="admin-uact-sub" class="admin-sheet-sub">Pengguna</div>
+        </div>
+      </div>
+      <div id="admin-uact-options" class="admin-sheet-actions-list"></div>
+      <div class="admin-sheet-sticky-footer">
+        <button type="button" class="btn btn-secondary" style="min-height:44px;" onclick="window.closeAdminUserActionsSheet()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM SHEET ADMIN: KELOLA BADGE USER (PENUH LEBAR, ANTI TUMPANG TINDIH) -->
+  <div id="admin-badge-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeAdminBadgesSheet()">
+    <div id="admin-badge-sheet" class="bottom-sheet admin-full-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-drag-handle"></div>
+      <div class="admin-sheet-header">
+        <img id="admin-badge-sheet-avatar" src="" alt="" class="admin-sheet-avatar" onerror="this.src=window.BROKEN_IMG_PLACEHOLDER">
+        <div class="admin-sheet-head-text">
+          <div id="admin-badge-sheet-name" class="admin-sheet-name">Kelola Badge</div>
+          <div id="admin-badge-sheet-sub" class="admin-sheet-sub">Disetujui: 0</div>
+        </div>
+      </div>
+      <input type="hidden" id="admin-badge-target-uid">
+      <div id="admin-badge-sheet-body" class="admin-sheet-scroll-body"></div>
+      <div class="admin-sheet-sticky-footer">
+        <button type="button" class="btn btn-secondary" style="min-height:44px;" onclick="window.closeAdminBadgesSheet()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM SHEET ADMIN: AKSI PER ITEM KONTEN -->
+  <div id="admin-content-actions-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeAdminContentActionsSheet()">
+    <div id="admin-content-actions-sheet" class="bottom-sheet admin-full-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-drag-handle"></div>
+      <div class="admin-sheet-header">
+        <div class="admin-sheet-head-text">
+          <div id="admin-cact-title" class="admin-sheet-name">Item</div>
+          <div id="admin-cact-sub" class="admin-sheet-sub">Kategori</div>
+        </div>
+      </div>
+      <div id="admin-cact-options" class="admin-sheet-actions-list"></div>
+      <div class="admin-sheet-sticky-footer">
+        <button type="button" class="btn btn-secondary" style="min-height:44px;" onclick="window.closeAdminContentActionsSheet()">Tutup</button>
       </div>
     </div>
   </div>
@@ -551,7 +596,7 @@
              <button class="detail-close-btn" onclick="window.closeDetail()">
                  <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
              </button>
-             <img id="detail-img" src="" class="lazy-img" alt="Preview" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
+             <img id="detail-img" src="" class="lazy-img" alt="" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
         </div>
         <div class="detail-content-area">
             <h2 id="detail-title" class="font-bold text-main text-selectable" style="font-size: 22px; margin-bottom: 12px;">Judul</h2>
@@ -1075,7 +1120,7 @@
       </div>
 
       <div id="wrapper-title-server" class="hidden">
-        <label class="form-label" data-i18n="lbl_server_name">Nama Server*</label>
+        <label class="form-label" data-i18n="lbl_server_name">Nama Server* <span style="font-weight:normal; font-size:10px; color:var(--text-muted);">(untuk pencarian, tidak tampil di card)</span></label>
         <input type="text" id="add-server-name" class="input-field text-selectable" placeholder="Masukkan nama server...">
 
         <label class="form-label" style="display:flex; justify-content:space-between; align-items:center;">
@@ -1161,168 +1206,326 @@
   </div>
 
   <div id="screen-admin" class="app-container screen hidden">
-    <header class="flex items-center justify-between" style="padding: 12px 16px; background-color: var(--bg-surface); border-bottom: 1px solid var(--border-color);">
-      <button type="button" class="header-btn" aria-label="Kembali" onclick="window.switchScreen('screen-home')"><svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
-      <div class="logo font-bold" data-i18n="nav_admin">Panel Admin</div>
-      <div style="width:44px;"></div>
+    <header class="admin-sticky-header">
+      <div class="admin-header-bar">
+        <button type="button" class="header-btn" aria-label="Kembali" onclick="window.switchScreen('screen-home')">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
+        <div class="logo font-bold" data-i18n="nav_admin">Panel Admin</div>
+        <div style="width:44px; flex-shrink:0;"></div>
+      </div>
+
+      <!-- Sticky horizontal tab strip (mobile) -->
+      <div class="admin-tabs-strip" role="tablist" aria-label="Navigasi Panel Admin">
+        <button type="button" class="admin-tab-pill active" id="adm-tab-ringkasan" data-admin-tab="ringkasan" onclick="window.switchAdminTab('ringkasan')">
+          <span>Ringkasan</span>
+        </button>
+        <button type="button" class="admin-tab-pill" id="adm-tab-antrean" data-admin-tab="antrean" onclick="window.switchAdminTab('antrean')">
+          <span>Antrean</span>
+          <span id="adm-badge-antrean" class="admin-tab-badge hidden">0</span>
+        </button>
+        <button type="button" class="admin-tab-pill" id="adm-tab-pengguna" data-admin-tab="pengguna" onclick="window.switchAdminTab('pengguna')">
+          <span>Pengguna</span>
+        </button>
+        <button type="button" class="admin-tab-pill" id="adm-tab-konten" data-admin-tab="konten" onclick="window.switchAdminTab('konten')">
+          <span>Konten</span>
+        </button>
+        <button type="button" class="admin-tab-pill" id="adm-tab-laporan" data-admin-tab="laporan" onclick="window.switchAdminTab('laporan')">
+          <span>Laporan</span>
+          <span id="adm-badge-laporan" class="admin-tab-badge hidden">0</span>
+        </button>
+        <button type="button" class="admin-tab-pill" id="adm-tab-pengaturan" data-admin-tab="pengaturan" onclick="window.switchAdminTab('pengaturan')">
+          <span>Pengaturan</span>
+        </button>
+      </div>
     </header>
-    
-    <!-- STATISTIK ADMIN REAL-TIME (TOTAL AKUN TERDAFTAR, VERIFIED, ANTREAN) -->
-    <div class="admin-stats-grid">
-      <div class="admin-stat-card">
-        <span class="admin-stat-label">Total Akun</span>
-        <span class="admin-stat-value" id="admin-stat-users">0</span>
-      </div>
-      <div class="admin-stat-card">
-        <span class="admin-stat-label">Verified</span>
-        <span class="admin-stat-value" id="admin-stat-verified" style="color:#1D9BF0;">0</span>
-      </div>
-      <div class="admin-stat-card">
-        <span class="admin-stat-label">Antrean</span>
-        <span class="admin-stat-value" id="admin-stat-pending" style="color:var(--primary);">0</span>
-      </div>
-    </div>
 
-    <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:8px; padding:12px 15px; background:var(--bg-surface); border-bottom: 1px solid var(--border-color);">
-        <button class="btn btn-primary" style="padding:9px 8px; font-size:11px;" onclick="window.switchAdminTab('queue')" id="tab-admin-queue">
-            <span data-i18n="review_queue">Antrean</span> (<span id="pending-count">0</span>)
+    <div class="admin-workspace">
+      <!-- Sidebar kiri (khusus Desktop >= 900px) -->
+      <aside class="admin-desktop-sidebar" aria-label="Menu Panel Admin">
+        <button type="button" class="admin-side-btn active" data-admin-tab="ringkasan" onclick="window.switchAdminTab('ringkasan')">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span>Ringkasan</span>
         </button>
-        <button class="btn btn-secondary" style="padding:9px 8px; font-size:11px;" onclick="window.switchAdminTab('users')" id="tab-admin-users">
-            Kelola Verified
+        <button type="button" class="admin-side-btn" data-admin-tab="antrean" onclick="window.switchAdminTab('antrean')">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Antrean</span>
+          <span id="adm-side-badge-antrean" class="admin-tab-badge hidden">0</span>
         </button>
-        <button class="btn btn-secondary" style="padding:9px 8px; font-size:11px;" onclick="window.switchAdminTab('article')" id="tab-admin-article">
-            Tulis Artikel
+        <button type="button" class="admin-side-btn" data-admin-tab="pengguna" onclick="window.switchAdminTab('pengguna')">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Pengguna</span>
         </button>
-        <button class="btn btn-secondary" style="padding:9px 8px; font-size:11px;" onclick="window.switchAdminTab('feedback')" id="tab-admin-feedback">
-            Bug / Feedback (<span id="feedback-count">0</span>)
+        <button type="button" class="admin-side-btn" data-admin-tab="konten" onclick="window.switchAdminTab('konten')">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>Konten</span>
         </button>
-        <button class="btn btn-secondary" style="padding:9px 8px; font-size:11px; grid-column: 1 / -1;" onclick="window.switchAdminTab('broken')" id="tab-admin-broken">
-            Link Bermasalah (<span id="broken-links-count">0</span>)
+        <button type="button" class="admin-side-btn" data-admin-tab="laporan" onclick="window.switchAdminTab('laporan')">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Laporan</span>
+          <span id="adm-side-badge-laporan" class="admin-tab-badge hidden">0</span>
         </button>
-    </div>
-    
-    <!-- Tab Antrean Item Review -->
-    <div id="admin-queue-section">
-      <div style="padding: 14px 15px 0;">
-        <button type="button" id="btn-admin-clean-broken" class="btn btn-secondary" style="padding: 10px 12px; font-size: 12px; border-color: var(--danger); color: var(--danger);" onclick="window.auditAndCleanBrokenItems()">
-          <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-          <span>Audit &amp; Bersihkan Item Rusak ("Tanpa Judul")</span>
+        <button type="button" class="admin-side-btn" data-admin-tab="pengaturan" onclick="window.switchAdminTab('pengaturan')">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68V4.5a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+          <span>Pengaturan</span>
         </button>
-      </div>
-      <div id="pending-items-container" class="content-list" style="padding-top: 14px;">
-        <p style="text-align:center; color: var(--text-muted);" data-i18n="no_queue">Tidak ada antrean.</p>
-      </div>
-    </div>
+      </aside>
 
-    <!-- Tab Admin-Only: Tulis / Upload Artikel -->
-    <div id="admin-article-section" class="hidden" style="padding: 18px 18px 110px;">
-      <div style="background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px;">
-        <h3 class="font-bold text-primary" style="font-size: 16px; margin-bottom: 4px;">Tulis Artikel Baru</h3>
-        <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Publikasikan artikel atau berita komunitas MCPE langsung ke tab Artikel.</p>
+      <!-- Konten utama Panel Admin -->
+      <div class="admin-main-content">
 
-        <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Gambar Preview (Cover)*</label>
-        <div id="art-cover-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleAdminArticleCoverDrop(event)" style="border: 1.5px dashed var(--border-color); border-radius: 10px; padding: 14px; text-align: center; background: var(--bg-elevated); margin-bottom: 14px; cursor: pointer;" onclick="document.getElementById('art-upload-img-file').click()">
-          <img id="art-upload-img-preview" src="" alt="Preview Cover" style="display:none; width:100%; max-height:190px; object-fit:cover; border-radius:8px; margin-bottom:10px; border:1px solid var(--border-color);">
-          <div id="art-upload-img-placeholder" style="font-size:12px; color:var(--text-muted);">
-            <strong style="color:var(--primary);">Ketuk untuk pilih gambar</strong> atau drop gambar di sini (JPG/PNG/WEBP)
+        <!-- 1. TAB RINGKASAN -->
+        <section id="admin-panel-ringkasan" class="admin-panel-section">
+          <div class="admin-summary-grid">
+            <button type="button" class="admin-stat-tile" onclick="window.switchAdminTab('pengguna')">
+              <span class="admin-stat-label">Total Akun</span>
+              <span class="admin-stat-value" id="admin-stat-users">0</span>
+            </button>
+            <button type="button" class="admin-stat-tile" onclick="window.switchAdminTab('pengguna'); window.setAdminUserFilter('verified');">
+              <span class="admin-stat-label">Verified</span>
+              <span class="admin-stat-value" id="admin-stat-verified" style="color:#1D9BF0;">0</span>
+            </button>
+            <button type="button" class="admin-stat-tile" onclick="window.switchAdminTab('antrean')">
+              <span class="admin-stat-label">Antrean</span>
+              <span class="admin-stat-value" id="admin-stat-pending" style="color:var(--primary);">0</span>
+            </button>
+            <button type="button" class="admin-stat-tile" onclick="window.switchAdminTab('laporan'); window.switchAdminReportSubTab('feedback');">
+              <span class="admin-stat-label">Bug / Feedback Baru</span>
+              <span class="admin-stat-value" id="admin-stat-feedback" style="color:var(--danger);">0</span>
+            </button>
+            <button type="button" class="admin-stat-tile admin-stat-tile-wide" onclick="window.switchAdminTab('laporan'); window.switchAdminReportSubTab('broken');">
+              <span class="admin-stat-label">Link Bermasalah</span>
+              <span class="admin-stat-value" id="admin-stat-broken" style="color:var(--danger);">0</span>
+            </button>
           </div>
-          <input type="file" id="art-upload-img-file" accept="image/jpeg, image/png, image/webp" class="hidden" onchange="window.handleAdminArticleCoverSelect(event)">
-        </div>
 
-        <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Judul Artikel*</label>
-        <input type="text" id="art-upload-title" class="input-field text-selectable" placeholder="Masukkan judul artikel..." maxlength="160">
+          <div class="admin-section-card" style="margin-top:14px;">
+            <div class="admin-card-head">
+              <h3 class="admin-card-title">Perlu Tindakan</h3>
+              <p class="admin-card-desc">Daftar singkat tugas mendesak yang perlu ditinjau admin.</p>
+            </div>
+            <div id="admin-urgent-list" class="admin-urgent-list">
+              <p style="font-size:12.5px; color:var(--text-muted); text-align:center; padding:10px 0;">Semua tugas dalam keadaan aman.</p>
+            </div>
+          </div>
+        </section>
 
-        <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Deskripsi / Isi Artikel*</label>
-        <textarea id="art-upload-desc" rows="6" class="input-field text-selectable" placeholder="Tulis isi lengkap artikel atau berita di sini..."></textarea>
+        <!-- 2. TAB ANTREAN -->
+        <section id="admin-panel-antrean" class="admin-panel-section hidden">
+          <div class="admin-panel-head-row">
+            <h3 class="detail-section-title">Antrean Persetujuan</h3>
+            <span id="pending-count" class="card-meta" style="margin:0;">0</span>
+          </div>
+          <div id="pending-items-container" class="admin-list-stack"></div>
+        </section>
 
-        <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Sumber <span style="font-weight:normal; color:var(--text-muted);">(Opsional — kosongkan jika tidak ada)</span></label>
-        <input type="text" id="art-upload-source" class="input-field text-selectable" placeholder="Contoh: https://... atau nama sumber">
+        <!-- 3. TAB PENGGUNA -->
+        <section id="admin-panel-pengguna" class="admin-panel-section hidden">
+          <div class="admin-panel-head-row">
+            <h3 class="detail-section-title">Pengguna Terdaftar</h3>
+            <span id="admin-users-total-pill" class="card-meta" style="margin:0;">0 akun</span>
+          </div>
 
-        <button type="button" id="btn-submit-admin-article" class="btn btn-primary" onclick="window.submitAdminArticle()">Publikasikan Artikel</button>
-      </div>
-    </div>
+          <div class="search-box" style="width:100%; margin-bottom:10px;">
+            <svg class="icon icon-sm" style="color:var(--text-muted);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="admin-user-search" placeholder="Cari nama atau UID..." oninput="window.filterAdminUsers(this.value)">
+          </div>
 
-    <!-- Tab Admin-Only: Cek Pengguna Terdaftar, Verified & Creator -->
-    <div id="admin-users-section" class="hidden" style="padding: 15px 15px 110px;">
-      <div class="admin-users-header-row">
-        <h3 class="detail-section-title" style="font-size:17px;">Pengguna Terdaftar</h3>
-        <span id="admin-users-total-pill" class="card-meta" style="margin:0;">0 akun</span>
-      </div>
+          <div class="admin-sort-segmented" role="tablist" aria-label="Urutkan pengguna">
+            <button type="button" id="admin-sort-btn-newest" class="admin-sort-seg-btn active" onclick="window.setAdminUserSort('newest')">Terbaru</button>
+            <button type="button" id="admin-sort-btn-oldest" class="admin-sort-seg-btn" onclick="window.setAdminUserSort('oldest')">Terlama</button>
+          </div>
 
-      <!-- Kontrol Ambang Batas 3 Tingkat Badge & Hitung Ulang -->
-      <div class="admin-creator-config-bar">
-        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; flex:1; min-width:0;">
-          <span style="font-size:11px; font-weight:700; color:var(--text-muted);">Target T1/T2/T3:</span>
-          <input type="number" id="admin-tier1-input" class="input-field" min="1" max="1000" value="11" aria-label="Target Tingkat 1" style="width:54px; padding:6px; margin:0; font-size:12px;">
-          <input type="number" id="admin-tier2-input" class="input-field" min="1" max="1000" value="21" aria-label="Target Tingkat 2" style="width:54px; padding:6px; margin:0; font-size:12px;">
-          <input type="number" id="admin-tier3-input" class="input-field" min="1" max="1000" value="30" aria-label="Target Tingkat 3" style="width:54px; padding:6px; margin:0; font-size:12px;">
-          <button type="button" class="btn btn-primary" style="width:auto; padding:6px 10px; font-size:11.5px; min-height:40px;" onclick="window.saveBadgeTierThresholds()">Simpan</button>
-        </div>
-        <button type="button" id="btn-recalc-approved" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11.5px; min-height:40px;" onclick="window.recalculateAllApprovedCounts()">Hitung Ulang</button>
-      </div>
+          <div class="admin-filter-chips" id="admin-user-filter-chips">
+            <button type="button" class="chip active" data-filter="all" onclick="window.setAdminUserFilter('all', this)">Semua</button>
+            <button type="button" class="chip" data-filter="verified" onclick="window.setAdminUserFilter('verified', this)">Verified</button>
+            <button type="button" class="chip" data-filter="admin" onclick="window.setAdminUserFilter('admin', this)">Admin</button>
+            <button type="button" class="chip" data-filter="official" onclick="window.setAdminUserFilter('official', this)">Official</button>
+            <button type="button" class="chip" data-filter="tier1" onclick="window.setAdminUserFilter('tier1', this)">Tingkat 1</button>
+            <button type="button" class="chip" data-filter="tier2" onclick="window.setAdminUserFilter('tier2', this)">Tingkat 2</button>
+            <button type="button" class="chip" data-filter="tier3" onclick="window.setAdminUserFilter('tier3', this)">Tingkat 3</button>
+            <button type="button" class="chip" data-filter="banned" onclick="window.setAdminUserFilter('banned', this)">Diblokir</button>
+          </div>
 
-      <!-- Pencarian Penuh -->
-      <div class="search-box" style="width:100%; margin-bottom:10px;">
-        <svg class="icon icon-sm" style="color:var(--text-muted);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" id="admin-user-search" placeholder="Cari nama atau email..." oninput="window.filterAdminUsers(this.value)">
-      </div>
+          <div id="admin-users-list" class="admin-list-stack">
+            <p style="text-align:center; color:var(--text-muted); font-size:13px;">Memuat daftar akun...</p>
+          </div>
+          <div id="admin-users-load-more-wrap" class="hidden" style="margin-top:12px; display:flex; justify-content:center;">
+            <button type="button" class="btn btn-secondary" style="width:auto; min-width:180px; padding:9px 18px; font-size:12px;" onclick="window.loadMoreAdminUsers()">Muat lebih banyak</button>
+          </div>
+        </section>
 
-      <!-- Pengurutan Segmented Control Kustom (Tanpa Select Native) -->
-      <div class="admin-sort-segmented" role="tablist" aria-label="Urutkan pengguna">
-        <button type="button" id="admin-sort-btn-newest" class="admin-sort-seg-btn active" onclick="window.setAdminUserSort('newest')">Terbaru</button>
-        <button type="button" id="admin-sort-btn-oldest" class="admin-sort-seg-btn" onclick="window.setAdminUserSort('oldest')">Terlama</button>
-      </div>
+        <!-- 4. TAB KONTEN (ITEM KATALOG + ARTIKEL) -->
+        <section id="admin-panel-konten" class="admin-panel-section hidden">
+          <div class="admin-sort-segmented" style="margin-bottom:12px;">
+            <button type="button" id="admin-content-sub-items" class="admin-sort-seg-btn active" onclick="window.switchAdminContentSubTab('items')">Item Katalog</button>
+            <button type="button" id="admin-content-sub-articles" class="admin-sort-seg-btn" onclick="window.switchAdminContentSubTab('articles')">Artikel</button>
+          </div>
 
-      <!-- Chip Filter Horizontal -->
-      <div class="admin-filter-chips" id="admin-user-filter-chips">
-        <button type="button" class="chip active" data-filter="all" onclick="window.setAdminUserFilter('all', this)">Semua</button>
-        <button type="button" class="chip" data-filter="verified" onclick="window.setAdminUserFilter('verified', this)">Verified</button>
-        <button type="button" class="chip" data-filter="creator" onclick="window.setAdminUserFilter('creator', this)">Creator</button>
-        <button type="button" class="chip" data-filter="admin" onclick="window.setAdminUserFilter('admin', this)">Admin</button>
-        <button type="button" class="chip" data-filter="unverified" onclick="window.setAdminUserFilter('unverified', this)">Belum Verified</button>
-        <button type="button" class="chip" data-filter="banned" onclick="window.setAdminUserFilter('banned', this)">Diblokir</button>
-      </div>
+          <!-- Sub-tab Item Katalog -->
+          <div id="admin-content-items-pane">
+            <div class="admin-section-card" style="margin-bottom:12px;">
+              <div class="admin-card-head">
+                <h4 class="admin-card-title">Audit &amp; Bersihkan Item Rusak</h4>
+                <p class="admin-card-desc">Memindai dan menghapus hanya dokumen item yang kosong atau tanpa judul tanpa menyentuh item valid.</p>
+              </div>
+              <button type="button" id="btn-admin-clean-broken" class="btn btn-secondary" style="border-color:var(--danger); color:var(--danger); min-height:42px; font-size:12px;" onclick="window.auditAndCleanBrokenItems()">
+                <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                <span>Jalankan Audit Item Rusak</span>
+              </button>
+            </div>
 
-      <div id="admin-users-list" style="display:flex; flex-direction:column; gap:10px;">
-        <p style="text-align:center; color:var(--text-muted); font-size:13px;">Memuat daftar akun...</p>
-      </div>
-      <div id="admin-users-load-more-wrap" class="hidden" style="margin-top:12px; display:flex; justify-content:center;">
-        <button type="button" class="btn btn-secondary" style="width:auto; min-width:180px; padding:9px 18px; font-size:12px;" onclick="window.loadMoreAdminUsers()">Muat lebih banyak</button>
-      </div>
-    </div>
+            <div class="search-box" style="width:100%; margin-bottom:10px;">
+              <svg class="icon icon-sm" style="color:var(--text-muted);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="admin-content-search" placeholder="Cari judul item atau IP..." oninput="window.filterAdminContentItems(this.value)">
+            </div>
 
-    <!-- Tab Feedback / Bug Report -->
-    <div id="admin-feedback-section" class="hidden">
-      <div id="admin-feedback-list" class="content-list" style="padding-top: 20px;"></div>
-    </div>
+            <div class="admin-filter-chips" id="admin-content-cat-chips">
+              <button type="button" class="chip active" data-cat="all" onclick="window.setAdminContentCat('all', this)">Semua</button>
+              <button type="button" class="chip" data-cat="Mod" onclick="window.setAdminContentCat('Mod', this)">Mod</button>
+              <button type="button" class="chip" data-cat="Texture" onclick="window.setAdminContentCat('Texture', this)">Texture</button>
+              <button type="button" class="chip" data-cat="Map" onclick="window.setAdminContentCat('Map', this)">Map</button>
+              <button type="button" class="chip" data-cat="Launcher" onclick="window.setAdminContentCat('Launcher', this)">Launcher</button>
+              <button type="button" class="chip" data-cat="Plugin Server" onclick="window.setAdminContentCat('Plugin Server', this)">Plugin</button>
+              <button type="button" class="chip" data-cat="MCPE and Craftman" onclick="window.setAdminContentCat('MCPE and Craftman', this)">MCPE/Craftman</button>
+              <button type="button" class="chip" data-cat="Server" onclick="window.setAdminContentCat('Server', this)">Server</button>
+            </div>
 
-    <!-- Tab Link Bermasalah (Cron + Laporan User + Host Sementara) -->
-    <div id="admin-broken-section" class="hidden" style="padding: 15px 15px 110px;">
-      <div class="admin-broken-toolbar">
-        <button type="button" id="btn-run-cron-link-check" class="btn btn-primary" style="flex:1; padding:10px 12px; font-size:12px;" onclick="window.triggerAdminLinkHealthCheck()">
-          Cek Kesehatan Link (Batch)
-        </button>
-        <button type="button" id="btn-run-dryrun-audit" class="btn btn-secondary" style="flex:1; padding:10px 12px; font-size:12px;" onclick="window.runInAppDryRunLinkAudit()">
-          Audit Dry-Run (Tanpa Hapus)
-        </button>
-      </div>
-      <div id="admin-batch-check-progress" class="admin-batch-progress-box hidden">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
-          <span id="admin-batch-progress-text" style="font-size:12px; font-weight:700; color:var(--text-main);">Memeriksa 0/0...</span>
-          <button type="button" class="btn btn-danger" style="width:auto; padding:5px 10px; font-size:11px; min-height:32px;" onclick="window.cancelAdminLinkHealthCheck()">Batalkan</button>
-        </div>
-        <div class="creator-mission-track">
-          <div id="admin-batch-progress-bar" class="creator-mission-fill" style="width:0%;"></div>
-        </div>
-        <div id="admin-batch-progress-meta" style="font-size:11px; color:var(--text-muted); margin-top:5px;"></div>
-      </div>
-      <div id="admin-dryrun-output" class="hidden" style="margin-bottom:14px;"></div>
-      <div id="admin-broken-links-list" style="display:flex; flex-direction:column; gap:12px;">
-        <p style="text-align:center; color:var(--text-muted); font-size:13px; padding:16px;">Tidak ada link bermasalah saat ini.</p>
+            <div id="admin-content-items-list" class="admin-list-stack"></div>
+            <div id="admin-content-load-more-wrap" class="hidden" style="margin-top:12px; display:flex; justify-content:center;">
+              <button type="button" class="btn btn-secondary" style="width:auto; min-width:180px; padding:9px 18px; font-size:12px;" onclick="window.loadMoreAdminContentItems()">Muat lebih banyak</button>
+            </div>
+          </div>
+
+          <!-- Sub-tab Artikel -->
+          <div id="admin-content-articles-pane" class="hidden">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px;">
+              <h3 class="detail-section-title">Kelola Artikel</h3>
+              <button type="button" id="btn-toggle-article-composer" class="btn btn-primary" style="width:auto; padding:8px 14px; font-size:12px; min-height:40px;" onclick="window.toggleAdminArticleComposer()">Tulis Artikel</button>
+            </div>
+
+            <div id="admin-article-composer" class="admin-section-card hidden" style="margin-bottom:14px;">
+              <div class="admin-card-head">
+                <h4 class="admin-card-title">Tulis Artikel Baru</h4>
+                <p class="admin-card-desc">Publikasikan artikel atau berita komunitas MCPE langsung ke tab Artikel.</p>
+              </div>
+              <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Gambar Preview (Cover)*</label>
+              <div id="art-cover-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleAdminArticleCoverDrop(event)" style="border: 1.5px dashed var(--border-color); border-radius: 8px; padding: 14px; text-align: center; background: var(--bg-elevated); margin-bottom: 12px; cursor: pointer;" onclick="document.getElementById('art-upload-img-file').click()">
+                <img id="art-upload-img-preview" src="" alt="" style="display:none; width:100%; max-height:180px; object-fit:cover; border-radius:6px; margin-bottom:10px; border:1px solid var(--border-color);">
+                <div id="art-upload-img-placeholder" style="font-size:12px; color:var(--text-muted);">
+                  <strong style="color:var(--primary);">Ketuk untuk pilih gambar</strong> atau drop gambar di sini (JPG/PNG/WEBP)
+                </div>
+                <input type="file" id="art-upload-img-file" accept="image/jpeg, image/png, image/webp" class="hidden" onchange="window.handleAdminArticleCoverSelect(event)">
+              </div>
+              <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Judul Artikel*</label>
+              <input type="text" id="art-upload-title" class="input-field text-selectable" placeholder="Masukkan judul artikel..." maxlength="160">
+              <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Deskripsi / Isi Artikel*</label>
+              <textarea id="art-upload-desc" rows="5" class="input-field text-selectable" placeholder="Tulis isi lengkap artikel atau berita di sini..."></textarea>
+              <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Sumber <span style="font-weight:normal; color:var(--text-muted);">(Opsional)</span></label>
+              <input type="text" id="art-upload-source" class="input-field text-selectable" placeholder="Contoh: https://... atau nama sumber">
+              <button type="button" id="btn-submit-admin-article" class="btn btn-primary" onclick="window.submitAdminArticle()">Publikasikan Artikel</button>
+            </div>
+
+            <div id="admin-articles-manage-list" class="admin-list-stack"></div>
+          </div>
+        </section>
+
+        <!-- 5. TAB LAPORAN (BUG/FEEDBACK + LINK BERMASALAH) -->
+        <section id="admin-panel-laporan" class="admin-panel-section hidden">
+          <div class="admin-sort-segmented" style="margin-bottom:12px;">
+            <button type="button" id="admin-report-sub-feedback" class="admin-sort-seg-btn active" onclick="window.switchAdminReportSubTab('feedback')">Bug / Feedback (<span id="feedback-count">0</span>)</button>
+            <button type="button" id="admin-report-sub-broken" class="admin-sort-seg-btn" onclick="window.switchAdminReportSubTab('broken')">Link Bermasalah (<span id="broken-links-count">0</span>)</button>
+          </div>
+
+          <div id="admin-feedback-section">
+            <div id="admin-feedback-list" class="admin-list-stack"></div>
+          </div>
+
+          <div id="admin-broken-section" class="hidden">
+            <div class="admin-broken-toolbar">
+              <button type="button" id="btn-run-cron-link-check" class="btn btn-primary" style="flex:1 1 140px; padding:10px 12px; font-size:12px; min-height:42px;" onclick="window.triggerAdminLinkHealthCheck()">
+                Cek Kesehatan Link (Batch)
+              </button>
+              <button type="button" id="btn-run-dryrun-audit" class="btn btn-secondary" style="flex:1 1 140px; padding:10px 12px; font-size:12px; min-height:42px;" onclick="window.runInAppDryRunLinkAudit()">
+                Audit Dry-Run (Tanpa Hapus)
+              </button>
+            </div>
+            <div id="admin-batch-check-progress" class="admin-batch-progress-box hidden">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+                <span id="admin-batch-progress-text" style="font-size:12px; font-weight:700; color:var(--text-main);">Memeriksa 0/0...</span>
+                <button type="button" class="btn btn-danger" style="width:auto; padding:5px 10px; font-size:11px; min-height:36px;" onclick="window.cancelAdminLinkHealthCheck()">Batalkan</button>
+              </div>
+              <div class="badge-thin-track" style="height:7px;">
+                <div id="admin-batch-progress-bar" class="badge-thin-fill" style="width:0%;"></div>
+              </div>
+              <div id="admin-batch-progress-meta" style="font-size:11px; color:var(--text-muted); margin-top:5px;"></div>
+            </div>
+            <div id="admin-dryrun-output" class="hidden" style="margin-bottom:12px;"></div>
+            <div id="admin-broken-links-list" class="admin-list-stack">
+              <p style="text-align:center; color:var(--text-muted); font-size:13px; padding:16px;">Tidak ada link bermasalah saat ini.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. TAB PENGATURAN (TINGKAT BADGE, CEK IZIN ADMIN, LOG AKTIVITAS) -->
+        <section id="admin-panel-pengaturan" class="admin-panel-section hidden">
+          <!-- Kartu A: Tingkat Badge & Hitung Ulang -->
+          <div class="admin-section-card" style="margin-bottom:14px;">
+            <div class="admin-card-head">
+              <h3 class="admin-card-title">Tingkat Badge Creator</h3>
+              <p class="admin-card-desc">Atur syarat jumlah item disetujui untuk membuka masing-masing tingkat badge (T1 &lt; T2 &lt; T3).</p>
+            </div>
+            <div class="admin-tier-form-stack">
+              <div class="admin-field-row">
+                <label for="admin-tier1-input" class="admin-field-label">Tingkat 1 - jumlah item disetujui</label>
+                <input type="number" id="admin-tier1-input" class="input-field" min="1" max="1000" value="11" style="margin-bottom:0;">
+              </div>
+              <div class="admin-field-row">
+                <label for="admin-tier2-input" class="admin-field-label">Tingkat 2 - jumlah item disetujui</label>
+                <input type="number" id="admin-tier2-input" class="input-field" min="1" max="1000" value="21" style="margin-bottom:0;">
+              </div>
+              <div class="admin-field-row">
+                <label for="admin-tier3-input" class="admin-field-label">Tingkat 3 - jumlah item disetujui</label>
+                <input type="number" id="admin-tier3-input" class="input-field" min="1" max="1000" value="30" style="margin-bottom:0;">
+              </div>
+              <button type="button" id="btn-save-badge-tiers" class="btn btn-primary" style="min-height:42px; margin-top:4px;" onclick="window.saveBadgeTierThresholds()">Simpan Pengaturan Tingkat</button>
+            </div>
+
+            <div class="admin-recalc-divider">
+              <p class="admin-card-desc" style="margin-bottom:8px;">Menghitung ulang jumlah item disetujui seluruh pengguna dari data publik untuk memperbaiki selisih.</p>
+              <button type="button" id="btn-recalc-approved" class="btn btn-secondary" style="min-height:42px;" onclick="window.recalculateAllApprovedCounts()">Hitung Ulang Item Disetujui</button>
+              <div id="admin-recalc-progress" class="hidden" style="margin-top:8px;">
+                <div class="badge-thin-track" style="height:6px;"><div id="admin-recalc-bar" class="badge-thin-fill" style="width:0%;"></div></div>
+                <div id="admin-recalc-status" style="font-size:11px; color:var(--text-muted); margin-top:4px;">Memproses...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Kartu B: Cek Izin Admin -->
+          <div class="admin-section-card" style="margin-bottom:14px;">
+            <div class="admin-card-head">
+              <h3 class="admin-card-title">Cek Izin Admin</h3>
+              <p class="admin-card-desc">Menguji izin baca dan tulis ringan ke setiap node Realtime Database untuk memastikan akses admin aktif.</p>
+            </div>
+            <button type="button" id="btn-check-admin-perms" class="btn btn-primary" style="min-height:42px;" onclick="window.runAdminPermissionDiagnostics()">Cek Izin Admin</button>
+            <div id="admin-perm-check-results" class="hidden" style="margin-top:12px;"></div>
+          </div>
+
+          <!-- Kartu C: Log Aktivitas Admin -->
+          <div class="admin-section-card">
+            <div class="admin-card-head">
+              <h3 class="admin-card-title">Log Aktivitas Admin</h3>
+              <p class="admin-card-desc">Catatan aksi sensitif terbaru seperti blokir akun, buka blokir, dan penghapusan akun.</p>
+            </div>
+            <div id="admin-audit-logs-list" class="admin-list-stack">
+              <p style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px 0;">Belum ada catatan aktivitas.</p>
+            </div>
+          </div>
+        </section>
+
       </div>
     </div>
   </div>
-
 
   <!-- HALAMAN / PANEL KHUSUS UNDUHAN (BACKGROUND DOWNLOAD MANAGER) -->
   <div id="screen-downloads" class="app-container screen hidden">
