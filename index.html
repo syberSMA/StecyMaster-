@@ -92,7 +92,7 @@
   <link rel="preconnect" href="https://files.catbox.moe">
   <link rel="preconnect" href="https://flagcdn.com">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=21">
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
 </head>
@@ -936,35 +936,13 @@
     <!-- 3. KATEGORI -->
     <div class="category-container" id="category-filter-container"></div>
 
-    <!-- 4. MOD TERPOPULER (HANYA DI KATEGORI SEMUA & MOD SAAT TIDAK MENCARI) -->
-    <section id="home-popular-mods-section" class="popular-mods-section hidden" aria-label="Mod Terpopuler">
-      <div class="popular-mods-header">
-        <div class="popular-mods-title-group">
-          <h3 id="popular-mods-heading" class="popular-mods-title" data-i18n="popular_mods">Mod Terpopuler</h3>
-          <span class="popular-mods-sub" data-i18n="based_on_stars">Berdasarkan bintang</span>
-        </div>
-      </div>
-      <div id="home-popular-mods-track" class="popular-mods-track"></div>
-    </section>
-
-    <!-- 5. BAR SINKRONISASI & PIL ITEM BARU -->
-    <div id="home-sync-bar" class="home-sync-bar">
-      <div id="catalog-sync-indicator" class="catalog-sync-indicator hidden" role="status" aria-live="polite">
-        <span class="sync-spinner-mini" aria-hidden="true"></span>
-        <span data-i18n="updating">Memperbarui...</span>
-      </div>
-      <button type="button" id="btn-home-refresh" class="btn-home-refresh" onclick="window.manualRefreshHomeCatalog()">
-        <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-        <span data-i18n="refresh">Segarkan</span>
-      </button>
+    <!-- INDIKATOR SINKRONISASI LATAR (TERSEMBUNYI PENUH SAAT IDLE, TANPA TOMBOL) -->
+    <div id="catalog-sync-indicator" class="catalog-sync-indicator hidden" role="status" aria-live="polite">
+      <span class="sync-spinner-mini" aria-hidden="true"></span>
+      <span data-i18n="updating">Memperbarui...</span>
     </div>
 
-    <button type="button" id="new-items-pill" class="new-items-pill hidden" onclick="window.applyPendingNewItemsAndScrollTop()">
-      <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-      <span id="new-items-pill-text">Ada item baru - Tampilkan</span>
-    </button>
-
-    <!-- 6. DAFTAR ITEM UTAMA -->
+    <!-- 4. DAFTAR ITEM UTAMA -->
     <div id="public-items-container" class="content-list">
       <div class="loader" style="margin-top: 40px;"></div>
     </div>
@@ -1671,6 +1649,6 @@
     <div class="lightbox-hint" onclick="event.stopPropagation()">Cubit / ketuk dua kali untuk zoom &bull; Ketuk luar gambar untuk tutup</div>
   </div>
 
-  <script type="module" src="app.js?v=33"></script>
+  <script type="module" src="app.js?v=34"></script>
 </body>
 </html>
