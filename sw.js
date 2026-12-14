@@ -1,7 +1,9 @@
 // File: sw.js
-// Service Worker StecyMaster v15: Network-First untuk HTML/CSS/JS agar deploy terbaru langsung aktif,
-// cache-first hanya untuk aset media/ikon statis, dan otomatis menghapus cache versi lama.
-const CACHE_NAME = 'stecymaster-static-v15';
+// Service Worker StecyMaster v16:
+// - Network-First untuk halaman HTML, app.js, dan style.css (update langsung aktif)
+// - Stale-While-Revalidate hanya untuk ikon & aset media statis
+// - Tidak pernah meng-cache API (/api/*) atau Firebase Realtime Database / Auth
+const CACHE_NAME = 'stecymaster-static-v16';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -34,7 +36,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Jangan pernah cache API atau Firebase realtime/auth
+  // Jangan pernah cache API, proxy download, atau Firebase realtime/auth
   if (
     url.pathname.startsWith('/api/') ||
     url.hostname.includes('firebase') ||
@@ -43,7 +45,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first untuk HTML, JS, dan CSS milik origin sendiri agar update terbaru langsung terlihat
+  // Network-first untuk HTML, JS, dan CSS milik origin sendiri
   const isCoreCode =
     req.mode === 'navigate' ||
     url.pathname === '/' ||
@@ -66,7 +68,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first + background refresh untuk ikon/gambar/manifest statis
+  // Stale-while-revalidate untuk ikon/gambar/manifest statis
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.match(req).then((cached) => {
