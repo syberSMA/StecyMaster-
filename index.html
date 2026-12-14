@@ -92,7 +92,7 @@
   <link rel="preconnect" href="https://files.catbox.moe">
   <link rel="preconnect" href="https://flagcdn.com">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
 </head>
@@ -117,306 +117,13 @@
     <svg class="icon icon-sm" style="width:15px !important; height:15px !important; flex-shrink:0;" viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
     <span id="web-offline-banner-text">Koneksi terputus • Menampilkan data tersimpan...</span>
   </div>
-  <!-- GLOBAL THIN TOP LOADING PROGRESS BAR -->
-  <div id="global-top-progress" class="global-top-progress" aria-hidden="true">
-    <div id="global-top-progress-bar" class="global-top-progress-bar"></div>
-  </div>
-  <!-- GLOBAL FRIENDLY TOAST CONTAINER -->
-  <div id="app-toast-container" class="app-toast-container" aria-live="polite"></div>
+  
+  
 
   <!-- Fallback iFrame untuk Download -->
   <iframe id="download-iframe" style="display:none;"></iframe>
 
-  <div id="dialogLayer">
-    <div class="dialog-overlay" onclick="window.closeTopDialog()"></div>
-    
-        <!-- GUEST DOWNLOAD GATE MODAL -->
-    <div id="dialog-guest-download" class="dialog-box" style="max-width: 390px;">
-      <h3 class="text-primary font-bold" style="margin-bottom: 10px;">Login Diperlukan</h3>
-      <p style="color:var(--text-main); font-size:13px; margin-bottom:18px; line-height:1.5;">
-        Fitur unduh file (Mod, Texture, Map, Launcher, dan lainnya) khusus untuk akun yang sudah masuk. Silakan <b>Masuk</b> atau <b>Daftar</b> terlebih dahulu.
-      </p>
-      <div class="flex" style="gap:10px;">
-        <button class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-guest-download')">Nanti Saja</button>
-        <button class="btn btn-primary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-guest-download'); window.switchScreen('screen-login');">Masuk / Daftar</button>
-      </div>
-    </div>
-
-    <div id="dialog-alert" class="dialog-box">
-      <h3 id="dialog-alert-title" class="text-primary font-bold" style="margin-bottom: 10px;" data-i18n="info">Informasi</h3>
-      <p id="dialog-alert-msg" style="color:var(--text-main); font-size:14px; margin-bottom:20px; line-height:1.4;"></p>
-      <div class="flex" style="justify-content:center;">
-        <button class="btn btn-primary" onclick="window.closeDialog('dialog-alert')" style="width:120px;" data-i18n="ok">Oke</button>
-      </div>
-    </div>
-    
-    <div id="dialog-confirm" class="dialog-box">
-      <h3 id="dialog-confirm-title" class="text-primary font-bold" style="margin-bottom: 10px;" data-i18n="confirm">Konfirmasi</h3>
-      <p id="dialog-confirm-msg" style="color:var(--text-main); font-size:14px; margin-bottom:20px; line-height:1.4;"></p>
-      <div class="flex" style="gap:10px;">
-        <button class="btn btn-secondary" style="flex:1;" onclick="window.closeDialog('dialog-confirm')" data-i18n="cancel">Batal</button>
-        <button class="btn btn-danger" style="flex:1;" id="btn-dialog-confirm" data-i18n="sure">Ya, Lanjutkan</button>
-      </div>
-    </div>
-
-    <!-- CROPPER MODAL -->
-    <div id="dialog-cropper" class="dialog-box" style="width:95%; max-width: 600px; padding:15px;">
-       <h3 class="font-bold text-main" style="margin-bottom:10px;" data-i18n="crop_banner">Crop Banner Server</h3>
-       <p style="font-size:11px; color:var(--text-muted); margin-bottom:15px;" data-i18n="crop_desc">Sesuaikan area terang (Rasio 468x60).</p>
-       <div style="width: 100%; height: 250px; background: #000; overflow:hidden;">
-           <img id="cropper-image" src="" style="max-width: 100%; display:block;">
-       </div>
-       <div class="flex" style="gap:10px; margin-top:15px;">
-           <button class="btn btn-secondary" style="flex:1;" onclick="window.cancelCrop()" data-i18n="cancel">Batal</button>
-           <button class="btn btn-primary" style="flex:1;" onclick="window.confirmCrop()" data-i18n="crop_save">Crop & Simpan</button>
-       </div>
-    </div>
-    
-    <!-- ADMIN REJECT MODAL -->
-    <div id="dialog-reject-admin" class="dialog-box">
-      <h3 class="text-danger font-bold" style="margin-bottom: 10px;" data-i18n="reject_item">Tolak Item</h3>
-      <p style="font-size:12px; color:var(--text-muted); margin-bottom:15px;" data-i18n="reject_reason">Alasan penolakan (dikirim ke user).</p>
-      <textarea id="reject-reason" class="input-field text-selectable" rows="3" data-i18n="reject_placeholder" placeholder="Contoh: File rusak..."></textarea>
-      <div class="flex" style="gap:10px;">
-        <button class="btn btn-secondary" style="flex:1;" onclick="window.closeDialog('dialog-reject-admin')" data-i18n="cancel">Batal</button>
-        <button class="btn btn-danger" style="flex:1;" onclick="window.submitReject()" data-i18n="reject_submit">Tolak Item</button>
-      </div>
-    </div>
-
-    <!-- ADMIN EDIT MODAL -->
-        <!-- ADMIN EDIT ARTICLE COVER MODAL -->
-    <div id="dialog-edit-article-cover" class="dialog-box" style="max-width: 420px;">
-      <h3 class="text-primary font-bold" style="margin-bottom: 10px;">Edit Gambar Sampul Artikel</h3>
-      <input type="hidden" id="edit-article-id">
-      <p id="edit-article-title-label" style="font-size:12px; color:var(--text-muted); margin-bottom:10px; font-weight:600;"></p>
-      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL Gambar / Drop File:</label>
-      <div id="edit-article-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleArticleCoverDrop(event)" style="display:flex; gap:6px; align-items:center; margin-bottom:12px; border:1.5px dashed var(--border-color); border-radius:8px; padding:4px; background:var(--bg-elevated);">
-        <input type="text" id="edit-article-cover-url" class="input-field text-selectable" placeholder="https://... atau drop file" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent;">
-        <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="document.getElementById('edit-article-file-input').click()">Pilih File</button>
-        <input type="file" id="edit-article-file-input" accept="image/*" class="hidden" onchange="window.handleArticleCoverFileSelect(event)">
-      </div>
-      <div class="flex" style="gap:10px;">
-        <button class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-edit-article-cover')">Batal</button>
-        <button class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveArticleCoverEdit()">Simpan Sampul</button>
-      </div>
-    </div>
-
-    <div id="dialog-edit-admin" class="dialog-box" style="max-width: 440px;">
-      <h3 class="text-primary font-bold" style="margin-bottom: 12px;" data-i18n="edit_item">Edit Item</h3>
-      <input type="hidden" id="edit-item-id">
-      <input type="hidden" id="edit-item-category">
-      
-      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Judul / Nama Item:</label>
-      <input type="text" id="edit-title" class="input-field text-selectable" style="padding:10px; font-size:12px; margin-bottom:10px;">
-
-      <!-- SERVER IP & PORT FIELDS (ONLY VISIBLE WHEN CATEGORY === Server) -->
-      <div id="edit-server-fields" class="hidden" style="margin-bottom:10px;">
-        <div class="flex" style="gap:8px;">
-          <div style="flex:2;">
-            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">IP Server:</label>
-            <input type="text" id="edit-server-ip" class="input-field text-selectable" style="padding:10px; font-size:12px; margin-bottom:0;">
-          </div>
-          <div style="flex:1;">
-            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Port:</label>
-            <input type="number" id="edit-server-port" class="input-field text-selectable" style="padding:10px; font-size:12px; margin-bottom:0;" placeholder="19132">
-          </div>
-        </div>
-        <div style="margin-top:8px;">
-          <label class="form-label" style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:4px;">
-            <span>Deskripsi Singkat Server (Maks 100 kar):</span>
-            <span id="edit-server-short-desc-counter" style="color:var(--text-muted);">0/100</span>
-          </label>
-          <textarea id="edit-server-short-desc" rows="2" maxlength="100" class="input-field text-selectable" placeholder="Survival, Zombie, dan minigames" style="padding:8px 10px; font-size:12px; min-height:48px; resize:none; margin-bottom:2px;" oninput="window.handleServerShortDescInput(this, 'edit-server-short-desc-counter', 'edit-server-short-desc-err')"></textarea>
-          <div id="edit-server-short-desc-err" class="auth-field-error"></div>
-        </div>
-      </div>
-      
-      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Deskripsi Item:</label>
-      <textarea id="edit-desc" class="input-field text-selectable" rows="2" style="padding:10px; font-size:12px; margin-bottom:10px;"></textarea>
-
-      <!-- IMAGE URL + DROP/PICK FILE -->
-      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_img_url">URL Gambar Preview:</label>
-      <div id="edit-img-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleEditDrop(event, 'img')" style="display:flex; gap:6px; align-items:center; margin-bottom:10px; border:1px dashed var(--border-color); border-radius:8px; padding:4px; background:var(--bg-elevated);">
-        <input type="text" id="edit-img-url" class="input-field text-selectable" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent;">
-        <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="window.openHalfFilePicker('edit_img')">Pilih File</button>
-        <input type="file" id="edit-file-img" accept="image/*,video/mp4,video/webm" class="hidden" onchange="window.handleEditFileSelect(event, 'img')">
-      </div>
-      
-      <!-- FILE URL + DROP/PICK FILE -->
-      <div id="edit-file-url-group" style="margin-bottom:14px;">
-        <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_file_url">URL File Download:</label>
-        <div id="edit-file-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleEditDrop(event, 'file')" style="display:flex; gap:6px; align-items:center; border:1px dashed var(--border-color); border-radius:8px; padding:4px; background:var(--bg-elevated); margin-bottom:10px;">
-          <input type="text" id="edit-file-url" class="input-field text-selectable" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent;" oninput="window.onEditFileUrlInput(this.value, 'admin_edit')">
-          <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="window.openHalfFilePicker('edit_file')">Pilih File</button>
-          <input type="file" id="edit-file-doc" class="hidden" onchange="window.handleEditFileSelect(event, 'file')">
-        </div>
-        <div class="flex" style="gap:8px; align-items:flex-end;">
-          <div style="flex:2; min-width:0;">
-            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Nama File Asli:</label>
-            <input type="text" id="edit-file-name" class="input-field text-selectable" placeholder="contoh: MyMod.js" style="padding:9px 10px; font-size:12px; margin:0;">
-          </div>
-          <div style="flex:1; min-width:96px;">
-            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Ekstensi:</label>
-            <input type="hidden" id="edit-file-ext-value" value="">
-            <div class="input-field flex items-center justify-between" onclick="window.openFileExtSheet('admin_edit')" style="cursor:pointer; padding:9px 10px; font-size:12px; margin:0;">
-              <span id="edit-file-ext-text" style="font-weight:700;">Auto</span>
-              <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-            </div>
-          </div>
-        </div>
-      </div>
-      
-      <div class="flex" style="gap:10px;">
-        <button class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-edit-admin')" data-i18n="cancel">Batal</button>
-        <button class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveAdminEdit()" data-i18n="save_update">Simpan Update</button>
-      </div>
-    </div>
-
-    <!-- DIALOG LINK DOWNLOAD BERMASALAH (NON-404 REDIRECT) -->
-    <div id="dialog-dead-link" class="dialog-box" style="max-width: 400px;">
-      <h3 class="text-danger font-bold" style="margin-bottom: 10px;">Link Bermasalah</h3>
-      <p id="dialog-dead-link-msg" style="color:var(--text-main); font-size:13.5px; margin-bottom:16px; line-height:1.5;">
-        Link download item ini sedang bermasalah. Admin sudah diberi tahu.
-      </p>
-      <input type="hidden" id="dialog-dead-link-item-id">
-      <div class="flex" style="gap:10px;">
-        <button type="button" class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-dead-link')">Tutup</button>
-        <button type="button" id="btn-dialog-dead-link-report" class="btn btn-primary" style="flex:1; padding:10px; font-size:12px;" onclick="window.reportDeadLinkFromDialog()">Laporkan Link Mati</button>
-      </div>
-    </div>
-
-    <!-- DIALOG EDIT LINK OLEH PEMILIK ITEM (TANPA HAPUS & UPLOAD ULANG) -->
-    <div id="dialog-owner-edit-link" class="dialog-box" style="max-width: 430px;">
-      <h3 class="text-primary font-bold" style="margin-bottom: 6px;">Perbarui Link Item</h3>
-      <p id="owner-edit-item-title" style="font-size:12px; color:var(--text-muted); margin-bottom:12px; font-weight:600;"></p>
-      <input type="hidden" id="owner-edit-item-id">
-      <input type="hidden" id="owner-edit-item-status">
-
-      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL File Download Baru (Hosting Permanen)*:</label>
-      <input type="url" id="owner-edit-file-url" class="input-field text-selectable" placeholder="https://mediafire.com/... atau files.catbox.moe/..." style="padding:10px; font-size:12px; margin-bottom:10px;" oninput="window.onEditFileUrlInput(this.value, 'owner_edit')">
-
-      <div class="flex" style="gap:8px; margin-bottom:10px;">
-        <div style="flex:2; min-width:0;">
-          <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Nama File Asli:</label>
-          <input type="text" id="owner-edit-file-name" class="input-field text-selectable" placeholder="contoh: ScriptMod.js" style="padding:9px 10px; font-size:12px; margin:0;">
-        </div>
-        <div style="flex:1; min-width:96px;">
-          <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Ekstensi:</label>
-          <input type="hidden" id="owner-edit-file-ext-value" value="">
-          <div class="input-field flex items-center justify-between" onclick="window.openFileExtSheet('owner_edit')" style="cursor:pointer; padding:9px 10px; font-size:12px; margin:0;">
-            <span id="owner-edit-file-ext-text" style="font-weight:700;">Auto</span>
-            <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-          </div>
-        </div>
-      </div>
-
-      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL Gambar Preview (Opsional):</label>
-      <input type="url" id="owner-edit-img-url" class="input-field text-selectable" placeholder="https://..." style="padding:10px; font-size:12px; margin-bottom:8px;">
-
-      <p style="font-size:11px; color:var(--text-muted); text-align:left; margin-bottom:14px; line-height:1.4;">
-        Gunakan hosting permanen seperti MediaFire, Google Drive, Catbox permanen (files.catbox.moe), atau GitHub. Link hosting sementara (tmpfiles, litterbox, gofile, dll) akan ditolak otomatis.
-      </p>
-      <div class="flex" style="gap:10px;">
-        <button type="button" class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-owner-edit-link')">Batal</button>
-        <button type="button" id="btn-save-owner-link" class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveOwnerLinkEdit()">Simpan Link</button>
-      </div>
-    </div>
-
-    <!-- DIALOG FORM LAPOR BUG / FEEDBACK -->
-    <div id="dialog-feedback" class="dialog-box">
-      <h3 class="text-primary font-bold" style="margin-bottom: 15px;" data-i18n="nav_help">Lapor Bug / Feedback</h3>
-      <input type="text" id="feedback-title" class="input-field text-selectable" placeholder="Judul singkat masalah...">
-      <textarea id="feedback-desc" class="input-field text-selectable" rows="4" placeholder="Jelaskan detail bug atau kendala yang dialami..."></textarea>
-      
-      <label style="background:var(--bg-elevated); color:var(--text-main); padding:10px; cursor:pointer; font-size:12px; display:flex; align-items:center; gap:6px; border-radius:8px; border:1px solid var(--border-color); margin-bottom:12px; justify-content: center; font-weight: 600;">
-          <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-          Lampirkan Screenshot (Opsional)
-          <input type="file" id="feedback-img" accept="image/*" class="hidden" onchange="window.handleFeedbackImage(event)">
-      </label>
-      <img id="feedback-img-preview" style="max-width:100%; max-height:140px; display:none; margin-bottom:15px; border-radius:8px; object-fit:contain; border:1px solid var(--border-color);">
-      
-      <div class="flex" style="gap:10px;">
-        <button class="btn btn-secondary" style="flex:1;" onclick="window.closeDialog('dialog-feedback')" data-i18n="cancel">Batal</button>
-        <button class="btn btn-primary" style="flex:1;" id="btn-submit-feedback" onclick="window.submitFeedback()">Kirim Laporan</button>
-      </div>
-      <div class="feedback-email-fallback">
-        <div class="feedback-email-label">Atau kirim langsung ke email</div>
-        <div class="feedback-email-address">cs.stecymaster@gmail.com</div>
-        <div class="feedback-email-actions">
-          <button type="button" id="btn-copy-feedback-email" class="btn btn-secondary feedback-email-btn" onclick="window.copyFeedbackEmail()">
-            <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            <span id="copy-feedback-email-label">Salin Email</span>
-          </button>
-          <a href="mailto:cs.stecymaster@gmail.com?subject=Feedback%20%2F%20Lapor%20Bug%20StecyMaster" class="btn btn-secondary feedback-email-btn">
-            <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-            <span>Buka Email</span>
-          </a>
-        </div>
-      </div>
-    </div>
-
-    <!-- DIALOG SELAMAT KLAIM BADGE -->
-    <div id="dialog-badge-congrats" class="dialog-box" style="max-width: 370px;">
-      <div id="badge-congrats-preview" style="display:flex; justify-content:center; margin:6px 0 14px;"></div>
-      <h3 id="badge-congrats-title" class="text-primary font-bold" style="margin-bottom: 6px;">Badge Terbuka!</h3>
-      <p id="badge-congrats-msg" style="color:var(--text-main); font-size:13px; margin-bottom:18px; line-height:1.45;"></p>
-      <div class="flex" style="gap:10px;">
-        <button type="button" class="btn btn-secondary" style="flex:1; min-height:42px;" onclick="window.closeDialog('dialog-badge-congrats')">Tutup</button>
-        <button type="button" id="btn-congrats-equip" class="btn btn-primary" style="flex:1; min-height:42px;">Pakai Sekarang</button>
-      </div>
-    </div>
-
-    <!-- DIALOG AKUN GOOGLE BELUM TERDAFTAR (MODE MASUK) -->
-    <div id="dialog-google-unregistered" class="dialog-box" style="max-width: 390px;">
-      <h3 class="text-primary font-bold" style="margin-bottom: 10px;">Akun Google Belum Terdaftar</h3>
-      <p style="color:var(--text-main); font-size:13px; margin-bottom:18px; line-height:1.5;">
-        Akun Google ini belum terdaftar di StecyMaster. Ingin mendaftar dan membuat username sekarang?
-      </p>
-      <div class="flex" style="gap:10px;">
-        <button type="button" id="btn-google-unreg-cancel" class="btn btn-secondary" style="flex:1; min-height:42px;" onclick="window.cancelUnregisteredGoogleLogin()">Batal</button>
-        <button type="button" id="btn-google-unreg-register" class="btn btn-primary" style="flex:1; min-height:42px;" onclick="window.proceedRegisterFromGoogleModal()">Daftar Sekarang</button>
-      </div>
-    </div>
-
-    <!-- DIALOG ADMIN: BANNED USER -->
-    <div id="dialog-admin-ban" class="dialog-box" style="max-width: 410px; text-align:left;">
-      <h3 class="text-danger font-bold" style="margin-bottom: 4px; text-align:center;">Blokir Akun</h3>
-      <p id="admin-ban-modal-user" style="font-size:12px; color:var(--text-muted); margin-bottom:12px; text-align:center; font-weight:600;"></p>
-      <input type="hidden" id="admin-ban-target-uid">
-      <label class="form-label" style="font-size:11.5px; display:block; margin-bottom:6px;">Durasi Blokir:</label>
-      <div class="admin-ban-duration-grid" id="admin-ban-duration-grid">
-        <button type="button" class="admin-dur-btn active" data-days="1" onclick="window.selectBanDuration(1, this)">1 Hari</button>
-        <button type="button" class="admin-dur-btn" data-days="7" onclick="window.selectBanDuration(7, this)">7 Hari</button>
-        <button type="button" class="admin-dur-btn" data-days="30" onclick="window.selectBanDuration(30, this)">30 Hari</button>
-        <button type="button" class="admin-dur-btn" data-days="0" onclick="window.selectBanDuration(0, this)">Permanen</button>
-      </div>
-      <label class="form-label" style="font-size:11.5px; display:block; margin:10px 0 4px;">Alasan Blokir*:</label>
-      <textarea id="admin-ban-reason" rows="3" class="input-field text-selectable" placeholder="Contoh: Spam atau melanggar aturan komunitas..." style="margin-bottom:14px;"></textarea>
-      <div class="flex" style="gap:10px;">
-        <button type="button" class="btn btn-secondary" style="flex:1; min-height:42px;" onclick="window.closeDialog('dialog-admin-ban')">Batal</button>
-        <button type="button" id="btn-confirm-admin-ban" class="btn btn-danger" style="flex:1; min-height:42px;" onclick="window.submitAdminBanUser()">Blokir Akun</button>
-      </div>
-    </div>
-
-    <!-- DIALOG ADMIN: HAPUS TOTAL AKUN -->
-    <div id="dialog-admin-delete-user" class="dialog-box" style="max-width: 420px; text-align:left;">
-      <h3 class="text-danger font-bold" style="margin-bottom: 6px; text-align:center;">Hapus Total Akun</h3>
-      <p id="admin-del-modal-desc" style="font-size:12.5px; color:var(--text-main); margin-bottom:10px; line-height:1.45;"></p>
-      <input type="hidden" id="admin-del-target-uid">
-      <input type="hidden" id="admin-del-target-username">
-      <label class="form-label" style="font-size:11.5px; display:block; margin-bottom:6px;">Aksi untuk item milik akun ini:</label>
-      <div class="admin-sort-segmented" style="margin-bottom:12px;">
-        <button type="button" id="admin-del-opt-anon" class="admin-sort-seg-btn active" onclick="window.selectDeleteItemsMode('anonymize')">Ubah "Akun dihapus"</button>
-        <button type="button" id="admin-del-opt-purge" class="admin-sort-seg-btn" onclick="window.selectDeleteItemsMode('delete')">Hapus Semua Item</button>
-      </div>
-      <label class="form-label" style="font-size:11.5px; display:block; margin-bottom:4px;">Ketik username persis untuk konfirmasi:</label>
-      <input type="text" id="admin-del-confirm-input" class="input-field text-selectable" placeholder="Ketik username..." style="margin-bottom:14px;">
-      <div class="flex" style="gap:10px;">
-        <button type="button" class="btn btn-secondary" style="flex:1; min-height:42px;" onclick="window.closeDialog('dialog-admin-delete-user')">Batal</button>
-        <button type="button" id="btn-confirm-admin-del" class="btn btn-danger" style="flex:1; min-height:42px;" onclick="window.submitAdminDeleteUser()">Hapus Permanen</button>
-      </div>
-    </div>
-  </div>
+  
 
   <!-- LAYAR AKUN DINONAKTIFKAN / BANNED -->
   <div id="screen-banned" class="app-container screen hidden" style="justify-content:center; padding:20px; text-align:center;">
@@ -431,85 +138,16 @@
     </div>
   </div>
 
-  <!-- BOTTOM SHEET DETAIL BADGE (PAKAI / LEPAS) -->
-  <div id="badge-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeBadgeDetailSheet()">
-    <div id="badge-sheet" class="bottom-sheet" onclick="event.stopPropagation()" style="text-align:center;">
-      <div style="width:40px; height:5px; background:var(--border-color); border-radius:3px; margin:0 auto 16px;"></div>
-      <div id="badge-sheet-icon" style="display:flex; justify-content:center; margin-bottom:12px;"></div>
-      <h3 id="badge-sheet-name" class="font-bold text-main" style="font-size:18px; margin-bottom:6px;">Badge</h3>
-      <p id="badge-sheet-desc" style="font-size:13px; color:var(--text-main); margin-bottom:6px; line-height:1.45;"></p>
-      <p id="badge-sheet-req" style="font-size:12px; color:var(--text-muted); margin-bottom:16px;"></p>
-      <div class="flex" style="gap:10px;">
-        <button type="button" class="btn btn-secondary" style="flex:1; min-height:44px;" onclick="window.closeBadgeDetailSheet()">Tutup</button>
-        <button type="button" id="badge-sheet-action-btn" class="btn btn-primary" style="flex:1; min-height:44px;">Pakai</button>
-      </div>
-    </div>
-  </div>
+  
 
-  <!-- BOTTOM SHEET ADMIN: AKSI PER USER (TITIK TIGA) -->
-  <div id="admin-user-actions-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeAdminUserActionsSheet()">
-    <div id="admin-user-actions-sheet" class="bottom-sheet admin-full-sheet" onclick="event.stopPropagation()">
-      <div class="sheet-drag-handle"></div>
-      <div class="admin-sheet-header">
-        <img id="admin-uact-avatar" src="" alt="" class="admin-sheet-avatar" onerror="this.src=window.BROKEN_IMG_PLACEHOLDER">
-        <div class="admin-sheet-head-text">
-          <div id="admin-uact-name" class="admin-sheet-name">User</div>
-          <div id="admin-uact-sub" class="admin-sheet-sub">Pengguna</div>
-        </div>
-      </div>
-      <div id="admin-uact-options" class="admin-sheet-actions-list"></div>
-      <div class="admin-sheet-sticky-footer">
-        <button type="button" class="btn btn-secondary" style="min-height:44px;" onclick="window.closeAdminUserActionsSheet()">Tutup</button>
-      </div>
-    </div>
-  </div>
+  
 
-  <!-- BOTTOM SHEET ADMIN: KELOLA BADGE USER (PENUH LEBAR, ANTI TUMPANG TINDIH) -->
-  <div id="admin-badge-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeAdminBadgesSheet()">
-    <div id="admin-badge-sheet" class="bottom-sheet admin-full-sheet" onclick="event.stopPropagation()">
-      <div class="sheet-drag-handle"></div>
-      <div class="admin-sheet-header">
-        <img id="admin-badge-sheet-avatar" src="" alt="" class="admin-sheet-avatar" onerror="this.src=window.BROKEN_IMG_PLACEHOLDER">
-        <div class="admin-sheet-head-text">
-          <div id="admin-badge-sheet-name" class="admin-sheet-name">Kelola Badge</div>
-          <div id="admin-badge-sheet-sub" class="admin-sheet-sub">Disetujui: 0</div>
-        </div>
-      </div>
-      <input type="hidden" id="admin-badge-target-uid">
-      <div id="admin-badge-sheet-body" class="admin-sheet-scroll-body"></div>
-      <div class="admin-sheet-sticky-footer">
-        <button type="button" class="btn btn-secondary" style="min-height:44px;" onclick="window.closeAdminBadgesSheet()">Tutup</button>
-      </div>
-    </div>
-  </div>
+  
 
-  <!-- BOTTOM SHEET ADMIN: AKSI PER ITEM KONTEN -->
-  <div id="admin-content-actions-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeAdminContentActionsSheet()">
-    <div id="admin-content-actions-sheet" class="bottom-sheet admin-full-sheet" onclick="event.stopPropagation()">
-      <div class="sheet-drag-handle"></div>
-      <div class="admin-sheet-header">
-        <div class="admin-sheet-head-text">
-          <div id="admin-cact-title" class="admin-sheet-name">Item</div>
-          <div id="admin-cact-sub" class="admin-sheet-sub">Kategori</div>
-        </div>
-      </div>
-      <div id="admin-cact-options" class="admin-sheet-actions-list"></div>
-      <div class="admin-sheet-sticky-footer">
-        <button type="button" class="btn btn-secondary" style="min-height:44px;" onclick="window.closeAdminContentActionsSheet()">Tutup</button>
-      </div>
-    </div>
-  </div>
+  
 
   <!-- SPLASH SCREEN DENGAN LOGO MIRING & TEKS BESAR -->
-  <!-- SPLASH SCREEN FIXED OVERLAY (ZERO JITTER) -->
-  <div id="screen-splash" class="splash-container">
-    <div class="splash-brand-wrap">
-      <img src="https://files.catbox.moe/f7cz1u.png" alt="Logo Ikon StecyMaster Forum" class="logo-img-header" width="52" height="52" style="width:52px; height:52px; object-fit:contain; border-radius:8px; transform: rotate(-12deg);">
-      <img src="https://files.catbox.moe/afblza.png" alt="Teks Logo StecyMaster Forum" class="logo-img-header" width="180" height="32" style="height:32px; width:auto; object-fit:contain; filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.4));">
-    </div>
-    <div class="loader"></div>
-    <p id="splash-status-text" style="color: var(--text-muted); margin-top: 18px; font-size: 13px; font-weight: 600;">Memeriksa sesi akun...</p>
-  </div>
+  
 
   <div id="screen-error" class="app-container screen hidden" style="justify-content: center; padding: 20px; text-align: center;">
       <div style="background: var(--bg-surface); padding: 30px; border-radius: 12px; border: 1px solid var(--border-color);">
@@ -520,262 +158,17 @@
       </div>
   </div>
 
-    <!-- HALF-SCREEN IN-APP FILE PICKER BOTTOM SHEET -->
-  <div id="file-picker-sheet-overlay" class="bottom-sheet-overlay" style="z-index: 2147483500;" onclick="window.closeHalfFilePicker()">
-    <div class="bottom-sheet" style="max-height: 55vh; min-height: 42vh; border-top: 2px solid var(--primary);" onclick="event.stopPropagation()">
-      <div style="width:42px; height:5px; background:var(--border-color); border-radius:3px; margin:0 auto 14px;"></div>
-      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
-        <h3 id="half-picker-title" class="font-bold text-main" style="font-size:16px;">Pilih File dari Perangkat</h3>
-        <button type="button" class="icon-btn" aria-label="Tutup" onclick="window.closeHalfFilePicker()">
-          <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-      <p id="half-picker-rule" style="font-size:12px; color:var(--text-muted); margin-bottom:14px; line-height:1.45;"></p>
-      <div id="half-picker-drop-box" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleHalfPickerDrop(event)" style="border:2px dashed var(--border-color); border-radius:12px; padding:22px 16px; text-align:center; background:var(--bg-elevated); margin-bottom:14px; cursor:pointer;" onclick="window.triggerNativeHalfPickerInput()">
-        <svg class="icon" style="width:32px !important; height:32px !important; color:var(--primary); margin:0 auto 8px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-        <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:4px;">Ketuk di sini atau Drop File</div>
-        <div id="half-picker-selected-name" style="font-size:11px; color:var(--text-muted);">Data form Anda tetap tersimpan aman di latar belakang</div>
-      </div>
-      <div class="flex" style="gap:10px;">
-        <button type="button" class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeHalfFilePicker()">Tutup</button>
-        <button type="button" class="btn btn-primary" style="flex:1; padding:10px; font-size:12px;" onclick="window.triggerNativeHalfPickerInput()">Buka Pemilih File</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="bottom-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeBottomSheet()">
-    <div id="bottom-sheet" class="bottom-sheet" onclick="event.stopPropagation()">
-      <div style="width:40px; height:5px; background:var(--border-color); border-radius:3px; margin:0 auto 20px;"></div>
-      <h3 id="sheet-title" class="font-bold text-main" style="margin-bottom:15px; font-size:18px;" data-i18n="select_option">Pilih Opsi</h3>
-      <div id="sheet-options" style="display:flex; flex-direction:column;"></div>
-    </div>
-  </div>
+    
 
   
-  <!-- HALAMAN BACA ARTIKEL / BERITA (CARD HEADER, ISI, AKSI & KOMENTAR) -->
-  <div id="screen-article-container" class="article-reader-overlay">
-    <div class="article-reader-shell">
-      <div class="article-reader-topbar">
-        <button type="button" class="header-btn" aria-label="Kembali" onclick="window.closeArticleReader()">
-          <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-        </button>
-        <div class="article-reader-topbar-title">Artikel &amp; Berita</div>
-        <div style="width:44px;"></div>
-      </div>
 
-      <!-- a) KARTU HEADER ARTIKEL -->
-      <div class="article-header-card">
-        <div class="article-hero-wrap">
-          <img id="article-reader-img" src="" alt="Sampul Artikel" class="article-hero-img">
-        </div>
-        <div class="article-header-body">
-          <span class="card-meta cat-badge cat-artikel" style="margin-bottom:8px;">Artikel &amp; Berita MCPE</span>
-          <h1 id="article-reader-title" class="article-hero-title text-selectable"></h1>
-          <div id="article-reader-meta" class="article-meta-row"></div>
-        </div>
-      </div>
+  
+  
 
-      <!-- b) KARTU ISI ARTIKEL -->
-      <div class="article-body-card">
-        <div id="article-reader-body" class="article-prose text-selectable"></div>
-        <div id="article-reader-source-wrap" class="article-source-box">
-          <div style="font-weight:700; color:var(--text-main); margin-bottom:4px;">Sumber Referensi:</div>
-          <a id="article-reader-source-link" href="#" target="_blank" rel="noopener noreferrer" class="article-source-link"></a>
-        </div>
-      </div>
+  
 
-      <!-- c) KARTU AKSI -->
-      <div class="article-actions-card">
-        <button type="button" class="btn btn-primary" style="flex:1;" onclick="window.shareCurrentArticle()">
-          <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-          <span>Bagikan</span>
-        </button>
-        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="window.closeArticleReader()">
-          <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-          <span>Kembali</span>
-        </button>
-      </div>
-
-      <!-- d) KARTU KOMENTAR ARTIKEL -->
-      <div class="article-comments-card">
-        <h3 class="detail-section-title" style="font-size:17px; margin-bottom:10px;">Komentar Artikel</h3>
-        <div id="article-comment-form-wrap">
-          <div id="article-comment-reply-banner" class="comment-reply-banner hidden" role="status">
-            <span id="article-comment-reply-banner-text" class="comment-reply-banner-text">Membalas @user</span>
-            <button type="button" class="comment-reply-cancel-btn" aria-label="Batal membalas" onclick="window.cancelArticleReplyComment()">
-              <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-          </div>
-          <textarea id="article-comment-input" rows="2" class="comment-textarea text-selectable" placeholder="Tulis komentar tentang artikel ini..." maxlength="160" oninput="window.updateCommentCounter('article-comment-input', 'article-comment-counter')"></textarea>
-          <div class="flex justify-between items-center" style="margin-top:6px;">
-            <span id="article-comment-counter" style="font-size:11px; color:var(--text-muted);">0/160</span>
-            <button type="button" class="btn-send-comment" onclick="window.postArticleComment()" title="Kirim">
-              <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-            </button>
-          </div>
-        </div>
-        <div id="article-comment-login-prompt" class="hidden" style="text-align:center; padding:12px; background:var(--bg-elevated); border-radius:6px; border:1px solid var(--border-color); margin-bottom:10px;">
-          <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Silakan masuk untuk memberikan komentar.</p>
-          <button type="button" class="btn btn-primary" style="width:auto; padding:7px 16px; font-size:12px;" onclick="window.closeArticleReader(); window.switchScreen('screen-login');">Masuk / Daftar</button>
-        </div>
-        <div id="article-comments-list" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL DETAIL ITEM -->
-  <div id="screen-detail-container">
-        <div class="detail-header-img-wrapper skeleton">
-             <button class="detail-close-btn" onclick="window.closeDetail()">
-                 <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-             </button>
-             <img id="detail-img" src="" class="lazy-img" alt="" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
-        </div>
-        <div class="detail-content-area">
-            <h2 id="detail-title" class="font-bold text-main text-selectable" style="font-size: 22px; margin-bottom: 12px;">Judul</h2>
-
-            <!-- KARTU KREATOR (KOMPONEN BERSAMA) & KATEGORI -->
-            <div id="detail-creator-card-slot"></div>
-            <div class="detail-badges-strip">
-                <span id="detail-category" class="card-meta">Kategori</span>
-                <span id="detail-version" class="card-meta detail-version-badge">Versi</span>
-            </div>
-
-            <!-- CARD DESKRIPSI + TRANSLATE -->
-            <div class="detail-desc-card">
-                <div class="detail-desc-header">
-                    <h4 class="detail-section-title" data-i18n="description">Deskripsi</h4>
-                    <button type="button" id="btn-translate-desc" class="detail-translate-btn" onclick="window.translateDesc()">
-                        <svg class="icon" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>
-                        <span id="text-translate-desc">Translate</span>
-                    </button>
-                </div>
-                <p id="detail-desc" class="detail-desc-text text-selectable"></p>
-            </div>
-
-            <div id="detail-action-container" style="margin-bottom: 18px;"></div>
-
-            <!-- KOMENTAR (PADAT & HEMAT RUANG) -->
-            <div class="comments-section">
-                <h3 class="detail-section-title" style="font-size: 17px; margin-bottom: 10px;" data-i18n="comments">Komentar</h3>
-                <div id="comment-form-container">
-                    <div id="comment-reply-banner" class="comment-reply-banner hidden" role="status">
-                        <span id="comment-reply-banner-text" class="comment-reply-banner-text">Membalas @user</span>
-                        <button type="button" class="comment-reply-cancel-btn" aria-label="Batal membalas" onclick="window.cancelReplyComment()">
-                            <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                        </button>
-                    </div>
-                    <div class="comment-input-area">
-                        <textarea id="new-comment-text" rows="2" class="comment-textarea text-selectable" data-i18n="comment_placeholder" placeholder="Tulis komentar..." maxlength="160" oninput="window.updateCommentCounter('new-comment-text', 'new-comment-counter')"></textarea>
-                        <div class="flex justify-between items-center" style="margin-top:6px;">
-                            <span id="new-comment-counter" class="char-counter" style="font-size: 11px; color: var(--text-muted);">0/160</span>
-                            <button type="button" class="btn-send-comment" onclick="window.postComment()" title="Kirim">
-                                <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <div id="comment-login-prompt" class="hidden" style="text-align:center; padding:15px; background:var(--bg-elevated); border-radius:8px; margin-bottom:20px; border:1px solid var(--border-color);">
-                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:10px;" data-i18n="login_comment_prompt">Silakan masuk untuk memberikan komentar.</p>
-                    <button class="btn btn-primary" style="width:auto; display:inline-block; padding:8px 20px; font-size:12px;" onclick="window.closeDetailAndLogin()" data-i18n="nav_login">Masuk / Daftar</button>
-                </div>
-                <div id="comments-list">
-                    <p style="text-align:center; color:var(--text-muted); font-size:13px;" data-i18n="loading_comments">Memuat komentar...</p>
-                </div>
-            </div>
-        </div>
-  </div>
-
-  <div id="drawer-overlay" class="drawer-overlay" onclick="window.closeAllDrawers()"></div>
-  <div id="side-drawer" class="side-drawer drawer-left">
-    <div style="text-align:center; padding-bottom:15px; border-bottom:1px solid var(--border-color); margin-bottom:16px;">
-      <div class="avatar-container skeleton" style="width:60px; height:60px; border:2px solid var(--primary); margin:0 auto;" id="sidebar-avatar-wrap">
-          <img id="sidebar-profile-img" src="https://via.placeholder.com/60" class="lazy-img" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
-      </div>
-      <h3 id="sidebar-name" style="margin-top:10px; font-size:16px;">Akun</h3>
-      <div id="sidebar-role"></div>
-    </div>
-
-    <!-- INFO APLIKASI SIDEBAR (REDESIGN RAPI DENGAN HIERARKI TIPOGRAFI) -->
-    <div class="sidebar-app-info-card">
-      <div class="sidebar-app-info-header">
-        <svg class="icon icon-sm" style="width:15px !important; height:15px !important; color:var(--primary);" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-        <span>Info Aplikasi</span>
-      </div>
-      <div class="sidebar-app-info-grid">
-        <div class="sidebar-info-row">
-          <span class="sidebar-info-label">Versi</span>
-          <span class="sidebar-info-value">3.4.4</span>
-        </div>
-        <div class="sidebar-info-row">
-          <span class="sidebar-info-label">Code</span>
-          <span class="sidebar-info-value sidebar-info-code">3sty4m4</span>
-        </div>
-        <div class="sidebar-info-row">
-          <span class="sidebar-info-label">Developer</span>
-          <span class="sidebar-info-value sidebar-info-dev">@Stecymc</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- SECTION 0: UNDUHAN BACKGROUND -->
-    <ul class="sidebar-section">
-      <li onclick="window.openDownloadsScreen(); window.closeAllDrawers();" style="justify-content: space-between;">
-        <div class="flex items-center" style="gap:12px;">
-          <svg class="icon icon-sm" style="color:var(--primary);" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>Unduhan</span>
-        </div>
-        <span id="sidebar-dl-badge" class="sidebar-dl-badge hidden">0</span>
-      </li>
-    </ul>
-    
-    <!-- SECTION 1: ADMIN CONTROLS (HANYA MUNCUL UNTUK ADMIN) -->
-    <ul class="sidebar-section">
-      <li id="drawer-menu-admin" class="hidden" onclick="window.switchScreen('screen-admin'); window.closeAllDrawers();" style="color:var(--danger); font-weight:bold;">
-        <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="var(--danger)"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        <span data-i18n="nav_admin">Admin Panel</span>
-      </li>
-      
-      <li id="drawer-menu-admin-toggle" class="hidden" onclick="window.toggleAdminMode()" style="justify-content: space-between;">
-        <div class="flex items-center" style="gap:12px;">
-           <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="var(--primary)"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg>
-           <span style="color:var(--primary);" data-i18n="mode_admin">Mode Admin</span>
-        </div>
-        <label class="mcpe-toggle" style="pointer-events:none;">
-            <input type="checkbox" id="admin-mode-checkbox" class="mcpe-toggle-checkbox" checked>
-            <div class="mcpe-toggle-slider"><div class="mcpe-toggle-thumb"></div></div>
-        </label>
-      </li>
-    </ul>
-
-    <!-- SECTION 2: BANTUAN & KOMUNITAS (IKON SVG RESMI) -->
-    <ul class="sidebar-section">
-      <li onclick="window.openFeedbackForm()">
-        <!-- IKON BUG REPORT VEKTOR ASLI -->
-        <svg class="sidebar-brand-icon" viewBox="0 0 24 24" fill="none" stroke="#ff8c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M8 2l1.88 1.88"/><path d="M14.12 3.88L16 2"/>
-          <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/>
-          <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/>
-          <path d="M12 20v-9"/>
-          <path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/>
-          <path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/>
-        </svg>
-        <span data-i18n="nav_help">Lapor Bug / Feedback</span>
-      </li>
-
-      <li onclick="window.open('https://whatsapp.com/channel/0029VbBIniLGZNCsBjso3a35', '_blank')">
-        <img src="icons/wa.png" alt="WhatsApp" class="sidebar-brand-icon" style="border-radius:5px; object-fit:cover;">
-        <span data-i18n="wa_channel">Channel WhatsApp</span>
-      </li>
-    </ul>
-
-
-
-    <!-- AUTH SECTION SIDEBAR -->
-    <div id="sidebar-auth-section">
-      <button class="btn btn-primary" onclick="window.switchScreen('screen-login'); window.closeAllDrawers();" style="width:100%;" data-i18n="nav_login">Masuk / Daftar</button>
-    </div>
-  </div>
+  
+  
 
   <div id="screen-login" class="app-container screen hidden">
     <button type="button" class="header-btn" aria-label="Kembali" style="position:absolute; top:16px; left:16px;" onclick="window.switchScreen('screen-home')">
@@ -873,7 +266,7 @@
   <div id="screen-home" class="app-container screen hidden">
     
     <!-- HEADER DENGAN LATAR TUMPAHAN TINTA (TEMA MANGA) -->
-    <header class="home-top-header" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background-color: var(--bg-surface); border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 50;">
+    <header class="home-top-header" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background-color: var(--bg-surface); border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: var(--z-header);">
       <div style="display: flex; justify-content: flex-start; align-items: center; flex-shrink: 0; position: relative; z-index: 3;">
         <button type="button" class="icon-btn header-menu-btn" aria-label="Menu" onclick="window.toggleDrawer('side-drawer')">
           <svg class="icon" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
@@ -1208,12 +601,22 @@
       <textarea id="add-desc" rows="3" class="input-field text-selectable"></textarea>
       
       <label class="form-label" id="label-img-preview"><span data-i18n="lbl_img">Gambar Preview*</span> <span style="font-weight:normal; font-size:10px; display:block;">(Max 5MB, format JPG/PNG/WEBP)</span></label>
-      <div id="upload-img-dropzone" class="input-field upload-dropzone-row text-selectable" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleDirectUploadDrop(event, 'img', this)" style="padding:0; overflow:hidden; display:flex; margin-bottom:20px;">
-          <input type="url" id="add-img" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1;" data-i18n="url_img" placeholder="URL Gambar atau drop gambar di sini...">
-          <button type="button" onclick="window.openHalfFilePicker('upload_img')" style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px; border:none;">
-              <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="#000"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-              File
-          </button>
+      <div id="upload-img-dropzone" class="input-field upload-dropzone-row text-selectable" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleDirectUploadDrop(event, 'img', this)" style="padding:0; overflow:hidden; display:flex; flex-direction:column; margin-bottom:20px;">
+          <div id="add-img-url-row" style="display:flex; width:100%;">
+            <input type="url" id="add-img" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1; box-shadow:none !important;" data-i18n="url_img" placeholder="URL Gambar atau drop gambar di sini..." oninput="window.syncAddMediaFieldDisplay('img')">
+            <button type="button" onclick="window.triggerDirectFilePick('upload_img', this)" style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px; border:none;">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="#000"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                <span data-i18n="btn_pick_file">Pilih File</span>
+            </button>
+          </div>
+          <div id="add-img-attachment-card" class="media-attachment-summary hidden" style="padding:8px 10px;">
+            <img id="add-img-attachment-thumb" src="" alt="" class="media-attach-thumb">
+            <div id="add-img-attachment-info" class="media-attach-info"></div>
+            <div class="media-attach-actions">
+              <button type="button" class="btn btn-secondary media-attach-btn" onclick="window.triggerDirectFilePick('upload_img', this)" data-i18n="btn_replace">Ganti</button>
+              <button type="button" class="btn btn-danger media-attach-btn" onclick="window.clearAddAttachment('img')" data-i18n="btn_remove">Hapus</button>
+            </div>
+          </div>
           <input type="file" id="file-img" accept="image/jpeg, image/png, image/webp" class="hidden" onchange="window.handleLocalImage(event)">
       </div>
       <div id="img-progress-wrap" style="display:none; margin-top:-14px; margin-bottom:14px;">
@@ -1228,12 +631,22 @@
 
       <div id="form-file-container">
         <label class="form-label" id="label-file-download"><span data-i18n="lbl_file">File Download / Mod*</span> <span id="file-limit-hint" style="font-weight:normal; font-size:10px; display:block;">(Max 5MB)</span></label>
-        <div id="upload-file-dropzone" class="input-field upload-dropzone-row text-selectable" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleDirectUploadDrop(event, 'file', this)" style="padding:0; overflow:hidden; display:flex; margin-bottom:20px;">
-          <input type="url" id="add-file" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1;" data-i18n="url_file" placeholder="URL File Download atau drop file di sini..." oninput="window.onUploadFileUrlInput(this.value)">
-          <button type="button" onclick="window.openHalfFilePicker('upload_file')" style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px; border:none;">
-              <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="#000"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-              File
-          </button>
+        <div id="upload-file-dropzone" class="input-field upload-dropzone-row text-selectable" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleDirectUploadDrop(event, 'file', this)" style="padding:0; overflow:hidden; display:flex; flex-direction:column; margin-bottom:20px;">
+          <div id="add-file-url-row" style="display:flex; width:100%;">
+            <input type="url" id="add-file" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1; box-shadow:none !important;" data-i18n="url_file" placeholder="URL File Download atau drop file di sini..." oninput="window.onUploadFileUrlInput(this.value); window.syncAddMediaFieldDisplay('file');">
+            <button type="button" onclick="window.triggerDirectFilePick('upload_file', this)" style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px; border:none;">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="#000"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                <span data-i18n="btn_pick_file">Pilih File</span>
+            </button>
+          </div>
+          <div id="add-file-attachment-card" class="media-attachment-summary hidden" style="padding:8px 10px;">
+            <div class="media-attach-icon"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+            <div id="add-file-attachment-info" class="media-attach-info"></div>
+            <div class="media-attach-actions">
+              <button type="button" class="btn btn-secondary media-attach-btn" onclick="window.triggerDirectFilePick('upload_file', this)" data-i18n="btn_replace">Ganti</button>
+              <button type="button" class="btn btn-danger media-attach-btn" onclick="window.clearAddAttachment('file')" data-i18n="btn_remove">Hapus</button>
+            </div>
+          </div>
           <input type="file" id="file-doc" class="hidden" onchange="window.handleLocalFile(event)">
         </div>
         <div id="file-progress-wrap" style="display:none; margin-top:-14px; margin-bottom:14px;">
@@ -1592,7 +1005,7 @@
 
   <!-- HALAMAN / PANEL KHUSUS UNDUHAN (BACKGROUND DOWNLOAD MANAGER) -->
   <div id="screen-downloads" class="app-container screen hidden">
-    <header class="flex items-center justify-between" style="padding: 14px 18px; background-color: var(--bg-surface); border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 50;">
+    <header class="flex items-center justify-between" style="padding: 14px 18px; background-color: var(--bg-surface); border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: var(--z-header);">
       <button class="header-btn" onclick="window.switchScreen('screen-home')" aria-label="Kembali">
         <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
       </button>
@@ -1627,6 +1040,688 @@
     </button>
   </nav>
 
+  
+
+  
+
+  <!-- ======================================================== -->
+  <!-- PORTAL OVERLAYS DIRECTLY UNDER <body> (ASCENDING Z-INDEX) -->
+  <!-- ======================================================== -->
+<div id="drawer-overlay" class="drawer-overlay" onclick="window.closeAllDrawers()"></div>
+
+  <div id="side-drawer" class="side-drawer drawer-left">
+    <div style="text-align:center; padding-bottom:15px; border-bottom:1px solid var(--border-color); margin-bottom:16px;">
+      <div class="avatar-container skeleton" style="width:60px; height:60px; border:2px solid var(--primary); margin:0 auto;" id="sidebar-avatar-wrap">
+          <img id="sidebar-profile-img" src="https://via.placeholder.com/60" class="lazy-img" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
+      </div>
+      <h3 id="sidebar-name" style="margin-top:10px; font-size:16px;">Akun</h3>
+      <div id="sidebar-role"></div>
+    </div>
+
+    <!-- INFO APLIKASI SIDEBAR (REDESIGN RAPI DENGAN HIERARKI TIPOGRAFI) -->
+    <div class="sidebar-app-info-card">
+      <div class="sidebar-app-info-header">
+        <svg class="icon icon-sm" style="width:15px !important; height:15px !important; color:var(--primary);" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <span>Info Aplikasi</span>
+      </div>
+      <div class="sidebar-app-info-grid">
+        <div class="sidebar-info-row">
+          <span class="sidebar-info-label">Versi</span>
+          <span class="sidebar-info-value">3.4.4</span>
+        </div>
+        <div class="sidebar-info-row">
+          <span class="sidebar-info-label">Code</span>
+          <span class="sidebar-info-value sidebar-info-code">3sty4m4</span>
+        </div>
+        <div class="sidebar-info-row">
+          <span class="sidebar-info-label">Developer</span>
+          <span class="sidebar-info-value sidebar-info-dev">@Stecymc</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION 0: UNDUHAN BACKGROUND -->
+    <ul class="sidebar-section">
+      <li onclick="window.openDownloadsScreen(); window.closeAllDrawers();" style="justify-content: space-between;">
+        <div class="flex items-center" style="gap:12px;">
+          <svg class="icon icon-sm" style="color:var(--primary);" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Unduhan</span>
+        </div>
+        <span id="sidebar-dl-badge" class="sidebar-dl-badge hidden">0</span>
+      </li>
+    </ul>
+    
+    <!-- SECTION 1: ADMIN CONTROLS (HANYA MUNCUL UNTUK ADMIN) -->
+    <ul class="sidebar-section">
+      <li id="drawer-menu-admin" class="hidden" onclick="window.switchScreen('screen-admin'); window.closeAllDrawers();" style="color:var(--danger); font-weight:bold;">
+        <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="var(--danger)"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span data-i18n="nav_admin">Admin Panel</span>
+      </li>
+      
+      <li id="drawer-menu-admin-toggle" class="hidden" onclick="window.toggleAdminMode()" style="justify-content: space-between;">
+        <div class="flex items-center" style="gap:12px;">
+           <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="var(--primary)"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg>
+           <span style="color:var(--primary);" data-i18n="mode_admin">Mode Admin</span>
+        </div>
+        <label class="mcpe-toggle" style="pointer-events:none;">
+            <input type="checkbox" id="admin-mode-checkbox" class="mcpe-toggle-checkbox" checked>
+            <div class="mcpe-toggle-slider"><div class="mcpe-toggle-thumb"></div></div>
+        </label>
+      </li>
+    </ul>
+
+    <!-- SECTION 2: BANTUAN & KOMUNITAS (IKON SVG RESMI) -->
+    <ul class="sidebar-section">
+      <li onclick="window.openFeedbackForm()">
+        <!-- IKON BUG REPORT VEKTOR ASLI -->
+        <svg class="sidebar-brand-icon" viewBox="0 0 24 24" fill="none" stroke="#ff8c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 2l1.88 1.88"/><path d="M14.12 3.88L16 2"/>
+          <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/>
+          <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/>
+          <path d="M12 20v-9"/>
+          <path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/>
+          <path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/>
+        </svg>
+        <span data-i18n="nav_help">Lapor Bug / Feedback</span>
+      </li>
+
+      <li onclick="window.open('https://whatsapp.com/channel/0029VbBIniLGZNCsBjso3a35', '_blank')">
+        <img src="icons/wa.png" alt="WhatsApp" class="sidebar-brand-icon" style="border-radius:5px; object-fit:cover;">
+        <span data-i18n="wa_channel">Channel WhatsApp</span>
+      </li>
+    </ul>
+
+
+
+    <!-- AUTH SECTION SIDEBAR -->
+    <div id="sidebar-auth-section">
+      <button class="btn btn-primary" onclick="window.switchScreen('screen-login'); window.closeAllDrawers();" style="width:100%;" data-i18n="nav_login">Masuk / Daftar</button>
+    </div>
+  </div>
+
+  <!-- HALAMAN BACA ARTIKEL / BERITA (CARD HEADER, ISI, AKSI & KOMENTAR) -->
+  <div id="screen-article-container" class="article-reader-overlay">
+    <div class="article-reader-shell">
+      <div class="article-reader-topbar">
+        <button type="button" class="header-btn" aria-label="Kembali" onclick="window.closeArticleReader()">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
+        <div class="article-reader-topbar-title">Artikel &amp; Berita</div>
+        <div style="width:44px;"></div>
+      </div>
+
+      <!-- a) KARTU HEADER ARTIKEL -->
+      <div class="article-header-card">
+        <div class="article-hero-wrap">
+          <img id="article-reader-img" src="" alt="Sampul Artikel" class="article-hero-img">
+        </div>
+        <div class="article-header-body">
+          <span class="card-meta cat-badge cat-artikel" style="margin-bottom:8px;">Artikel &amp; Berita MCPE</span>
+          <h1 id="article-reader-title" class="article-hero-title text-selectable"></h1>
+          <div id="article-reader-meta" class="article-meta-row"></div>
+        </div>
+      </div>
+
+      <!-- b) KARTU ISI ARTIKEL -->
+      <div class="article-body-card">
+        <div id="article-reader-body" class="article-prose text-selectable"></div>
+        <div id="article-reader-source-wrap" class="article-source-box">
+          <div style="font-weight:700; color:var(--text-main); margin-bottom:4px;">Sumber Referensi:</div>
+          <a id="article-reader-source-link" href="#" target="_blank" rel="noopener noreferrer" class="article-source-link"></a>
+        </div>
+      </div>
+
+      <!-- c) KARTU AKSI -->
+      <div class="article-actions-card">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="window.shareCurrentArticle()">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>Bagikan</span>
+        </button>
+        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="window.closeArticleReader()">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          <span>Kembali</span>
+        </button>
+      </div>
+
+      <!-- d) KARTU KOMENTAR ARTIKEL -->
+      <div class="article-comments-card">
+        <h3 class="detail-section-title" style="font-size:17px; margin-bottom:10px;">Komentar Artikel</h3>
+        <div id="article-comment-form-wrap">
+          <div id="article-comment-reply-banner" class="comment-reply-banner hidden" role="status">
+            <span id="article-comment-reply-banner-text" class="comment-reply-banner-text">Membalas @user</span>
+            <button type="button" class="comment-reply-cancel-btn" aria-label="Batal membalas" onclick="window.cancelArticleReplyComment()">
+              <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <textarea id="article-comment-input" rows="2" class="comment-textarea text-selectable" placeholder="Tulis komentar tentang artikel ini..." maxlength="160" oninput="window.updateCommentCounter('article-comment-input', 'article-comment-counter')"></textarea>
+          <div class="flex justify-between items-center" style="margin-top:6px;">
+            <span id="article-comment-counter" style="font-size:11px; color:var(--text-muted);">0/160</span>
+            <button type="button" class="btn-send-comment" onclick="window.postArticleComment()" title="Kirim">
+              <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="article-comment-login-prompt" class="hidden" style="text-align:center; padding:12px; background:var(--bg-elevated); border-radius:6px; border:1px solid var(--border-color); margin-bottom:10px;">
+          <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Silakan masuk untuk memberikan komentar.</p>
+          <button type="button" class="btn btn-primary" style="width:auto; padding:7px 16px; font-size:12px;" onclick="window.closeArticleReader(); window.switchScreen('screen-login');">Masuk / Daftar</button>
+        </div>
+        <div id="article-comments-list" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DETAIL ITEM -->
+  <div id="screen-detail-container">
+        <div class="detail-header-img-wrapper skeleton">
+             <button class="detail-close-btn" onclick="window.closeDetail()">
+                 <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+             </button>
+             <img id="detail-img" src="" class="lazy-img" alt="" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
+        </div>
+        <div class="detail-content-area">
+            <h2 id="detail-title" class="font-bold text-main text-selectable" style="font-size: 22px; margin-bottom: 12px;">Judul</h2>
+
+            <!-- KARTU KREATOR (KOMPONEN BERSAMA) & KATEGORI -->
+            <div id="detail-creator-card-slot"></div>
+            <div class="detail-badges-strip">
+                <span id="detail-category" class="card-meta">Kategori</span>
+                <span id="detail-version" class="card-meta detail-version-badge">Versi</span>
+            </div>
+
+            <!-- CARD DESKRIPSI + TRANSLATE -->
+            <div class="detail-desc-card">
+                <div class="detail-desc-header">
+                    <h4 class="detail-section-title" data-i18n="description">Deskripsi</h4>
+                    <button type="button" id="btn-translate-desc" class="detail-translate-btn" onclick="window.translateDesc()">
+                        <svg class="icon" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>
+                        <span id="text-translate-desc">Translate</span>
+                    </button>
+                </div>
+                <p id="detail-desc" class="detail-desc-text text-selectable"></p>
+            </div>
+
+            <div id="detail-action-container" style="margin-bottom: 18px;"></div>
+
+            <!-- KOMENTAR (PADAT & HEMAT RUANG) -->
+            <div class="comments-section">
+                <h3 class="detail-section-title" style="font-size: 17px; margin-bottom: 10px;" data-i18n="comments">Komentar</h3>
+                <div id="comment-form-container">
+                    <div id="comment-reply-banner" class="comment-reply-banner hidden" role="status">
+                        <span id="comment-reply-banner-text" class="comment-reply-banner-text">Membalas @user</span>
+                        <button type="button" class="comment-reply-cancel-btn" aria-label="Batal membalas" onclick="window.cancelReplyComment()">
+                            <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
+                    </div>
+                    <div class="comment-input-area">
+                        <textarea id="new-comment-text" rows="2" class="comment-textarea text-selectable" data-i18n="comment_placeholder" placeholder="Tulis komentar..." maxlength="160" oninput="window.updateCommentCounter('new-comment-text', 'new-comment-counter')"></textarea>
+                        <div class="flex justify-between items-center" style="margin-top:6px;">
+                            <span id="new-comment-counter" class="char-counter" style="font-size: 11px; color: var(--text-muted);">0/160</span>
+                            <button type="button" class="btn-send-comment" onclick="window.postComment()" title="Kirim">
+                                <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div id="comment-login-prompt" class="hidden" style="text-align:center; padding:15px; background:var(--bg-elevated); border-radius:8px; margin-bottom:20px; border:1px solid var(--border-color);">
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:10px;" data-i18n="login_comment_prompt">Silakan masuk untuk memberikan komentar.</p>
+                    <button class="btn btn-primary" style="width:auto; display:inline-block; padding:8px 20px; font-size:12px;" onclick="window.closeDetailAndLogin()" data-i18n="nav_login">Masuk / Daftar</button>
+                </div>
+                <div id="comments-list">
+                    <p style="text-align:center; color:var(--text-muted); font-size:13px;" data-i18n="loading_comments">Memuat komentar...</p>
+                </div>
+            </div>
+        </div>
+  </div>
+
+  <!-- BOTTOM SHEET DETAIL BADGE (PAKAI / LEPAS) -->
+  <div id="badge-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeBadgeDetailSheet()">
+    <div id="badge-sheet" class="bottom-sheet" onclick="event.stopPropagation()" style="text-align:center;">
+      <div style="width:40px; height:5px; background:var(--border-color); border-radius:3px; margin:0 auto 16px;"></div>
+      <div id="badge-sheet-icon" style="display:flex; justify-content:center; margin-bottom:12px;"></div>
+      <h3 id="badge-sheet-name" class="font-bold text-main" style="font-size:18px; margin-bottom:6px;">Badge</h3>
+      <p id="badge-sheet-desc" style="font-size:13px; color:var(--text-main); margin-bottom:6px; line-height:1.45;"></p>
+      <p id="badge-sheet-req" style="font-size:12px; color:var(--text-muted); margin-bottom:16px;"></p>
+      <div class="flex" style="gap:10px;">
+        <button type="button" class="btn btn-secondary" style="flex:1; min-height:44px;" onclick="window.closeBadgeDetailSheet()">Tutup</button>
+        <button type="button" id="badge-sheet-action-btn" class="btn btn-primary" style="flex:1; min-height:44px;">Pakai</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM SHEET ADMIN: AKSI PER USER (TITIK TIGA) -->
+  <div id="admin-user-actions-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeAdminUserActionsSheet()">
+    <div id="admin-user-actions-sheet" class="bottom-sheet admin-full-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-drag-handle"></div>
+      <div class="admin-sheet-header">
+        <img id="admin-uact-avatar" src="" alt="" class="admin-sheet-avatar" onerror="this.src=window.BROKEN_IMG_PLACEHOLDER">
+        <div class="admin-sheet-head-text">
+          <div id="admin-uact-name" class="admin-sheet-name">User</div>
+          <div id="admin-uact-sub" class="admin-sheet-sub">Pengguna</div>
+        </div>
+      </div>
+      <div id="admin-uact-options" class="admin-sheet-actions-list"></div>
+      <div class="admin-sheet-sticky-footer">
+        <button type="button" class="btn btn-secondary" style="min-height:44px;" onclick="window.closeAdminUserActionsSheet()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM SHEET ADMIN: KELOLA BADGE USER (PENUH LEBAR, ANTI TUMPANG TINDIH) -->
+  <div id="admin-badge-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeAdminBadgesSheet()">
+    <div id="admin-badge-sheet" class="bottom-sheet admin-full-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-drag-handle"></div>
+      <div class="admin-sheet-header">
+        <img id="admin-badge-sheet-avatar" src="" alt="" class="admin-sheet-avatar" onerror="this.src=window.BROKEN_IMG_PLACEHOLDER">
+        <div class="admin-sheet-head-text">
+          <div id="admin-badge-sheet-name" class="admin-sheet-name">Kelola Badge</div>
+          <div id="admin-badge-sheet-sub" class="admin-sheet-sub">Disetujui: 0</div>
+        </div>
+      </div>
+      <input type="hidden" id="admin-badge-target-uid">
+      <div id="admin-badge-sheet-body" class="admin-sheet-scroll-body"></div>
+      <div class="admin-sheet-sticky-footer">
+        <button type="button" class="btn btn-secondary" style="min-height:44px;" onclick="window.closeAdminBadgesSheet()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM SHEET ADMIN: AKSI PER ITEM KONTEN -->
+  <div id="admin-content-actions-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeAdminContentActionsSheet()">
+    <div id="admin-content-actions-sheet" class="bottom-sheet admin-full-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-drag-handle"></div>
+      <div class="admin-sheet-header">
+        <div class="admin-sheet-head-text">
+          <div id="admin-cact-title" class="admin-sheet-name">Item</div>
+          <div id="admin-cact-sub" class="admin-sheet-sub">Kategori</div>
+        </div>
+      </div>
+      <div id="admin-cact-options" class="admin-sheet-actions-list"></div>
+      <div class="admin-sheet-sticky-footer">
+        <button type="button" class="btn btn-secondary" style="min-height:44px;" onclick="window.closeAdminContentActionsSheet()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dialogLayer">
+    <div class="dialog-overlay" onclick="window.closeTopDialog()"></div>
+    
+        <!-- GUEST DOWNLOAD GATE MODAL -->
+    <div id="dialog-guest-download" class="dialog-box" style="max-width: 390px;">
+      <h3 class="text-primary font-bold" style="margin-bottom: 10px;">Login Diperlukan</h3>
+      <p style="color:var(--text-main); font-size:13px; margin-bottom:18px; line-height:1.5;">
+        Fitur unduh file (Mod, Texture, Map, Launcher, dan lainnya) khusus untuk akun yang sudah masuk. Silakan <b>Masuk</b> atau <b>Daftar</b> terlebih dahulu.
+      </p>
+      <div class="flex" style="gap:10px;">
+        <button class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-guest-download')">Nanti Saja</button>
+        <button class="btn btn-primary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-guest-download'); window.switchScreen('screen-login');">Masuk / Daftar</button>
+      </div>
+    </div>
+
+    
+    
+    
+
+    
+    
+    <!-- ADMIN REJECT MODAL -->
+    <div id="dialog-reject-admin" class="dialog-box">
+      <h3 class="text-danger font-bold" style="margin-bottom: 10px;" data-i18n="reject_item">Tolak Item</h3>
+      <p style="font-size:12px; color:var(--text-muted); margin-bottom:15px;" data-i18n="reject_reason">Alasan penolakan (dikirim ke user).</p>
+      <textarea id="reject-reason" class="input-field text-selectable" rows="3" data-i18n="reject_placeholder" placeholder="Contoh: File rusak..."></textarea>
+      <div class="flex" style="gap:10px;">
+        <button class="btn btn-secondary" style="flex:1;" onclick="window.closeDialog('dialog-reject-admin')" data-i18n="cancel">Batal</button>
+        <button class="btn btn-danger" style="flex:1;" onclick="window.submitReject()" data-i18n="reject_submit">Tolak Item</button>
+      </div>
+    </div>
+
+    <!-- ADMIN EDIT MODAL -->
+        <!-- ADMIN EDIT ARTICLE COVER MODAL -->
+    <div id="dialog-edit-article-cover" class="dialog-box" style="max-width: 420px;">
+      <h3 class="text-primary font-bold" style="margin-bottom: 10px;">Edit Gambar Sampul Artikel</h3>
+      <input type="hidden" id="edit-article-id">
+      <p id="edit-article-title-label" style="font-size:12px; color:var(--text-muted); margin-bottom:10px; font-weight:600;"></p>
+      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL Gambar / Drop File:</label>
+      <div id="edit-article-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleArticleCoverDrop(event)" style="display:flex; gap:6px; align-items:center; margin-bottom:12px; border:1.5px dashed var(--border-color); border-radius:8px; padding:4px; background:var(--bg-elevated);">
+        <input type="text" id="edit-article-cover-url" class="input-field text-selectable" placeholder="https://... atau drop file" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent;">
+        <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="document.getElementById('edit-article-file-input').click()">Pilih File</button>
+        <input type="file" id="edit-article-file-input" accept="image/*" class="hidden" onchange="window.handleArticleCoverFileSelect(event)">
+      </div>
+      <div class="flex" style="gap:10px;">
+        <button class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-edit-article-cover')" data-i18n="cancel">Batal</button>
+        <button class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveArticleCoverEdit()">Simpan Sampul</button>
+      </div>
+    </div>
+
+    <div id="dialog-edit-admin" class="dialog-box" style="max-width: 450px;">
+      <h3 class="text-primary font-bold" style="margin-bottom: 12px;" data-i18n="edit_item">Edit Item</h3>
+      <input type="hidden" id="edit-item-id">
+      <input type="hidden" id="edit-item-orig-category">
+      <input type="hidden" id="edit-item-category">
+
+      <!-- KHUSUS ADMIN: UBAH KATEGORI (DROPDOWN KUSTOM) -->
+      <div id="edit-admin-category-wrap" class="hidden" style="margin-bottom:10px; text-align:left;">
+        <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_category_lbl">Kategori:</label>
+        <button type="button" id="edit-category-picker" class="input-field flex items-center justify-between" onclick="window.openEditCategorySheet(this)" style="cursor:pointer; padding:9px 10px; font-size:12px; margin:0; text-align:left;">
+          <span id="edit-category-text-wrap" class="flex items-center" style="gap:8px; font-weight:700; color:var(--primary);"></span>
+          <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+      </div>
+
+      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_title_lbl">Judul / Nama Item:</label>
+      <input type="text" id="edit-title" class="input-field text-selectable" style="padding:10px; font-size:12px; margin-bottom:10px;">
+
+      <!-- VERSI MCPE (DROPDOWN KUSTOM) -->
+      <div id="edit-version-wrap" style="margin-bottom:10px; text-align:left;">
+        <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="lbl_version">Versi MCPE*</label>
+        <input type="hidden" id="edit-version-value" value="0.15.10">
+        <button type="button" id="edit-version-picker" class="input-field flex items-center justify-between" onclick="window.openVersionSheet('admin_edit', this)" style="cursor:pointer; padding:9px 10px; font-size:12px; margin:0; text-align:left;">
+          <span id="edit-version-text" style="font-weight:700;">0.15.10</span>
+          <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+      </div>
+
+      <!-- SERVER IP, PORT, NEGARA & DESKRIPSI SINGKAT (HANYA SAAT KATEGORI === Server) -->
+      <div id="edit-server-fields" class="hidden" style="margin-bottom:10px; text-align:left;">
+        <div class="flex" style="gap:8px; margin-bottom:8px;">
+          <div style="flex:2;">
+            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_server_ip_lbl">IP Server*:</label>
+            <input type="text" id="edit-server-ip" class="input-field text-selectable" style="padding:10px; font-size:12px; margin-bottom:0;">
+          </div>
+          <div style="flex:1;">
+            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_server_port_lbl">Port*:</label>
+            <input type="number" id="edit-server-port" class="input-field text-selectable" style="padding:10px; font-size:12px; margin-bottom:0;" placeholder="19132">
+          </div>
+        </div>
+        <div style="margin-bottom:8px;">
+          <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="lbl_server_loc">Negara / Lokasi Server*</label>
+          <input type="hidden" id="edit-server-country-value" value="Indonesia">
+          <button type="button" id="edit-country-picker" class="input-field flex items-center justify-between" onclick="window.openCountrySheet('admin_edit', this)" style="cursor:pointer; padding:9px 10px; font-size:12px; margin:0;">
+            <span id="edit-country-text-wrap" class="flex items-center" style="gap:8px; font-weight:600;">
+              <img src="https://flagcdn.com/id.svg" style="width:20px; height:15px; object-fit:contain; border-radius:2px;"> <span>Indonesia</span>
+            </span>
+            <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div>
+          <label class="form-label" style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:4px;">
+            <span data-i18n="edit_server_short_lbl">Deskripsi Singkat Server (Maks 100 kar):</span>
+            <span id="edit-server-short-desc-counter" style="color:var(--text-muted);">0/100</span>
+          </label>
+          <textarea id="edit-server-short-desc" rows="2" maxlength="100" class="input-field text-selectable" placeholder="Survival, Zombie, dan minigames" style="padding:8px 10px; font-size:12px; min-height:48px; resize:none; margin-bottom:2px;" oninput="window.handleServerShortDescInput(this, 'edit-server-short-desc-counter', 'edit-server-short-desc-err')"></textarea>
+          <div id="edit-server-short-desc-err" class="auth-field-error"></div>
+        </div>
+      </div>
+
+      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_desc_lbl">Deskripsi Item:</label>
+      <textarea id="edit-desc" class="input-field text-selectable" rows="2" style="padding:10px; font-size:12px; margin-bottom:10px;"></textarea>
+
+      <!-- IMAGE URL + DROP/PICK FILE (RINGKASAN PRATINJAU BILA DATA URL) -->
+      <label id="edit-img-url-label" class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_img_url">URL Gambar Preview:</label>
+      <div id="edit-img-dropzone" class="edit-dropzone-box" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleEditDrop(event, 'img', this)">
+        <div id="edit-img-url-row" class="edit-url-input-row">
+          <input type="text" id="edit-img-url" class="input-field text-selectable" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent; box-shadow:none !important;" oninput="window.syncEditMediaFieldDisplay('img')">
+          <button type="button" class="btn btn-secondary edit-pick-btn" onclick="window.triggerDirectFilePick('edit_img', this)" data-i18n="btn_pick_file">Pilih File</button>
+        </div>
+        <div id="edit-img-attachment-card" class="media-attachment-summary hidden">
+          <img id="edit-img-attachment-thumb" src="" alt="" class="media-attach-thumb">
+          <div id="edit-img-attachment-info" class="media-attach-info"></div>
+          <div class="media-attach-actions">
+            <button type="button" class="btn btn-secondary media-attach-btn" onclick="window.triggerDirectFilePick('edit_img', this)" data-i18n="btn_replace">Ganti</button>
+            <button type="button" class="btn btn-danger media-attach-btn" onclick="window.clearEditAttachment('img')" data-i18n="btn_remove">Hapus</button>
+          </div>
+        </div>
+        <input type="file" id="edit-file-img" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="window.handleEditFileSelect(event, 'img')">
+      </div>
+
+      <!-- FILE URL + DROP/PICK FILE (RINGKASAN NAMA & UKURAN BILA DATA URL) -->
+      <div id="edit-file-url-group" style="margin-bottom:14px;">
+        <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_file_url">URL File Download:</label>
+        <div id="edit-file-dropzone" class="edit-dropzone-box" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleEditDrop(event, 'file', this)">
+          <div id="edit-file-url-row" class="edit-url-input-row">
+            <input type="text" id="edit-file-url" class="input-field text-selectable" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent; box-shadow:none !important;" oninput="window.onEditFileUrlInput(this.value, 'admin_edit'); window.syncEditMediaFieldDisplay('file');">
+            <button type="button" class="btn btn-secondary edit-pick-btn" onclick="window.triggerDirectFilePick('edit_file', this)" data-i18n="btn_pick_file">Pilih File</button>
+          </div>
+          <div id="edit-file-attachment-card" class="media-attachment-summary hidden">
+            <div class="media-attach-icon"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+            <div id="edit-file-attachment-info" class="media-attach-info"></div>
+            <div class="media-attach-actions">
+              <button type="button" class="btn btn-secondary media-attach-btn" onclick="window.triggerDirectFilePick('edit_file', this)" data-i18n="btn_replace">Ganti</button>
+              <button type="button" class="btn btn-danger media-attach-btn" onclick="window.clearEditAttachment('file')" data-i18n="btn_remove">Hapus</button>
+            </div>
+          </div>
+          <input type="file" id="edit-file-doc" class="hidden" onchange="window.handleEditFileSelect(event, 'file')">
+        </div>
+        <div class="flex" style="gap:8px; align-items:flex-end;">
+          <div style="flex:2; min-width:0;">
+            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_file_name_lbl">Nama File Asli:</label>
+            <input type="text" id="edit-file-name" class="input-field text-selectable" placeholder="contoh: MyMod.js" style="padding:9px 10px; font-size:12px; margin:0;" oninput="window.syncEditMediaFieldDisplay('file')">
+          </div>
+          <div style="flex:1; min-width:96px;">
+            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_file_ext_lbl">Ekstensi:</label>
+            <input type="hidden" id="edit-file-ext-value" value="">
+            <button type="button" class="input-field flex items-center justify-between" onclick="window.openFileExtSheet('admin_edit', this)" style="cursor:pointer; padding:9px 10px; font-size:12px; margin:0;">
+              <span id="edit-file-ext-text" style="font-weight:700;">Auto</span>
+              <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex" style="gap:10px;">
+        <button type="button" class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-edit-admin')" data-i18n="cancel">Batal</button>
+        <button type="button" id="btn-save-admin-edit" class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveAdminEdit()" data-i18n="save_update">Simpan Perubahan</button>
+      </div>
+    </div>
+
+    <!-- DIALOG LINK DOWNLOAD BERMASALAH (NON-404 REDIRECT) -->
+    <div id="dialog-dead-link" class="dialog-box" style="max-width: 400px;">
+      <h3 class="text-danger font-bold" style="margin-bottom: 10px;">Link Bermasalah</h3>
+      <p id="dialog-dead-link-msg" style="color:var(--text-main); font-size:13.5px; margin-bottom:16px; line-height:1.5;">
+        Link download item ini sedang bermasalah. Admin sudah diberi tahu.
+      </p>
+      <input type="hidden" id="dialog-dead-link-item-id">
+      <div class="flex" style="gap:10px;">
+        <button type="button" class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-dead-link')" data-i18n="btn_close">Tutup</button>
+        <button type="button" id="btn-dialog-dead-link-report" class="btn btn-primary" style="flex:1; padding:10px; font-size:12px;" onclick="window.reportDeadLinkFromDialog()">Laporkan Link Mati</button>
+      </div>
+    </div>
+
+    <!-- DIALOG EDIT LINK OLEH PEMILIK ITEM (TANPA HAPUS & UPLOAD ULANG) -->
+    <div id="dialog-owner-edit-link" class="dialog-box" style="max-width: 430px;">
+      <h3 class="text-primary font-bold" style="margin-bottom: 6px;">Perbarui Link Item</h3>
+      <p id="owner-edit-item-title" style="font-size:12px; color:var(--text-muted); margin-bottom:12px; font-weight:600;"></p>
+      <input type="hidden" id="owner-edit-item-id">
+      <input type="hidden" id="owner-edit-item-status">
+
+      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL File Download Baru (Hosting Permanen)*:</label>
+      <input type="url" id="owner-edit-file-url" class="input-field text-selectable" placeholder="https://mediafire.com/... atau files.catbox.moe/..." style="padding:10px; font-size:12px; margin-bottom:10px;" oninput="window.onEditFileUrlInput(this.value, 'owner_edit')">
+
+      <div class="flex" style="gap:8px; margin-bottom:10px;">
+        <div style="flex:2; min-width:0;">
+          <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Nama File Asli:</label>
+          <input type="text" id="owner-edit-file-name" class="input-field text-selectable" placeholder="contoh: ScriptMod.js" style="padding:9px 10px; font-size:12px; margin:0;">
+        </div>
+        <div style="flex:1; min-width:96px;">
+          <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Ekstensi:</label>
+          <input type="hidden" id="owner-edit-file-ext-value" value="">
+          <div class="input-field flex items-center justify-between" onclick="window.openFileExtSheet('owner_edit')" style="cursor:pointer; padding:9px 10px; font-size:12px; margin:0;">
+            <span id="owner-edit-file-ext-text" style="font-weight:700;">Auto</span>
+            <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL Gambar Preview (Opsional):</label>
+      <input type="url" id="owner-edit-img-url" class="input-field text-selectable" placeholder="https://..." style="padding:10px; font-size:12px; margin-bottom:8px;">
+
+      <p style="font-size:11px; color:var(--text-muted); text-align:left; margin-bottom:14px; line-height:1.4;">
+        Gunakan hosting permanen seperti MediaFire, Google Drive, Catbox permanen (files.catbox.moe), atau GitHub. Link hosting sementara (tmpfiles, litterbox, gofile, dll) akan ditolak otomatis.
+      </p>
+      <div class="flex" style="gap:10px;">
+        <button type="button" class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-owner-edit-link')" data-i18n="cancel">Batal</button>
+        <button type="button" id="btn-save-owner-link" class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveOwnerLinkEdit()">Simpan Link</button>
+      </div>
+    </div>
+
+    <!-- DIALOG FORM LAPOR BUG / FEEDBACK -->
+    <div id="dialog-feedback" class="dialog-box">
+      <h3 class="text-primary font-bold" style="margin-bottom: 15px;" data-i18n="nav_help">Lapor Bug / Feedback</h3>
+      <input type="text" id="feedback-title" class="input-field text-selectable" placeholder="Judul singkat masalah...">
+      <textarea id="feedback-desc" class="input-field text-selectable" rows="4" placeholder="Jelaskan detail bug atau kendala yang dialami..."></textarea>
+      
+      <label style="background:var(--bg-elevated); color:var(--text-main); padding:10px; cursor:pointer; font-size:12px; display:flex; align-items:center; gap:6px; border-radius:8px; border:1px solid var(--border-color); margin-bottom:12px; justify-content: center; font-weight: 600;">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+          Lampirkan Screenshot (Opsional)
+          <input type="file" id="feedback-img" accept="image/*" class="hidden" onchange="window.handleFeedbackImage(event)">
+      </label>
+      <img id="feedback-img-preview" style="max-width:100%; max-height:140px; display:none; margin-bottom:15px; border-radius:8px; object-fit:contain; border:1px solid var(--border-color);">
+      
+      <div class="flex" style="gap:10px;">
+        <button class="btn btn-secondary" style="flex:1;" onclick="window.closeDialog('dialog-feedback')" data-i18n="cancel">Batal</button>
+        <button class="btn btn-primary" style="flex:1;" id="btn-submit-feedback" onclick="window.submitFeedback()">Kirim Laporan</button>
+      </div>
+      <div class="feedback-email-fallback">
+        <div class="feedback-email-label">Atau kirim langsung ke email</div>
+        <div class="feedback-email-address">cs.stecymaster@gmail.com</div>
+        <div class="feedback-email-actions">
+          <button type="button" id="btn-copy-feedback-email" class="btn btn-secondary feedback-email-btn" onclick="window.copyFeedbackEmail()">
+            <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="copy-feedback-email-label">Salin Email</span>
+          </button>
+          <a href="mailto:cs.stecymaster@gmail.com?subject=Feedback%20%2F%20Lapor%20Bug%20StecyMaster" class="btn btn-secondary feedback-email-btn">
+            <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+            <span>Buka Email</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- DIALOG SELAMAT KLAIM BADGE -->
+    <div id="dialog-badge-congrats" class="dialog-box" style="max-width: 370px;">
+      <div id="badge-congrats-preview" style="display:flex; justify-content:center; margin:6px 0 14px;"></div>
+      <h3 id="badge-congrats-title" class="text-primary font-bold" style="margin-bottom: 6px;">Badge Terbuka!</h3>
+      <p id="badge-congrats-msg" style="color:var(--text-main); font-size:13px; margin-bottom:18px; line-height:1.45;"></p>
+      <div class="flex" style="gap:10px;">
+        <button type="button" class="btn btn-secondary" style="flex:1; min-height:42px;" onclick="window.closeDialog('dialog-badge-congrats')" data-i18n="btn_close">Tutup</button>
+        <button type="button" id="btn-congrats-equip" class="btn btn-primary" style="flex:1; min-height:42px;">Pakai Sekarang</button>
+      </div>
+    </div>
+
+    <!-- DIALOG AKUN GOOGLE BELUM TERDAFTAR (MODE MASUK) -->
+    <div id="dialog-google-unregistered" class="dialog-box" style="max-width: 390px;">
+      <h3 class="text-primary font-bold" style="margin-bottom: 10px;">Akun Google Belum Terdaftar</h3>
+      <p style="color:var(--text-main); font-size:13px; margin-bottom:18px; line-height:1.5;">
+        Akun Google ini belum terdaftar di StecyMaster. Ingin mendaftar dan membuat username sekarang?
+      </p>
+      <div class="flex" style="gap:10px;">
+        <button type="button" id="btn-google-unreg-cancel" class="btn btn-secondary" style="flex:1; min-height:42px;" onclick="window.cancelUnregisteredGoogleLogin()" data-i18n="cancel">Batal</button>
+        <button type="button" id="btn-google-unreg-register" class="btn btn-primary" style="flex:1; min-height:42px;" onclick="window.proceedRegisterFromGoogleModal()">Daftar Sekarang</button>
+      </div>
+    </div>
+
+    <!-- DIALOG ADMIN: BANNED USER -->
+    <div id="dialog-admin-ban" class="dialog-box" style="max-width: 410px; text-align:left;">
+      <h3 class="text-danger font-bold" style="margin-bottom: 4px; text-align:center;">Blokir Akun</h3>
+      <p id="admin-ban-modal-user" style="font-size:12px; color:var(--text-muted); margin-bottom:12px; text-align:center; font-weight:600;"></p>
+      <input type="hidden" id="admin-ban-target-uid">
+      <label class="form-label" style="font-size:11.5px; display:block; margin-bottom:6px;">Durasi Blokir:</label>
+      <div class="admin-ban-duration-grid" id="admin-ban-duration-grid">
+        <button type="button" class="admin-dur-btn active" data-days="1" onclick="window.selectBanDuration(1, this)">1 Hari</button>
+        <button type="button" class="admin-dur-btn" data-days="7" onclick="window.selectBanDuration(7, this)">7 Hari</button>
+        <button type="button" class="admin-dur-btn" data-days="30" onclick="window.selectBanDuration(30, this)">30 Hari</button>
+        <button type="button" class="admin-dur-btn" data-days="0" onclick="window.selectBanDuration(0, this)">Permanen</button>
+      </div>
+      <label class="form-label" style="font-size:11.5px; display:block; margin:10px 0 4px;">Alasan Blokir*:</label>
+      <textarea id="admin-ban-reason" rows="3" class="input-field text-selectable" placeholder="Contoh: Spam atau melanggar aturan komunitas..." style="margin-bottom:14px;"></textarea>
+      <div class="flex" style="gap:10px;">
+        <button type="button" class="btn btn-secondary" style="flex:1; min-height:42px;" onclick="window.closeDialog('dialog-admin-ban')" data-i18n="cancel">Batal</button>
+        <button type="button" id="btn-confirm-admin-ban" class="btn btn-danger" style="flex:1; min-height:42px;" onclick="window.submitAdminBanUser()">Blokir Akun</button>
+      </div>
+    </div>
+
+    <!-- DIALOG ADMIN: HAPUS TOTAL AKUN -->
+    <div id="dialog-admin-delete-user" class="dialog-box" style="max-width: 420px; text-align:left;">
+      <h3 class="text-danger font-bold" style="margin-bottom: 6px; text-align:center;">Hapus Total Akun</h3>
+      <p id="admin-del-modal-desc" style="font-size:12.5px; color:var(--text-main); margin-bottom:10px; line-height:1.45;"></p>
+      <input type="hidden" id="admin-del-target-uid">
+      <input type="hidden" id="admin-del-target-username">
+      <label class="form-label" style="font-size:11.5px; display:block; margin-bottom:6px;">Aksi untuk item milik akun ini:</label>
+      <div class="admin-sort-segmented" style="margin-bottom:12px;">
+        <button type="button" id="admin-del-opt-anon" class="admin-sort-seg-btn active" onclick="window.selectDeleteItemsMode('anonymize')">Ubah "Akun dihapus"</button>
+        <button type="button" id="admin-del-opt-purge" class="admin-sort-seg-btn" onclick="window.selectDeleteItemsMode('delete')">Hapus Semua Item</button>
+      </div>
+      <label class="form-label" style="font-size:11.5px; display:block; margin-bottom:4px;">Ketik username persis untuk konfirmasi:</label>
+      <input type="text" id="admin-del-confirm-input" class="input-field text-selectable" placeholder="Ketik username..." style="margin-bottom:14px;">
+      <div class="flex" style="gap:10px;">
+        <button type="button" class="btn btn-secondary" style="flex:1; min-height:42px;" onclick="window.closeDialog('dialog-admin-delete-user')" data-i18n="cancel">Batal</button>
+        <button type="button" id="btn-confirm-admin-del" class="btn btn-danger" style="flex:1; min-height:42px;" onclick="window.submitAdminDeleteUser()">Hapus Permanen</button>
+      </div>
+    </div>
+  </div>
+
+    <!-- NESTED DIALOG LAYER (DI ATAS MODAL, Z-INDEX 500) -->
+  <div id="nestedDialogLayer" class="nested-dialog-layer hidden" role="presentation">
+    <div class="dialog-overlay" onclick="window.closeTopDialog()"></div>
+    <div id="dialog-alert" class="dialog-box">
+      <h3 id="dialog-alert-title" class="text-primary font-bold" style="margin-bottom: 10px;" data-i18n="info">Informasi</h3>
+      <p id="dialog-alert-msg" style="color:var(--text-main); font-size:14px; margin-bottom:20px; line-height:1.4;"></p>
+      <div class="flex" style="justify-content:center;">
+        <button class="btn btn-primary" onclick="window.closeDialog('dialog-alert')" style="width:120px;" data-i18n="ok">Oke</button>
+      </div>
+    </div>
+    <div id="dialog-confirm" class="dialog-box">
+      <h3 id="dialog-confirm-title" class="text-primary font-bold" style="margin-bottom: 10px;" data-i18n="confirm">Konfirmasi</h3>
+      <p id="dialog-confirm-msg" style="color:var(--text-main); font-size:14px; margin-bottom:20px; line-height:1.4;"></p>
+      <div class="flex" style="gap:10px;">
+        <button class="btn btn-secondary" style="flex:1;" onclick="window.closeDialog('dialog-confirm')" data-i18n="cancel">Batal</button>
+        <button class="btn btn-danger" style="flex:1;" id="btn-dialog-confirm" data-i18n="sure">Ya, Lanjutkan</button>
+      </div>
+    </div>
+    <!-- CROPPER MODAL -->
+    <div id="dialog-cropper" class="dialog-box" style="width:95%; max-width: 600px; padding:15px;">
+       <h3 class="font-bold text-main" style="margin-bottom:10px;" data-i18n="crop_banner">Crop Banner Server</h3>
+       <p style="font-size:11px; color:var(--text-muted); margin-bottom:15px;" data-i18n="crop_desc">Sesuaikan area terang (Rasio 468x60).</p>
+       <div style="width: 100%; height: 250px; background: #000; overflow:hidden;">
+           <img id="cropper-image" src="" style="max-width: 100%; display:block;">
+       </div>
+       <div class="flex" style="gap:10px; margin-top:15px;">
+           <button class="btn btn-secondary" style="flex:1;" onclick="window.cancelCrop()" data-i18n="cancel">Batal</button>
+           <button class="btn btn-primary" style="flex:1;" onclick="window.confirmCrop()" data-i18n="crop_save">Crop & Simpan</button>
+       </div>
+    </div>
+  </div>
+
+  <div id="bottom-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeBottomSheet()">
+    <div id="bottom-sheet" class="bottom-sheet" onclick="event.stopPropagation()">
+      <div style="width:40px; height:5px; background:var(--border-color); border-radius:3px; margin:0 auto 20px;"></div>
+      <h3 id="sheet-title" class="font-bold text-main" style="margin-bottom:15px; font-size:18px;" data-i18n="select_option">Pilih Opsi</h3>
+      <div id="sheet-options" style="display:flex; flex-direction:column;"></div>
+    </div>
+  </div>
+
+  <!-- HALF-SCREEN IN-APP FILE PICKER BOTTOM SHEET -->
+  <div id="file-picker-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeHalfFilePicker()">
+    <div class="bottom-sheet" style="max-height: 55vh; min-height: 42vh; border-top: 2px solid var(--primary);" onclick="event.stopPropagation()">
+      <div style="width:42px; height:5px; background:var(--border-color); border-radius:3px; margin:0 auto 14px;"></div>
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+        <h3 id="half-picker-title" class="font-bold text-main" style="font-size:16px;">Pilih File dari Perangkat</h3>
+        <button type="button" class="icon-btn" aria-label="Tutup" onclick="window.closeHalfFilePicker()">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <p id="half-picker-rule" style="font-size:12px; color:var(--text-muted); margin-bottom:14px; line-height:1.45;"></p>
+      <div id="half-picker-drop-box" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleHalfPickerDrop(event)" style="border:2px dashed var(--border-color); border-radius:12px; padding:22px 16px; text-align:center; background:var(--bg-elevated); margin-bottom:14px; cursor:pointer;" onclick="window.triggerNativeHalfPickerInput()">
+        <svg class="icon" style="width:32px !important; height:32px !important; color:var(--primary); margin:0 auto 8px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+        <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:4px;">Ketuk di sini atau Drop File</div>
+        <div id="half-picker-selected-name" style="font-size:11px; color:var(--text-muted);">Data form Anda tetap tersimpan aman di latar belakang</div>
+      </div>
+      <div class="flex" style="gap:10px;">
+        <button type="button" class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeHalfFilePicker()" data-i18n="btn_close">Tutup</button>
+        <button type="button" class="btn btn-primary" style="flex:1; padding:10px; font-size:12px;" onclick="window.triggerNativeHalfPickerInput()" data-i18n="btn_open_picker">Buka Pemilih File</button>
+      </div>
+    </div>
+  </div>
+
   <!-- IN-APP FULL-SCREEN IMAGE LIGHTBOX (ADMIN PREVIEW & SCREENSHOTS) -->
   <div id="image-lightbox-overlay" class="lightbox-overlay hidden" role="dialog" aria-modal="true" aria-label="Preview Gambar" onclick="window.handleLightboxBackdropClick(event)">
     <div class="lightbox-topbar" onclick="event.stopPropagation()">
@@ -1649,6 +1744,24 @@
     <div class="lightbox-hint" onclick="event.stopPropagation()">Cubit / ketuk dua kali untuk zoom &bull; Ketuk luar gambar untuk tutup</div>
   </div>
 
-  <script type="module" src="app.js?v=35"></script>
+  <!-- GLOBAL FRIENDLY TOAST CONTAINER -->
+  <div id="app-toast-container" class="app-toast-container" aria-live="polite"></div>
+
+  <!-- GLOBAL THIN TOP LOADING PROGRESS BAR -->
+  <div id="global-top-progress" class="global-top-progress" aria-hidden="true">
+    <div id="global-top-progress-bar" class="global-top-progress-bar"></div>
+  </div>
+
+  <!-- SPLASH SCREEN FIXED OVERLAY (ZERO JITTER) -->
+  <div id="screen-splash" class="splash-container">
+    <div class="splash-brand-wrap">
+      <img src="https://files.catbox.moe/f7cz1u.png" alt="Logo Ikon StecyMaster Forum" class="logo-img-header" width="52" height="52" style="width:52px; height:52px; object-fit:contain; border-radius:8px; transform: rotate(-12deg);">
+      <img src="https://files.catbox.moe/afblza.png" alt="Teks Logo StecyMaster Forum" class="logo-img-header" width="180" height="32" style="height:32px; width:auto; object-fit:contain; filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.4));">
+    </div>
+    <div class="loader"></div>
+    <p id="splash-status-text" style="color: var(--text-muted); margin-top: 18px; font-size: 13px; font-weight: 600;">Memeriksa sesi akun...</p>
+  </div>
+
+  <script type="module" src="app.js?v=36"></script>
 </body>
 </html>
