@@ -1,7 +1,8 @@
 // File: api/admin-user.js
 // Endpoint serverless Vercel untuk aksi privilese tinggi Admin (Banned / Unban / Hapus Total Akun Firebase Auth).
+// Memverifikasi ID token pemanggil dan keberadaannya di /admins.
 // Menggunakan Firebase Admin SDK bila FIREBASE_SERVICE_ACCOUNT tersedia di Environment Variables Vercel.
-// Jika belum dikonfigurasi, mengembalikan { ok: false, configured: false } agar klien tetap bisa menjalankan fallback RTDB.
+// Bila belum dikonfigurasi, mengembalikan { ok: false, configured: false } agar klien tetap menyelesaikan pembersihan RTDB.
 
 const FIREBASE_DB_URL =
   process.env.FIREBASE_DATABASE_URL ||
@@ -13,6 +14,26 @@ function sendJson(res, status, payload) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   return res.status(status).send(JSON.stringify(payload));
+}
+
+function parseServiceAccount(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return null;
+  let parsed = null;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    try {
+      const decoded = Buffer.from(trimmed, 'base64').toString('utf8');
+      parsed = JSON.parse(decoded);
+    } catch {
+      return null;
+    }
+  }
+  if (parsed && typeof parsed.private_key === 'string') {
+    parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+  }
+  return parsed;
 }
 
 async function verifyCallerIsAdmin(idToken) {
@@ -66,7 +87,7 @@ export default async function handler(req, res) {
     const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const callerUid = await verifyCallerIsAdmin(idToken);
     if (!callerUid) {
-      return sendJson(res, 401, { ok: false, error: 'Akses ditolak: hanya Admin terverifikasi.' });
+      return sendJson(res, 401, { ok: false, error: 'Akses ditolak: hanya Admin terverifikasi di /admins.' });
     }
 
     let body = {};
@@ -88,8 +109,8 @@ export default async function handler(req, res) {
       return sendJson(res, 403, { ok: false, error: 'Tidak dapat memblokir atau menghapus akun Admin lain.' });
     }
 
-    const rawSa = process.env.FIREBASE_SERVICE_ACCOUNT || '';
-    if (!rawSa) {
+    const serviceAccount = parseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT || '');
+    if (!serviceAccount) {
       return sendJson(res, 501, {
         ok: false,
         configured: false,
@@ -109,7 +130,6 @@ export default async function handler(req, res) {
     }
 
     if (!adminSdk.apps.length) {
-      const serviceAccount = JSON.parse(rawSa);
       adminSdk.initializeApp({
         credential: adminSdk.credential.cert(serviceAccount),
         databaseURL: FIREBASE_DB_URL
@@ -119,16 +139,22 @@ export default async function handler(req, res) {
     if (action === 'ban') {
       await adminSdk.auth().updateUser(targetUid, { disabled: true });
       await adminSdk.auth().revokeRefreshTokens(targetUid);
-      return sendJson(res, 200, { ok: true, action: 'ban', targetUid });
+      return sendJson(res, 200, { ok: true, configured: true, action: 'ban', targetUid });
     }
     if (action === 'unban') {
       await adminSdk.auth().updateUser(targetUid, { disabled: false });
-      return sendJson(res, 200, { ok: true, action: 'unban', targetUid });
+      return sendJson(res, 200, { ok: true, configured: true, action: 'unban', targetUid });
     }
     if (action === 'delete') {
-      await adminSdk.auth().revokeRefreshTokens(targetUid).catch(() => {});
-      await adminSdk.auth().deleteUser(targetUid);
-      return sendJson(res, 200, { ok: true, action: 'delete', targetUid });
+      try {
+        await adminSdk.auth().revokeRefreshTokens(targetUid);
+      } catch {}
+      try {
+        await adminSdk.auth().deleteUser(targetUid);
+      } catch (delErr) {
+        if (delErr?.code !== 'auth/user-not-found') throw delErr;
+      }
+      return sendJson(res, 200, { ok: true, configured: true, action: 'delete', targetUid });
     }
 
     return sendJson(res, 400, { ok: false, error: 'Aksi tidak dikenal.' });
