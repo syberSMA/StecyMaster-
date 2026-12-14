@@ -92,7 +92,7 @@
   <link rel="preconnect" href="https://files.catbox.moe">
   <link rel="preconnect" href="https://flagcdn.com">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=24">
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
 </head>
@@ -116,6 +116,11 @@
   <div id="web-offline-banner" class="offline-strip-banner hidden" role="status" aria-live="polite">
     <svg class="icon icon-sm" style="width:15px !important; height:15px !important; flex-shrink:0;" viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
     <span id="web-offline-banner-text">Koneksi terputus • Menampilkan data tersimpan...</span>
+  </div>
+  <!-- THIN NON-BLOCKING AUTH / PROFILE SYNC RETRY BANNER -->
+  <div id="auth-retry-banner" class="offline-strip-banner hidden" role="status" aria-live="polite">
+    <span id="auth-retry-banner-text">Menyambungkan profil akun...</span>
+    <button type="button" class="btn btn-secondary" style="width:auto; padding:3px 9px; font-size:11px; min-height:26px;" onclick="window.retryAuthProfileSync()">Coba Lagi</button>
   </div>
   
   
@@ -352,7 +357,7 @@
     <div class="profile-left-col">
     <div class="profile-header-new">
       <input type="file" id="profile-upload" accept="image/jpeg, image/png, image/webp" class="hidden" onchange="window.handleProfileUpload(event)">
-      <div class="avatar-container skeleton" style="border:none;">
+      <div id="profile-avatar-container" class="avatar-container skeleton" style="border:none;">
         <img id="profile-img" src="" alt="Avatar" class="profile-img lazy-img" style="border: 2px solid var(--primary);" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
         <div class="camera-btn" onclick="document.getElementById('profile-upload').click()">
             <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
@@ -370,6 +375,10 @@
        <div class="stat-box">
            <svg viewBox="0 0 24 24"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
            <div class="val" id="stat-upload">0</div><div class="lbl" data-i18n="total_up">Total Upload</div>
+       </div>
+       <div class="stat-box">
+           <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="7 10 12 15 17 10" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+           <div class="val" id="stat-download">0</div><div class="lbl" data-i18n="total_dl">Total Download</div>
        </div>
     </div>
 
@@ -402,6 +411,15 @@
           <div id="profile-badge-expanded-inner" class="badge-expanded-inner"></div>
         </div>
       </div>
+    </div>
+
+    <!-- ITEM UNGGULAN / DISEMATKAN (PERK TINGKAT 2 & 3) -->
+    <div id="profile-pinned-section" class="profile-pinned-section hidden">
+      <div class="profile-pinned-header">
+        <span class="profile-pinned-title" data-i18n="pinned_title">Item Unggulan</span>
+        <span id="profile-pinned-count" class="profile-pinned-count">0/1</span>
+      </div>
+      <div id="profile-pinned-list" class="profile-pinned-list"></div>
     </div>
 
     <!-- PENGATURAN AKUN MENU LIST -->
@@ -961,6 +979,46 @@
                 <input type="number" id="admin-tier3-input" class="input-field" min="1" max="1000" value="30" style="margin-bottom:0;">
               </div>
               <button type="button" id="btn-save-badge-tiers" class="btn btn-primary" style="min-height:42px; margin-top:4px;" onclick="window.saveBadgeTierThresholds()">Simpan Pengaturan Tingkat</button>
+
+            <div class="admin-recalc-divider">
+              <h4 class="admin-card-title" style="font-size:13.5px; margin-bottom:4px;">Keuntungan Badge (config/badgePerks)</h4>
+              <p class="admin-card-desc" style="margin-bottom:10px;">Atur batas keuntungan nyata tiap tingkat badge yang ditegakkan oleh aturan RTDB.</p>
+              <div class="admin-perks-grid">
+                <div class="admin-field-row">
+                  <label for="perk-base-comment" class="admin-field-label">Komentar Dasar (kar)</label>
+                  <input type="number" id="perk-base-comment" class="input-field" min="40" max="500" value="160" style="margin-bottom:0;">
+                </div>
+                <div class="admin-field-row">
+                  <label for="perk-t1-comment" class="admin-field-label">Komentar T1 (kar)</label>
+                  <input type="number" id="perk-t1-comment" class="input-field" min="100" max="1000" value="300" style="margin-bottom:0;">
+                </div>
+                <div class="admin-field-row">
+                  <label for="perk-base-uname" class="admin-field-label">Ganti Nama Dasar / bln</label>
+                  <input type="number" id="perk-base-uname" class="input-field" min="1" max="10" value="1" style="margin-bottom:0;">
+                </div>
+                <div class="admin-field-row">
+                  <label for="perk-t1-uname" class="admin-field-label">Ganti Nama T1 / bln</label>
+                  <input type="number" id="perk-t1-uname" class="input-field" min="1" max="20" value="2" style="margin-bottom:0;">
+                </div>
+                <div class="admin-field-row">
+                  <label for="perk-base-upload" class="admin-field-label">Upload Dasar / hari</label>
+                  <input type="number" id="perk-base-upload" class="input-field" min="1" max="100" value="5" style="margin-bottom:0;">
+                </div>
+                <div class="admin-field-row">
+                  <label for="perk-t2-upload" class="admin-field-label">Upload T2 / hari</label>
+                  <input type="number" id="perk-t2-upload" class="input-field" min="1" max="200" value="15" style="margin-bottom:0;">
+                </div>
+                <div class="admin-field-row">
+                  <label for="perk-t2-pin" class="admin-field-label">Maks Unggulan T2</label>
+                  <input type="number" id="perk-t2-pin" class="input-field" min="1" max="5" value="1" style="margin-bottom:0;">
+                </div>
+                <div class="admin-field-row">
+                  <label for="perk-t3-pin" class="admin-field-label">Maks Unggulan T3</label>
+                  <input type="number" id="perk-t3-pin" class="input-field" min="1" max="10" value="3" style="margin-bottom:0;">
+                </div>
+              </div>
+              <button type="button" id="btn-save-badge-perks" class="btn btn-primary" style="min-height:42px; margin-top:10px;" onclick="window.saveBadgePerksConfig()">Simpan Pengaturan Keuntungan</button>
+            </div>
             </div>
 
             <div class="admin-recalc-divider">
@@ -1018,6 +1076,145 @@
         <p style="text-align:center; color:var(--text-muted); font-size:13px; padding:30px 10px;">Belum ada aktivitas unduhan.</p>
       </div>
     </div>
+  </div>
+
+  <!-- HALAMAN BACA ARTIKEL / BERITA (CARD HEADER, ISI, AKSI & KOMENTAR) -->
+  <div id="screen-article-container" class="app-container screen hidden article-reader-screen">
+    <div class="article-reader-shell">
+      <div class="article-reader-topbar">
+        <button type="button" class="header-btn" aria-label="Kembali" onclick="window.closeArticleReader()">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
+        <div class="article-reader-topbar-title">Artikel &amp; Berita</div>
+        <div style="width:44px;"></div>
+      </div>
+
+      <!-- a) KARTU HEADER ARTIKEL -->
+      <div class="article-header-card">
+        <div class="article-hero-wrap">
+          <img id="article-reader-img" src="" alt="Sampul Artikel" class="article-hero-img">
+        </div>
+        <div class="article-header-body">
+          <span class="card-meta cat-badge cat-artikel" style="margin-bottom:8px;">Artikel &amp; Berita MCPE</span>
+          <h1 id="article-reader-title" class="article-hero-title text-selectable"></h1>
+          <div id="article-reader-meta" class="article-meta-row"></div>
+        </div>
+      </div>
+
+      <!-- b) KARTU ISI ARTIKEL -->
+      <div class="article-body-card">
+        <div id="article-reader-body" class="article-prose text-selectable"></div>
+        <div id="article-reader-source-wrap" class="article-source-box">
+          <div style="font-weight:700; color:var(--text-main); margin-bottom:4px;">Sumber Referensi:</div>
+          <a id="article-reader-source-link" href="#" target="_blank" rel="noopener noreferrer" class="article-source-link"></a>
+        </div>
+      </div>
+
+      <!-- c) KARTU AKSI -->
+      <div class="article-actions-card">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="window.shareCurrentArticle()">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>Bagikan</span>
+        </button>
+        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="window.closeArticleReader()">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          <span>Kembali</span>
+        </button>
+      </div>
+
+      <!-- d) KARTU KOMENTAR ARTIKEL -->
+      <div class="article-comments-card">
+        <h3 class="detail-section-title" style="font-size:17px; margin-bottom:10px;">Komentar Artikel</h3>
+        <div id="article-comment-form-wrap">
+          <div id="article-comment-reply-banner" class="comment-reply-banner hidden" role="status">
+            <span id="article-comment-reply-banner-text" class="comment-reply-banner-text">Membalas @user</span>
+            <button type="button" class="comment-reply-cancel-btn" aria-label="Batal membalas" onclick="window.cancelArticleReplyComment()">
+              <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <textarea id="article-comment-input" rows="2" class="comment-textarea text-selectable" placeholder="Tulis komentar tentang artikel ini..." maxlength="160" oninput="window.updateCommentCounter('article-comment-input', 'article-comment-counter')"></textarea>
+          <div class="flex justify-between items-center" style="margin-top:6px;">
+            <span id="article-comment-counter" style="font-size:11px; color:var(--text-muted);">0/160</span>
+            <button type="button" class="btn-send-comment" onclick="window.postArticleComment()" title="Kirim">
+              <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="article-comment-login-prompt" class="hidden" style="text-align:center; padding:12px; background:var(--bg-elevated); border-radius:6px; border:1px solid var(--border-color); margin-bottom:10px;">
+          <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Silakan masuk untuk memberikan komentar.</p>
+          <button type="button" class="btn btn-primary" style="width:auto; padding:7px 16px; font-size:12px;" onclick="window.closeArticleReader(); window.switchScreen('screen-login');">Masuk / Daftar</button>
+        </div>
+        <div id="article-comments-list" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DETAIL ITEM -->
+  <div id="screen-detail-container" class="app-container screen hidden detail-item-screen">
+        <div class="detail-header-img-wrapper skeleton">
+             <button class="detail-close-btn" onclick="window.closeDetail()">
+                 <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+             </button>
+             <img id="detail-img" src="" class="lazy-img" alt="" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
+        </div>
+        <div class="detail-content-area">
+            <h2 id="detail-title" class="font-bold text-main text-selectable" style="font-size: 22px; margin-bottom: 12px;">Judul</h2>
+
+            <!-- KARTU KREATOR (KOMPONEN BERSAMA) & KATEGORI -->
+            <div id="detail-creator-card-slot"></div>
+            <div class="detail-badges-strip">
+                <span id="detail-category" class="card-meta">Kategori</span>
+                <span id="detail-version" class="card-meta detail-version-badge">Versi</span>
+                <span id="detail-download-count-badge" class="dl-count-pill hidden" data-dl-count-item-id="">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span id="detail-download-count-text">0</span>
+                </span>
+                <span id="detail-autopub-badge" class="badge-autopub hidden">Terbit otomatis</span>
+            </div>
+
+            <!-- CARD DESKRIPSI + TRANSLATE -->
+            <div class="detail-desc-card">
+                <div class="detail-desc-header">
+                    <h4 class="detail-section-title" data-i18n="description">Deskripsi</h4>
+                    <button type="button" id="btn-translate-desc" class="detail-translate-btn" onclick="window.translateDesc()">
+                        <svg class="icon" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>
+                        <span id="text-translate-desc">Translate</span>
+                    </button>
+                </div>
+                <p id="detail-desc" class="detail-desc-text text-selectable"></p>
+            </div>
+
+            <div id="detail-action-container" style="margin-bottom: 18px;"></div>
+
+            <!-- KOMENTAR (PADAT & HEMAT RUANG) -->
+            <div class="comments-section">
+                <h3 class="detail-section-title" style="font-size: 17px; margin-bottom: 10px;" data-i18n="comments">Komentar</h3>
+                <div id="comment-form-container">
+                    <div id="comment-reply-banner" class="comment-reply-banner hidden" role="status">
+                        <span id="comment-reply-banner-text" class="comment-reply-banner-text">Membalas @user</span>
+                        <button type="button" class="comment-reply-cancel-btn" aria-label="Batal membalas" onclick="window.cancelReplyComment()">
+                            <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
+                    </div>
+                    <div class="comment-input-area">
+                        <textarea id="new-comment-text" rows="2" class="comment-textarea text-selectable" data-i18n="comment_placeholder" placeholder="Tulis komentar..." maxlength="160" oninput="window.updateCommentCounter('new-comment-text', 'new-comment-counter')"></textarea>
+                        <div class="flex justify-between items-center" style="margin-top:6px;">
+                            <span id="new-comment-counter" class="char-counter" style="font-size: 11px; color: var(--text-muted);">0/160</span>
+                            <button type="button" class="btn-send-comment" onclick="window.postComment()" title="Kirim">
+                                <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div id="comment-login-prompt" class="hidden" style="text-align:center; padding:15px; background:var(--bg-elevated); border-radius:8px; margin-bottom:20px; border:1px solid var(--border-color);">
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:10px;" data-i18n="login_comment_prompt">Silakan masuk untuk memberikan komentar.</p>
+                    <button class="btn btn-primary" style="width:auto; display:inline-block; padding:8px 20px; font-size:12px;" onclick="window.closeDetailAndLogin()" data-i18n="nav_login">Masuk / Daftar</button>
+                </div>
+                <div id="comments-list">
+                    <p style="text-align:center; color:var(--text-muted); font-size:13px;" data-i18n="loading_comments">Memuat komentar...</p>
+                </div>
+            </div>
+        </div>
   </div>
 
   <!-- SINGLE PERSISTENT SHARED BOTTOM NAVIGATION WITH SMOOTH SLIDING INDICATOR -->
@@ -1139,139 +1336,9 @@
     </div>
   </div>
 
-  <!-- HALAMAN BACA ARTIKEL / BERITA (CARD HEADER, ISI, AKSI & KOMENTAR) -->
-  <div id="screen-article-container" class="article-reader-overlay">
-    <div class="article-reader-shell">
-      <div class="article-reader-topbar">
-        <button type="button" class="header-btn" aria-label="Kembali" onclick="window.closeArticleReader()">
-          <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-        </button>
-        <div class="article-reader-topbar-title">Artikel &amp; Berita</div>
-        <div style="width:44px;"></div>
-      </div>
+  
 
-      <!-- a) KARTU HEADER ARTIKEL -->
-      <div class="article-header-card">
-        <div class="article-hero-wrap">
-          <img id="article-reader-img" src="" alt="Sampul Artikel" class="article-hero-img">
-        </div>
-        <div class="article-header-body">
-          <span class="card-meta cat-badge cat-artikel" style="margin-bottom:8px;">Artikel &amp; Berita MCPE</span>
-          <h1 id="article-reader-title" class="article-hero-title text-selectable"></h1>
-          <div id="article-reader-meta" class="article-meta-row"></div>
-        </div>
-      </div>
-
-      <!-- b) KARTU ISI ARTIKEL -->
-      <div class="article-body-card">
-        <div id="article-reader-body" class="article-prose text-selectable"></div>
-        <div id="article-reader-source-wrap" class="article-source-box">
-          <div style="font-weight:700; color:var(--text-main); margin-bottom:4px;">Sumber Referensi:</div>
-          <a id="article-reader-source-link" href="#" target="_blank" rel="noopener noreferrer" class="article-source-link"></a>
-        </div>
-      </div>
-
-      <!-- c) KARTU AKSI -->
-      <div class="article-actions-card">
-        <button type="button" class="btn btn-primary" style="flex:1;" onclick="window.shareCurrentArticle()">
-          <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-          <span>Bagikan</span>
-        </button>
-        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="window.closeArticleReader()">
-          <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-          <span>Kembali</span>
-        </button>
-      </div>
-
-      <!-- d) KARTU KOMENTAR ARTIKEL -->
-      <div class="article-comments-card">
-        <h3 class="detail-section-title" style="font-size:17px; margin-bottom:10px;">Komentar Artikel</h3>
-        <div id="article-comment-form-wrap">
-          <div id="article-comment-reply-banner" class="comment-reply-banner hidden" role="status">
-            <span id="article-comment-reply-banner-text" class="comment-reply-banner-text">Membalas @user</span>
-            <button type="button" class="comment-reply-cancel-btn" aria-label="Batal membalas" onclick="window.cancelArticleReplyComment()">
-              <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-          </div>
-          <textarea id="article-comment-input" rows="2" class="comment-textarea text-selectable" placeholder="Tulis komentar tentang artikel ini..." maxlength="160" oninput="window.updateCommentCounter('article-comment-input', 'article-comment-counter')"></textarea>
-          <div class="flex justify-between items-center" style="margin-top:6px;">
-            <span id="article-comment-counter" style="font-size:11px; color:var(--text-muted);">0/160</span>
-            <button type="button" class="btn-send-comment" onclick="window.postArticleComment()" title="Kirim">
-              <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-            </button>
-          </div>
-        </div>
-        <div id="article-comment-login-prompt" class="hidden" style="text-align:center; padding:12px; background:var(--bg-elevated); border-radius:6px; border:1px solid var(--border-color); margin-bottom:10px;">
-          <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Silakan masuk untuk memberikan komentar.</p>
-          <button type="button" class="btn btn-primary" style="width:auto; padding:7px 16px; font-size:12px;" onclick="window.closeArticleReader(); window.switchScreen('screen-login');">Masuk / Daftar</button>
-        </div>
-        <div id="article-comments-list" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL DETAIL ITEM -->
-  <div id="screen-detail-container">
-        <div class="detail-header-img-wrapper skeleton">
-             <button class="detail-close-btn" onclick="window.closeDetail()">
-                 <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-             </button>
-             <img id="detail-img" src="" class="lazy-img" alt="" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
-        </div>
-        <div class="detail-content-area">
-            <h2 id="detail-title" class="font-bold text-main text-selectable" style="font-size: 22px; margin-bottom: 12px;">Judul</h2>
-
-            <!-- KARTU KREATOR (KOMPONEN BERSAMA) & KATEGORI -->
-            <div id="detail-creator-card-slot"></div>
-            <div class="detail-badges-strip">
-                <span id="detail-category" class="card-meta">Kategori</span>
-                <span id="detail-version" class="card-meta detail-version-badge">Versi</span>
-            </div>
-
-            <!-- CARD DESKRIPSI + TRANSLATE -->
-            <div class="detail-desc-card">
-                <div class="detail-desc-header">
-                    <h4 class="detail-section-title" data-i18n="description">Deskripsi</h4>
-                    <button type="button" id="btn-translate-desc" class="detail-translate-btn" onclick="window.translateDesc()">
-                        <svg class="icon" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>
-                        <span id="text-translate-desc">Translate</span>
-                    </button>
-                </div>
-                <p id="detail-desc" class="detail-desc-text text-selectable"></p>
-            </div>
-
-            <div id="detail-action-container" style="margin-bottom: 18px;"></div>
-
-            <!-- KOMENTAR (PADAT & HEMAT RUANG) -->
-            <div class="comments-section">
-                <h3 class="detail-section-title" style="font-size: 17px; margin-bottom: 10px;" data-i18n="comments">Komentar</h3>
-                <div id="comment-form-container">
-                    <div id="comment-reply-banner" class="comment-reply-banner hidden" role="status">
-                        <span id="comment-reply-banner-text" class="comment-reply-banner-text">Membalas @user</span>
-                        <button type="button" class="comment-reply-cancel-btn" aria-label="Batal membalas" onclick="window.cancelReplyComment()">
-                            <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                        </button>
-                    </div>
-                    <div class="comment-input-area">
-                        <textarea id="new-comment-text" rows="2" class="comment-textarea text-selectable" data-i18n="comment_placeholder" placeholder="Tulis komentar..." maxlength="160" oninput="window.updateCommentCounter('new-comment-text', 'new-comment-counter')"></textarea>
-                        <div class="flex justify-between items-center" style="margin-top:6px;">
-                            <span id="new-comment-counter" class="char-counter" style="font-size: 11px; color: var(--text-muted);">0/160</span>
-                            <button type="button" class="btn-send-comment" onclick="window.postComment()" title="Kirim">
-                                <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <div id="comment-login-prompt" class="hidden" style="text-align:center; padding:15px; background:var(--bg-elevated); border-radius:8px; margin-bottom:20px; border:1px solid var(--border-color);">
-                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:10px;" data-i18n="login_comment_prompt">Silakan masuk untuk memberikan komentar.</p>
-                    <button class="btn btn-primary" style="width:auto; display:inline-block; padding:8px 20px; font-size:12px;" onclick="window.closeDetailAndLogin()" data-i18n="nav_login">Masuk / Daftar</button>
-                </div>
-                <div id="comments-list">
-                    <p style="text-align:center; color:var(--text-muted); font-size:13px;" data-i18n="loading_comments">Memuat komentar...</p>
-                </div>
-            </div>
-        </div>
-  </div>
+  
 
   <!-- BOTTOM SHEET DETAIL BADGE (PAKAI / LEPAS) -->
   <div id="badge-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeBadgeDetailSheet()">
@@ -1281,6 +1348,7 @@
       <h3 id="badge-sheet-name" class="font-bold text-main" style="font-size:18px; margin-bottom:6px;">Badge</h3>
       <p id="badge-sheet-desc" style="font-size:13px; color:var(--text-main); margin-bottom:6px; line-height:1.45;"></p>
       <p id="badge-sheet-req" style="font-size:12px; color:var(--text-muted); margin-bottom:16px;"></p>
+      <div id="badge-sheet-perks" class="badge-perks-box"></div>
       <div class="flex" style="gap:10px;">
         <button type="button" class="btn btn-secondary" style="flex:1; min-height:44px;" onclick="window.closeBadgeDetailSheet()">Tutup</button>
         <button type="button" id="badge-sheet-action-btn" class="btn btn-primary" style="flex:1; min-height:44px;">Pakai</button>
@@ -1507,6 +1575,12 @@
         </div>
       </div>
 
+      <!-- KHUSUS ADMIN: KOREKSI JUMLAH DOWNLOAD (TERCATAT DI AUDIT LOG) -->
+      <div id="edit-admin-download-count-wrap" class="hidden" style="margin-bottom:12px; text-align:left;">
+        <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_dl_count_lbl">Jumlah Download (Khusus Admin):</label>
+        <input type="number" id="edit-download-count" min="0" class="input-field text-selectable" style="padding:9px 10px; font-size:12px; margin:0;" placeholder="0">
+      </div>
+
       <div class="flex" style="gap:10px;">
         <button type="button" class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-edit-admin')" data-i18n="cancel">Batal</button>
         <button type="button" id="btn-save-admin-edit" class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveAdminEdit()" data-i18n="save_update">Simpan Perubahan</button>
@@ -1601,6 +1675,7 @@
       <div id="badge-congrats-preview" style="display:flex; justify-content:center; margin:6px 0 14px;"></div>
       <h3 id="badge-congrats-title" class="text-primary font-bold" style="margin-bottom: 6px;">Badge Terbuka!</h3>
       <p id="badge-congrats-msg" style="color:var(--text-main); font-size:13px; margin-bottom:18px; line-height:1.45;"></p>
+      <div id="badge-congrats-perks" class="badge-perks-box"></div>
       <div class="flex" style="gap:10px;">
         <button type="button" class="btn btn-secondary" style="flex:1; min-height:42px;" onclick="window.closeDialog('dialog-badge-congrats')" data-i18n="btn_close">Tutup</button>
         <button type="button" id="btn-congrats-equip" class="btn btn-primary" style="flex:1; min-height:42px;">Pakai Sekarang</button>
@@ -1760,8 +1835,11 @@
     </div>
     <div class="loader"></div>
     <p id="splash-status-text" style="color: var(--text-muted); margin-top: 18px; font-size: 13px; font-weight: 600;">Memeriksa sesi akun...</p>
+    <div id="splash-retry-wrap" class="hidden" style="margin-top: 14px;">
+      <button type="button" class="btn btn-primary" style="width:auto; padding:8px 18px; font-size:12.5px;" onclick="window.retryInitialAuthCheck()">Coba Lagi</button>
+    </div>
   </div>
 
-  <script type="module" src="app.js?v=36"></script>
+  <script type="module" src="app.js?v=37"></script>
 </body>
 </html>
