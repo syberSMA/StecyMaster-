@@ -2428,6 +2428,32 @@ function handleDbError(context, err, friendlyLabel = '') {
     }
 }
 
+// Pembantu tunggal untuk semua aksi tulis Admin: mencatat label + daftar path di console
+// dan melempar pesan ramah spesifik (tidak pernah menampilkan error mentah PERMISSION_DENIED ke user).
+async function adminWrite(label, updates) {
+    const entries = Object.entries(updates || {});
+    if (entries.length === 0) return true;
+    const paths = entries.map(([k]) => k);
+    try {
+        await update(ref(db), updates);
+        return true;
+    } catch (err) {
+        const rawCode = String(err?.code || err?.message || 'ERROR');
+        console.error(`[adminWrite FAIL] Aksi: "${label}" | Paths:`, paths, '| Error:', err);
+        const previewPaths = paths.slice(0, 3).join(', ') + (paths.length > 3 ? ` (+${paths.length - 3} path lain)` : '');
+        const isPerm = rawCode.toLowerCase().includes('permission_denied') || rawCode.toLowerCase().includes('permission denied');
+        const reasonHint = isPerm ? 'Izin ditolak aturan RTDB' : 'Gangguan jaringan atau validasi data';
+        const friendly = `Gagal pada tahap: ${label} (path: ${previewPaths}) — ${reasonHint}.`;
+        const wrapped = new Error(friendly);
+        wrapped.isAdminWriteError = true;
+        wrapped.adminAction = label;
+        wrapped.paths = paths;
+        wrapped.originalError = err;
+        throw wrapped;
+    }
+}
+
+
 const TIER_BADGE_PRIORITY = ['tier3', 'tier2', 'tier1'];
 
 function getBadgeMeta(badgeId) {
@@ -3279,7 +3305,7 @@ window.adminToggleUserBadge = (targetUid, badgeId, grant) => {
                     patch[`profiles/${targetUid}/equippedBadge`] = null;
                 }
             }
-            await update(ref(db), patch);
+            await adminWrite(badgeId === 'verified' ? 'Ubah Verified' : `Ubah Badge ${badgeId}`, patch);
             window.showToast(`${badgeId === 'verified' ? 'Status Verified' : `Badge ${meta?.short || badgeId}`} berhasil diperbarui.`, 'success');
             // Refresh bottom sheet tanpa menutupnya
             if (document.getElementById('admin-badge-sheet-overlay')?.classList.contains('active')) {
@@ -3304,7 +3330,7 @@ window.saveBadgeTierThresholds = async () => {
     const orig = btn ? btn.textContent : 'Simpan Pengaturan Tingkat';
     setButtonLoading(btn, true, 'Menyimpan...');
     try {
-        await set(ref(db, 'config/badgeTiers'), { tier1: t1, tier2: t2, tier3: t3 });
+        await adminWrite('Simpan Tingkat Badge', { 'config/badgeTiers': { tier1: t1, tier2: t2, tier3: t3 } });
         badgeTierConfig = { tier1: t1, tier2: t2, tier3: t3 };
         window.showToast(`Target badge disimpan: ${t1} / ${t2} / ${t3}.`, 'success');
     } catch (err) {
@@ -3522,130 +3548,308 @@ window.recalculateAllApprovedCounts = async () => {
     }
 };
 
-// CEK IZIN ADMIN (DIAGNOSTIK BACA & TULIS NYATA PADA PATH FITUR SEBENARNYA)
+// UJI SEMUA AKSI ADMIN (TULIS-LALU-KEMBALIKAN PADA RECORD UJI / SAMPEL NYATA)
 window.runAdminPermissionDiagnostics = async () => {
-    if (!currentUser) return;
+    if (!currentUser || !isAdmin) return;
     const btn = document.getElementById('btn-check-admin-perms');
     const out = document.getElementById('admin-perm-check-results');
-    const orig = btn ? btn.textContent : 'Cek Izin Admin';
-    if (btn) { btn.disabled = true; btn.textContent = 'Memeriksa...'; }
+    setButtonLoading(btn, true, 'Menguji 17 aksi...');
     if (out) {
         out.classList.remove('hidden');
-        out.innerHTML = `<p style="font-size:12px; color:var(--text-muted);">Menguji baca &amp; tulis pada path fitur nyata...</p>`;
+        out.innerHTML = `<p style="font-size:12px; color:var(--text-muted);">Menjalankan uji tulis-lalu-kembalikan pada seluruh aksi admin...</p>`;
     }
 
-    const sampleUid = (allProfilesMap && allProfilesMap[currentUser.uid])
-        ? currentUser.uid
-        : (Object.keys(allProfilesMap || {}).find(k => !k.startsWith('_perm')) || currentUser.uid);
-
+    const selfUid = currentUser.uid;
+    const sampleItem = latestDynamicItems.find(it => it && it.id && String(it.category || '').toLowerCase() !== 'server') || latestDynamicItems[0] || null;
+    const sampleItemId = sampleItem ? sampleItem.id : '_selftest_item';
+    const ts = Date.now();
+    const testKey = `_selftest_${ts}`;
     const results = [];
 
-    // 1. profiles/{sampleUid}/approvedCount (tulis ulang nilai yang sama & kembalikan)
-    {
-        const path = `profiles/${sampleUid}/approvedCount`;
-        let canRead = false, canWrite = false, note = '';
+    const runSafeTest = async (actionName, pathDisplay, testFn) => {
         try {
-            const snap = await get(ref(db, path));
-            canRead = true;
-            const origVal = Number.isFinite(Number(snap.val())) ? Math.max(0, Math.floor(Number(snap.val()))) : 0;
+            await testFn();
+            results.push({ action: actionName, path: pathDisplay, status: 'ok', label: 'Lolos' });
+        } catch (err) {
+            console.error(`[SelfTest FAIL] ${actionName} (${pathDisplay}):`, err);
+            const isPerm = String(err?.code || err?.message || '').toLowerCase().includes('permission');
+            results.push({
+                action: actionName,
+                path: pathDisplay,
+                status: 'fail',
+                label: isPerm ? 'Ditolak aturan RTDB' : 'Gagal'
+            });
+        }
+    };
+
+    const dummyItemPayload = {
+        title: 'SelfTest Item',
+        category: 'Mod',
+        version: '0.15.10',
+        desc_id: 'Uji otomatis admin',
+        url_img: 'https://files.catbox.moe/f7cz1u.png',
+        url_file: 'https://files.catbox.moe/f7cz1u.png',
+        uid: selfUid,
+        username: currentUsername || 'Admin',
+        createdAt: ts,
+        linkStatus: 'active',
+        isHidden: true,
+        stars: 0
+    };
+
+    // 1. Tandai Aktif (items_public + hapus link_reports)
+    await runSafeTest('Tandai Aktif', `items_public/${testKey} + link_reports/${testKey}`, async () => {
+        try {
+            await adminWrite('SelfTest setup item', {
+                [`items_public/${testKey}`]: dummyItemPayload,
+                [`link_reports/${testKey}/${selfUid}`]: { uid: selfUid, username: currentUsername || 'Admin', createdAt: ts }
+            });
+            await adminWrite('SelfTest Tandai Aktif', {
+                [`items_public/${testKey}/linkStatus`]: 'active',
+                [`items_public/${testKey}/linkFailCount`]: 0,
+                [`items_public/${testKey}/linkLastError`]: null,
+                [`items_public/${testKey}/linkCheckedAt`]: Date.now(),
+                [`items_public/${testKey}/isHidden`]: false,
+                [`link_reports/${testKey}`]: null
+            });
+        } finally {
+            await update(ref(db), { [`items_public/${testKey}`]: null, [`link_reports/${testKey}`]: null }).catch(() => {});
+        }
+    });
+
+    // 2. Sembunyikan / Tampilkan
+    await runSafeTest('Sembunyikan Item', `items_public/${sampleItemId}/isHidden`, async () => {
+        if (sampleItem) {
+            const origHidden = !!sampleItem.isHidden;
             try {
-                await set(ref(db, path), origVal);
-                canWrite = true;
-            } catch (we) {
-                note = we?.code || we?.message || 'write_denied';
-                console.error(`[PermCheck WRITE ${path}]`, we);
+                await adminWrite('SelfTest Sembunyikan', { [`items_public/${sampleItem.id}/isHidden`]: !origHidden });
+            } finally {
+                await update(ref(db), { [`items_public/${sampleItem.id}/isHidden`]: origHidden }).catch(() => {});
             }
-        } catch (re) {
-            note = re?.code || re?.message || 'read_denied';
-            console.error(`[PermCheck READ ${path}]`, re);
-        }
-        results.push({ label: 'profiles/approvedCount', canRead, canWrite, note });
-    }
-
-    // 2. profiles/{sampleUid}/badges/_permTest (tulis & hapus)
-    {
-        const path = `profiles/${sampleUid}/badges/_permTest`;
-        let canRead = false, canWrite = false, note = '';
-        try {
-            await get(ref(db, `profiles/${sampleUid}/badges`));
-            canRead = true;
-        } catch (re) { note = re?.code || 'read_denied'; }
-        try {
-            await set(ref(db, path), true);
-            await remove(ref(db, path));
-            canWrite = true;
-        } catch (we) {
-            note = we?.code || we?.message || 'write_denied';
-            console.error(`[PermCheck WRITE ${path}]`, we);
-        }
-        results.push({ label: 'profiles/badges', canRead, canWrite, note });
-    }
-
-    // 3. config/badgeTiers (baca & tulis kembali nilai sama)
-    {
-        const path = 'config/badgeTiers';
-        let canRead = false, canWrite = false, note = '';
-        try {
-            const snap = await get(ref(db, path));
-            canRead = true;
-            const curVal = (snap.exists() && snap.val()) ? snap.val() : { tier1: 11, tier2: 21, tier3: 30 };
+        } else {
             try {
-                await set(ref(db, path), curVal);
-                canWrite = true;
-            } catch (we) {
-                note = we?.code || we?.message || 'write_denied';
-                console.error(`[PermCheck WRITE ${path}]`, we);
+                await adminWrite('SelfTest Sembunyikan', { [`items_public/${testKey}`]: dummyItemPayload });
+                await adminWrite('SelfTest Sembunyikan flag', { [`items_public/${testKey}/isHidden`]: false });
+            } finally {
+                await update(ref(db), { [`items_public/${testKey}`]: null }).catch(() => {});
             }
-        } catch (re) { note = re?.code || 'read_denied'; }
-        results.push({ label: 'config/badgeTiers', canRead, canWrite, note });
-    }
-
-    // 4. Node fitur admin lainnya
-    const extraPaths = [
-        { label: 'items_pending', readPath: 'items_pending', writePath: 'items_pending/_permCheck' },
-        { label: 'items_public', readPath: 'items_public', writePath: 'items_public/_permCheck' },
-        { label: 'feedback', readPath: 'feedback', writePath: 'feedback/_permCheck' },
-        { label: 'link_reports', readPath: 'link_reports', writePath: 'link_reports/_permCheck' },
-        { label: 'banned', readPath: 'banned', writePath: 'banned/_permCheck' },
-        { label: 'auditLogs', readPath: 'auditLogs', writePath: 'auditLogs/_permCheck' }
-    ];
-
-    for (const p of extraPaths) {
-        let canRead = false, canWrite = false, note = '';
-        try {
-            await get(query(ref(db, p.readPath), limitToLast(1)));
-            canRead = true;
-        } catch (re) {
-            note = re?.code || 'read_denied';
-            console.error(`[PermCheck READ ${p.readPath}]`, re);
         }
+    });
+
+    // 3. Ganti Link (edit item publik)
+    await runSafeTest('Ganti Link', `items_public/${testKey}/url_file`, async () => {
         try {
-            await set(ref(db, p.writePath), { ts: Date.now(), by: currentUser.uid });
-            await remove(ref(db, p.writePath));
-            canWrite = true;
-        } catch (we) {
-            note = we?.code || 'write_denied';
-            console.error(`[PermCheck WRITE ${p.writePath}]`, we);
+            await adminWrite('SelfTest Ganti Link', { [`items_public/${testKey}`]: dummyItemPayload });
+            await adminWrite('SelfTest Ganti Link patch', {
+                [`items_public/${testKey}/url_file`]: 'https://files.catbox.moe/afblza.png',
+                [`items_public/${testKey}/linkStatus`]: 'active',
+                [`items_public/${testKey}/linkLastError`]: null
+            });
+        } finally {
+            await update(ref(db), { [`items_public/${testKey}`]: null }).catch(() => {});
         }
-        results.push({ label: p.label, canRead, canWrite, note });
-    }
+    });
+
+    // 4. Amankan File (tulis metadata mirror + bersihkan link_reports)
+    await runSafeTest('Amankan File (RTDB)', `items_public/${testKey} + link_reports/${testKey}`, async () => {
+        try {
+            await adminWrite('SelfTest Amankan File', {
+                [`items_public/${testKey}`]: { ...dummyItemPayload, urlAsli: dummyItemPayload.url_file, linkMirrorProvider: 'selftest' },
+                [`link_reports/${testKey}`]: null
+            });
+        } finally {
+            await update(ref(db), { [`items_public/${testKey}`]: null }).catch(() => {});
+        }
+    });
+
+    // 5. Hubungi Uploader (tulis notifikasi ke uid tujuan)
+    await runSafeTest('Hubungi Uploader', `notifications/${selfUid}/${testKey}`, async () => {
+        try {
+            await adminWrite('SelfTest Hubungi Uploader', {
+                [`notifications/${selfUid}/${testKey}`]: {
+                    type: 'link_dead',
+                    itemId: sampleItemId,
+                    title: 'SelfTest Link',
+                    reason: 'Uji pengiriman notifikasi link bermasalah.',
+                    time: ts,
+                    read: true
+                }
+            });
+        } finally {
+            await update(ref(db), { [`notifications/${selfUid}/${testKey}`]: null }).catch(() => {});
+        }
+    });
+
+    // 6. Beri / Cabut Badge Tingkat
+    await runSafeTest('Beri / Cabut Badge', `profiles/${selfUid}/badges/_selftest_badge`, async () => {
+        try {
+            await adminWrite('SelfTest Beri Badge', { [`profiles/${selfUid}/badges/_selftest_badge`]: true });
+            await adminWrite('SelfTest Cabut Badge', { [`profiles/${selfUid}/badges/_selftest_badge`]: null });
+        } finally {
+            await update(ref(db), { [`profiles/${selfUid}/badges/_selftest_badge`]: null }).catch(() => {});
+        }
+    });
+
+    // 7. Verified (tulis nilai yang sama)
+    await runSafeTest('Status Verified', `profiles/${selfUid}/verified`, async () => {
+        const snap = await get(ref(db, `profiles/${selfUid}/verified`));
+        const orig = snap.exists() ? !!snap.val() : false;
+        await adminWrite('SelfTest Verified', { [`profiles/${selfUid}/verified`]: orig });
+    });
+
+    // 8. Official (tulis nilai yang sama)
+    await runSafeTest('Badge Official', `profiles/${selfUid}/badges/official`, async () => {
+        const snap = await get(ref(db, `profiles/${selfUid}/badges/official`));
+        const orig = snap.exists() ? !!snap.val() : null;
+        try {
+            await adminWrite('SelfTest Official', { [`profiles/${selfUid}/badges/official`]: true });
+        } finally {
+            await update(ref(db), { [`profiles/${selfUid}/badges/official`]: orig }).catch(() => {});
+        }
+    });
+
+    // 9 & 10. Banned & Buka Blokir
+    await runSafeTest('Banned & Buka Blokir', `banned/${testKey}`, async () => {
+        try {
+            await adminWrite('SelfTest Banned', {
+                [`banned/${testKey}`]: { reason: 'SelfTest', until: ts + 60000, by: selfUid, at: ts }
+            });
+            await adminWrite('SelfTest Buka Blokir', { [`banned/${testKey}`]: null });
+        } finally {
+            await update(ref(db), { [`banned/${testKey}`]: null }).catch(() => {});
+        }
+    });
+
+    // 11. Hapus Total Akun (RTDB 5 tahap: profil, user, notif, username, votes, komentar, log)
+    await runSafeTest('Hapus Akun (RTDB)', `profiles/users/notifications/usernames/comments/${testKey}`, async () => {
+        try {
+            await adminWrite('SelfTest Setup Akun', {
+                [`profiles/${testKey}`]: { username: 'selftest_u', role: 'user', itemCount: 0, approvedCount: 0 },
+                [`users/${testKey}`]: { lastSeen: ts },
+                [`notifications/${testKey}/n1`]: { type: 'accepted', title: 'Test', time: ts, read: true },
+                [`usernames/${testKey}`]: testKey,
+                [`comments/${testKey}/c1`]: { uid: testKey, username: 'selftest_u', text: 'test', createdAt: ts },
+                [`votes_static/${testKey}/${testKey}`]: true
+            });
+            await adminWrite('SelfTest Hapus Interaksi', {
+                [`comments/${testKey}/c1`]: null,
+                [`votes_static/${testKey}/${testKey}`]: null
+            });
+            await adminWrite('SelfTest Hapus Privat & Indeks', {
+                [`profiles/${testKey}`]: null,
+                [`users/${testKey}`]: null,
+                [`notifications/${testKey}`]: null,
+                [`usernames/${testKey}`]: null
+            });
+            await adminWrite('SelfTest Audit Log', {
+                [`auditLogs/${testKey}`]: { adminUid: selfUid, adminName: currentUsername || 'Admin', targetUid: testKey, action: 'selftest', details: 'ok', at: ts }
+            });
+            await adminWrite('SelfTest Hapus Audit Log', { [`auditLogs/${testKey}`]: null });
+        } finally {
+            await update(ref(db), {
+                [`profiles/${testKey}`]: null,
+                [`users/${testKey}`]: null,
+                [`notifications/${testKey}`]: null,
+                [`usernames/${testKey}`]: null,
+                [`comments/${testKey}`]: null,
+                [`votes_static/${testKey}`]: null,
+                [`auditLogs/${testKey}`]: null
+            }).catch(() => {});
+        }
+    });
+
+    // 11b. Hapus Firebase Auth (Serverless) -> tandai perlu uji manual agar tidak menghapus akun Auth nyata
+    results.push({
+        action: 'Hapus Akun di Firebase Auth',
+        path: 'POST /api/admin-user',
+        status: 'manual',
+        label: 'Perlu uji manual'
+    });
+
+    // 12. Simpan Tingkat Badge
+    await runSafeTest('Simpan Tingkat Badge', 'config/badgeTiers', async () => {
+        const snap = await get(ref(db, 'config/badgeTiers'));
+        const cur = (snap.exists() && snap.val()) ? snap.val() : { tier1: 11, tier2: 21, tier3: 30 };
+        await adminWrite('SelfTest Tingkat Badge', { 'config/badgeTiers': cur });
+    });
+
+    // 13. Hitung Ulang Item Disetujui
+    await runSafeTest('Hitung Ulang Disetujui', `profiles/${selfUid}/approvedCount`, async () => {
+        const snap = await get(ref(db, `profiles/${selfUid}/approvedCount`));
+        const cur = Number.isFinite(Number(snap.val())) ? Math.max(0, Math.floor(Number(snap.val()))) : 0;
+        await adminWrite('SelfTest Hitung Ulang', { [`profiles/${selfUid}/approvedCount`]: cur });
+    });
+
+    // 14. Tulis & Hapus Artikel
+    await runSafeTest('Tulis / Hapus Artikel', `articles/${testKey}`, async () => {
+        try {
+            await adminWrite('SelfTest Tulis Artikel', {
+                [`articles/${testKey}`]: { title: 'SelfTest Artikel', description: 'Uji otomatis', coverImageUrl: 'https://files.catbox.moe/f7cz1u.png', createdAt: ts }
+            });
+            await adminWrite('SelfTest Hapus Artikel', { [`articles/${testKey}`]: null });
+        } finally {
+            await update(ref(db), { [`articles/${testKey}`]: null }).catch(() => {});
+        }
+    });
+
+    // 15. Hapus Item Publik
+    await runSafeTest('Hapus Item Publik', `items_public/${testKey}`, async () => {
+        try {
+            await adminWrite('SelfTest Buat Item', { [`items_public/${testKey}`]: dummyItemPayload });
+            await adminWrite('SelfTest Hapus Item', { [`items_public/${testKey}`]: null });
+        } finally {
+            await update(ref(db), { [`items_public/${testKey}`]: null }).catch(() => {});
+        }
+    });
+
+    // 16. Setujui / Tolak Antrean
+    await runSafeTest('Setujui / Tolak Antrean', `items_pending/${testKey} -> items_public/${testKey}`, async () => {
+        try {
+            await adminWrite('SelfTest Buat Antrean', { [`items_pending/${testKey}`]: dummyItemPayload });
+            await adminWrite('SelfTest Setujui Antrean', {
+                [`items_public/${testKey}`]: dummyItemPayload,
+                [`items_pending/${testKey}`]: null
+            });
+        } finally {
+            await update(ref(db), { [`items_pending/${testKey}`]: null, [`items_public/${testKey}`]: null }).catch(() => {});
+        }
+    });
+
+    // 17. Tandai / Hapus Feedback
+    await runSafeTest('Tandai / Hapus Feedback', `feedback/${testKey}`, async () => {
+        try {
+            await adminWrite('SelfTest Feedback', {
+                [`feedback/${testKey}`]: { uid: selfUid, username: currentUsername || 'Admin', title: 'SelfTest', desc: 'Uji otomatis', status: 'Baru', createdAt: ts }
+            });
+            await adminWrite('SelfTest Tandai Feedback', { [`feedback/${testKey}/status`]: 'Selesai' });
+            await adminWrite('SelfTest Hapus Feedback', { [`feedback/${testKey}`]: null });
+        } finally {
+            await update(ref(db), { [`feedback/${testKey}`]: null }).catch(() => {});
+        }
+    });
 
     if (out) {
+        const okCount = results.filter(r => r.status === 'ok').length;
+        const failCount = results.filter(r => r.status === 'fail').length;
+        const manCount = results.filter(r => r.status === 'manual').length;
         const rowsHtml = results.map(r => {
-            const okAll = r.canRead && r.canWrite;
+            const cls = r.status === 'ok' ? 'perm-ok' : (r.status === 'manual' ? 'perm-manual' : 'perm-fail');
             return `<tr>
-                <td><b>${escapeHtml(r.label)}</b></td>
-                <td class="${r.canRead ? 'perm-ok' : 'perm-fail'}">${r.canRead ? 'Lolos' : 'Ditolak'}</td>
-                <td class="${r.canWrite ? 'perm-ok' : 'perm-fail'}">${r.canWrite ? 'Lolos' : 'Ditolak'}</td>
-                <td class="${okAll ? 'perm-ok' : 'perm-fail'}">${okAll ? 'OK' : escapeHtml(r.note || 'Cek Rules')}</td>
+                <td><b>${escapeHtml(r.action)}</b></td>
+                <td class="perm-path-cell">${escapeHtml(r.path)}</td>
+                <td class="${cls}">${escapeHtml(r.label)}</td>
             </tr>`;
         }).join('');
-        out.innerHTML = `<div class="admin-perm-table-wrap">
-            <table class="admin-perm-table">
-                <thead><tr><th>Path Nyata</th><th>Baca</th><th>Tulis</th><th>Hasil</th></tr></thead>
-                <tbody>${rowsHtml}</tbody>
-            </table>
-        </div>`;
+        out.innerHTML = `
+            <div style="font-size:12px; font-weight:700; margin-bottom:8px; color:var(--text-main);">
+                Ringkasan: <span class="perm-ok">${okCount} Lolos</span> &bull; <span class="perm-fail">${failCount} Gagal</span> &bull; <span class="perm-manual">${manCount} Uji Manual</span>
+            </div>
+            <div class="admin-perm-table-wrap">
+                <table class="admin-perm-table">
+                    <thead><tr><th>Aksi</th><th>Path</th><th>Hasil</th></tr></thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            </div>`;
     }
     setButtonLoading(btn, false);
 };
@@ -3694,17 +3898,19 @@ window.submitAdminBanUser = async () => {
         return;
     }
     const btn = document.getElementById('btn-confirm-admin-ban');
-    if (btn) { btn.disabled = true; btn.textContent = 'Memblokir...'; }
+    setButtonLoading(btn, true, 'Memblokir...');
     try {
         const until = selectedBanDays > 0 ? (Date.now() + selectedBanDays * 86400000) : 0;
-        await set(ref(db, `banned/${targetUid}`), {
-            reason,
-            until,
-            by: currentUser.uid,
-            at: serverTimestamp()
+        await adminWrite('Blokir Akun (RTDB)', {
+            [`banned/${targetUid}`]: {
+                reason,
+                until,
+                by: currentUser.uid,
+                at: serverTimestamp()
+            }
         });
         await writeAuditLog('ban', targetUid, `${selectedBanDays > 0 ? selectedBanDays + ' hari' : 'permanen'}: ${reason}`);
-        // Opsional: nonaktifkan di Firebase Auth via /api/admin-user bila service account sudah terpasang
+
         let authNote = '';
         try {
             const tok = await currentUser.getIdToken();
@@ -3721,9 +3927,9 @@ window.submitAdminBanUser = async () => {
         window.closeDialog('dialog-admin-ban');
         window.showModalAlert(`Akun berhasil diblokir.${authNote}`);
     } catch (err) {
-        handleDbError('submitAdminBanUser', err);
+        window.showModalAlert(err?.isAdminWriteError ? err.message : 'Gagal memblokir akun. Periksa koneksi dan aturan RTDB.');
     } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Blokir Akun'; }
+        setButtonLoading(btn, false);
     }
 };
 
@@ -3731,7 +3937,7 @@ window.unbanAdminUser = (targetUid, uname) => {
     if (!isAdmin || !adminModeActive) return;
     window.showModalConfirm(`Buka blokir akun @${uname}?`, async () => {
         try {
-            await remove(ref(db, `banned/${targetUid}`));
+            await adminWrite('Buka Blokir Akun', { [`banned/${targetUid}`]: null });
             await writeAuditLog('unban', targetUid, `@${uname}`);
             try {
                 const tok = await currentUser.getIdToken();
@@ -3743,7 +3949,7 @@ window.unbanAdminUser = (targetUid, uname) => {
             } catch {}
             window.showToast(`Blokir @${uname} telah dibuka.`, 'success');
         } catch (err) {
-            handleDbError('unbanAdminUser', err);
+            window.showModalAlert(err?.isAdminWriteError ? err.message : 'Gagal membuka blokir akun.');
         }
     });
 };
@@ -3759,7 +3965,7 @@ window.openAdminDeleteUserModal = (targetUid, uname) => {
     document.getElementById('admin-del-target-uid').value = targetUid;
     document.getElementById('admin-del-target-username').value = uname;
     const desc = document.getElementById('admin-del-modal-desc');
-    if (desc) desc.textContent = `Anda akan menghapus total akun @${uname} beserta profil, username, notifikasi, dan datanya. Tindakan ini tidak dapat dibatalkan.`;
+    if (desc) desc.textContent = `Anda akan menghapus total akun @${uname} beserta profil, username, notifikasi, interaksi, dan datanya secara bertahap. Aksi aman diulang jika terputus.`;
     const inp = document.getElementById('admin-del-confirm-input');
     if (inp) inp.value = '';
     window.selectDeleteItemsMode('anonymize');
@@ -3776,29 +3982,125 @@ window.submitAdminDeleteUser = async () => {
         return;
     }
     const btn = document.getElementById('btn-confirm-admin-del');
-    if (btn) { btn.disabled = true; btn.textContent = 'Menghapus...'; }
-    try {
-        const patch = {};
-        patch[`profiles/${targetUid}`] = null;
-        patch[`users/${targetUid}`] = null;
-        patch[`notifications/${targetUid}`] = null;
-        if (targetUname) patch[`usernames/${toUsernameDbKey(targetUname)}`] = null;
+    setButtonLoading(btn, true, 'Tahap 1/5...');
+    TopLoader.start();
 
-        // Tangani item publik milik user
-        latestDynamicItems.forEach(it => {
-            if (it && it.uid === targetUid) {
-                if (selectedDeleteItemsMode === 'delete') {
-                    patch[`items_public/${it.id}`] = null;
-                } else {
-                    patch[`items_public/${it.id}/username`] = 'Akun dihapus';
-                    patch[`items_public/${it.id}/uid`] = 'deleted_user';
+    const completedStages = [];
+    try {
+        // TAHAP 1: Data Publik & Antrean (item milik user)
+        const pubPatch = {};
+        const [pubSnap, pendSnap] = await Promise.all([
+            get(ref(db, 'items_public')),
+            get(ref(db, 'items_pending'))
+        ]);
+        if (pubSnap.exists()) {
+            pubSnap.forEach(c => {
+                if (c.key.startsWith('_perm')) return;
+                const v = c.val();
+                if (v && v.uid === targetUid) {
+                    if (selectedDeleteItemsMode === 'delete') {
+                        pubPatch[`items_public/${c.key}`] = null;
+                    } else {
+                        pubPatch[`items_public/${c.key}/username`] = 'Akun dihapus';
+                        pubPatch[`items_public/${c.key}/uid`] = 'deleted_user';
+                    }
                 }
+            });
+        }
+        if (pendSnap.exists()) {
+            pendSnap.forEach(c => {
+                if (c.key.startsWith('_perm')) return;
+                const v = c.val();
+                if (v && v.uid === targetUid) {
+                    pubPatch[`items_pending/${c.key}`] = null;
+                }
+            });
+        }
+        if (Object.keys(pubPatch).length > 0) {
+            await adminWrite('Data Publik (Item User)', pubPatch);
+        }
+        completedStages.push('Data Publik');
+
+        // TAHAP 2: Interaksi (Votes/Bintang & Komentar milik user)
+        setButtonLoading(btn, true, 'Tahap 2/5...');
+        const interactionPatch = {};
+        if (pubSnap.exists()) {
+            pubSnap.forEach(c => {
+                if (c.key.startsWith('_perm')) return;
+                const v = c.val();
+                if (v && v.votes && v.votes[targetUid]) {
+                    const voteKeys = Object.keys(v.votes);
+                    const nextStars = Math.max(0, (typeof v.stars === 'number' ? v.stars : voteKeys.length) - 1);
+                    interactionPatch[`items_public/${c.key}/votes/${targetUid}`] = null;
+                    interactionPatch[`items_public/${c.key}/stars`] = nextStars;
+                }
+            });
+        }
+        Object.entries(latestStaticVotes || {}).forEach(([sid, vMap]) => {
+            if (vMap && vMap[targetUid]) {
+                interactionPatch[`votes_static/${sid}/${targetUid}`] = null;
             }
         });
-        await update(ref(db), patch);
-        await writeAuditLog('delete_account', targetUid, `@${targetUname} (items: ${selectedDeleteItemsMode})`);
+        try {
+            const comSnap = await get(ref(db, 'comments'));
+            if (comSnap.exists()) {
+                comSnap.forEach(itemNode => {
+                    itemNode.forEach(cNode => {
+                        const cv = cNode.val();
+                        if (cv && cv.uid === targetUid) {
+                            interactionPatch[`comments/${itemNode.key}/${cNode.key}`] = null;
+                        }
+                    });
+                });
+            }
+        } catch {}
+        if (Object.keys(interactionPatch).length > 0) {
+            await adminWrite('Interaksi (Bintang & Komentar)', interactionPatch);
+        }
+        completedStages.push('Interaksi');
 
-        let authMsg = 'Akun berhasil dihapus total dari RTDB dan Firebase Auth.';
+        // TAHAP 3: Data Privat & Profil (profiles, users, notifications)
+        setButtonLoading(btn, true, 'Tahap 3/5...');
+        await adminWrite('Data Privat (Profil, User & Notifikasi)', {
+            [`profiles/${targetUid}`]: null,
+            [`users/${targetUid}`]: null,
+            [`notifications/${targetUid}`]: null
+        });
+        completedStages.push('Data Privat');
+
+        // TAHAP 4: Indeks Username
+        setButtonLoading(btn, true, 'Tahap 4/5...');
+        const idxPatch = {};
+        if (targetUname) {
+            const dbKey = toUsernameDbKey(targetUname);
+            idxPatch[`usernames/${dbKey}`] = null;
+            const lowKey = targetUname.toLowerCase();
+            if (lowKey !== dbKey && !lowKey.includes('.')) {
+                idxPatch[`usernames/${lowKey}`] = null;
+            }
+        }
+        if (Object.keys(idxPatch).length > 0) {
+            await adminWrite('Indeks Username', idxPatch);
+        }
+        completedStages.push('Indeks Username');
+
+        // TAHAP 5: Log Aktivitas Admin
+        setButtonLoading(btn, true, 'Tahap 5/5...');
+        const logKey = push(ref(db, 'auditLogs')).key;
+        await adminWrite('Log Aktivitas', {
+            [`auditLogs/${logKey}`]: {
+                adminUid: currentUser.uid,
+                adminName: currentUsername || 'Admin',
+                targetUid,
+                action: 'delete_account',
+                details: `@${targetUname} (items: ${selectedDeleteItemsMode})`,
+                at: serverTimestamp()
+            }
+        });
+        completedStages.push('Log Aktivitas');
+
+        // TAHAP 6: Hapus akun di Firebase Auth via Vercel Serverless (/api/admin-user)
+        let authMsg = `Akun @${targetUname} berhasil dihapus total dari Realtime Database (${completedStages.length}/5 tahap) dan Firebase Auth.`;
         try {
             const tok = await currentUser.getIdToken();
             const r = await fetch('/api/admin-user', {
@@ -3807,20 +4109,46 @@ window.submitAdminDeleteUser = async () => {
                 body: JSON.stringify({ action: 'delete', targetUid })
             });
             const jr = await safeParseJsonResponse(r);
-            if (!r.ok) {
-                // Tandai banned agar tidak bisa masuk lagi jika Auth belum dihapus
-                await set(ref(db, `banned/${targetUid}`), { reason: 'Akun telah dihapus oleh Admin.', until: 0, by: currentUser.uid, at: serverTimestamp() });
-                authMsg = 'Data akun di RTDB telah dihapus & akun diblokir. Karena FIREBASE_SERVICE_ACCOUNT belum diatur di Vercel, hapus akun Auth-nya secara manual di Firebase Console → Authentication.';
+            if (!r.ok || !jr || !jr.ok) {
+                await adminWrite('Blokir Cadangan Akun Dihapus', {
+                    [`banned/${targetUid}`]: {
+                        reason: 'Akun telah dihapus oleh Admin.',
+                        until: 0,
+                        by: currentUser.uid,
+                        at: serverTimestamp()
+                    }
+                });
+                authMsg =
+                    `Seluruh data RTDB akun @${targetUname} berhasil dibersihkan (${completedStages.join(', ')}) dan akses login diblokir.\n\n` +
+                    `Catatan Firebase Auth: Endpoint /api/admin-user belum memiliki FIREBASE_SERVICE_ACCOUNT di Vercel. Hapus akun Auth secara manual di Firebase Console → Authentication → Users (UID: ${targetUid}).`;
             }
         } catch {
-            authMsg = 'Data akun di RTDB telah dihapus. Hapus akun Auth-nya secara manual di Firebase Console → Authentication jika perlu.';
+            await adminWrite('Blokir Cadangan Akun Dihapus', {
+                [`banned/${targetUid}`]: {
+                    reason: 'Akun telah dihapus oleh Admin.',
+                    until: 0,
+                    by: currentUser.uid,
+                    at: serverTimestamp()
+                }
+            }).catch(() => {});
+            authMsg =
+                `Seluruh data RTDB akun @${targetUname} berhasil dibersihkan (${completedStages.join(', ')}) dan akses login diblokir.\n\n` +
+                `Catatan Firebase Auth: Hapus akun Auth secara manual di Firebase Console → Authentication → Users (UID: ${targetUid}).`;
         }
+
         window.closeDialog('dialog-admin-delete-user');
         window.showModalAlert(authMsg);
     } catch (err) {
-        handleDbError('submitAdminDeleteUser', err);
+        const msg = err?.isAdminWriteError
+            ? err.message
+            : `Gagal pada tahap penghapusan akun: ${err?.message || 'Periksa koneksi.'}`;
+        const progressNote = completedStages.length > 0
+            ? `\n\nTahap yang sudah selesai: ${completedStages.join(', ')}. Anda dapat mengulangi aksi untuk melanjutkan sisa tahap.`
+            : '';
+        window.showModalAlert(msg + progressNote);
     } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Hapus Permanen'; }
+        setButtonLoading(btn, false);
+        TopLoader.done();
     }
 };
 
@@ -5372,6 +5700,8 @@ function updateItemCardIncrementally(prevItem, nextItem) {
         prevItem.url_file === nextItem.url_file &&
         (prevItem.desc_id || '') === (nextItem.desc_id || '') &&
         (prevItem.server_ip || '') === (nextItem.server_ip || '') &&
+        (prevItem.desc_short || '') === (nextItem.desc_short || '') &&
+        (prevItem.country || '') === (nextItem.country || '') &&
         String(prevItem.server_port || '') === String(nextItem.server_port || '') &&
         Boolean(prevItem.isHidden) === Boolean(nextItem.isHidden);
 
@@ -5902,7 +6232,7 @@ function executeServerPing(id, target) {
 setInterval(() => {
   const homeEl = document.getElementById('screen-home');
   if (homeEl && !homeEl.classList.contains('hidden')) {
-      if (currentCategoryFilter === 'Semua' || currentCategoryFilter === 'Server') {
+      if ((currentCategoryFilter || '').toLowerCase() === 'server') {
           document.querySelectorAll('.badge-status').forEach(el => {
               const t = el.getAttribute('data-target');
               const id = el.id.replace('status-', '');
@@ -6148,33 +6478,74 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
       adminDeleteBtn = `<button type="button" class="btn btn-danger" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', 'Approved')" style="padding:6px 10px; font-size:11px; width:auto;">Hapus</button>`;
   }
 
-  // KATEGORI SERVER: CARD MINIMAL (BANNER/GIF + IP:PORT + SALIN IP, TANPA DETAIL, TANPA "BY:", TANPA NAMA/DESK/BADGE)
+  // KATEGORI SERVER: KARTU SERVER LENGKAP (TANPA "BY:" & TANPA HALAMAN DETAIL)
   if ((item.category || '').toLowerCase() === 'server') {
     const ipTarget = item.server_ip ? `${item.server_ip}:${item.server_port || 19132}` : (item.version || '-');
+    const safeIpJs = escapeHtml(ipTarget).replace(/'/g, "\'");
+    const countryFlag = item.country
+      ? `<div class="server-flag-badge"><img src="https://flagcdn.com/${flagIcons[item.country] || 'id'}.svg" alt="${escapeHtml(item.country)}" loading="lazy" decoding="async"></div>`
+      : '';
+    const starsCount = typeof item.stars === 'number' ? item.stars : (item.votes ? Object.keys(item.votes).length : 0);
+    const isVoted = !!(currentUser && item.votes && item.votes[currentUser.uid]);
+    const starClass = isVoted ? 'badge-star voted' : 'badge-star';
     const isVideo = item.url_img && (item.url_img.includes('data:video') || item.url_img.endsWith('.mp4'));
     const mediaHTML = isVideo
-      ? `<video src="${item.url_img}" autoplay loop muted playsinline></video>`
-      : `<img src="${item.url_img}" class="lazy-img" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">`;
+      ? `<video src="${item.url_img}" class="server-banner-media" autoplay loop muted playsinline></video>`
+      : `<img src="${item.url_img}" class="server-banner-media lazy-img" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">`;
 
+    const cachedSrv = getCachedServerStatus(item.id);
+    const initBadgeCls = cachedSrv ? (cachedSrv.online ? 'badge-status online' : 'badge-status offline') : 'badge-status checking';
+    const initBadgeText = cachedSrv ? cachedSrv.label : (currentLang === 'id' ? 'Mengecek...' : 'Checking...');
+    const initPlayersText = cachedSrv ? cachedSrv.playersText : '0 / 0';
+    setTimeout(() => fetchServerStatus(item.id, ipTarget, false), 120);
+
+    const shortDescText = item.desc_short ? String(item.desc_short).trim().slice(0, 100) : '';
     const canManageSrv = (isAdmin && adminModeActive) || (currentUser && item.uid && item.uid === currentUser.uid);
     const safeSrvTitle = escapeHtml(item.title || ipTarget).replace(/'/g, "\'");
     const srvOwnerActions = canManageSrv
-      ? `<button type="button" class="btn btn-secondary btn-server-mini-icon" aria-label="Edit Server" onclick="event.stopPropagation(); window.openAdminEdit('${item.id}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
-         <button type="button" class="btn btn-danger btn-server-mini-icon" aria-label="Hapus Server" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${safeSrvTitle}', 'Approved')"><svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>`
+      ? `<div class="server-owner-actions">
+            <button type="button" class="btn btn-secondary btn-server-row-action" onclick="event.stopPropagation(); window.openAdminEdit('${item.id}')">Edit</button>
+            <button type="button" class="btn btn-danger btn-server-row-action" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${safeSrvTitle}', 'Approved')">Hapus</button>
+         </div>`
       : '';
 
     return `
-    <div class="card-server-minimal" data-card-id="${item.id}">
-        <div class="server-minimal-banner skeleton">
+    <div class="card-server-full" data-card-id="${item.id}">
+        <div class="server-banner-wrapper skeleton">
             ${mediaHTML}
+            ${countryFlag}
         </div>
-        <div class="server-minimal-bar">
-            <div class="server-minimal-ip">${escapeHtml(ipTarget)}</div>
-            <button type="button" class="btn btn-primary btn-server-copy-main" onclick="event.stopPropagation(); window.copyText('${escapeHtml(ipTarget)}')">
-                <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                <span>${currentLang === 'id' ? 'Salin IP' : 'Copy IP'}</span>
-            </button>
-            ${srvOwnerActions}
+        <div class="server-body-compact">
+            <div class="server-header-row">
+                <div class="server-title-wrap">
+                    <span class="server-title-text">${escapeHtml(item.title || ipTarget)}</span>
+                </div>
+                <button type="button" class="btn btn-primary btn-server-copy-fixed" onclick="event.stopPropagation(); window.copyText('${safeIpJs}')">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    <span>${currentLang === 'id' ? 'Salin IP' : 'Copy IP'}</span>
+                </button>
+            </div>
+            ${shortDescText ? `<p class="server-short-desc">${escapeHtml(shortDescText)}</p>` : ''}
+            <div class="server-meta-row">
+                <span class="card-meta cat-badge cat-server" style="font-size:10px; padding:2px 7px; margin:0;">Server</span>
+                ${item.version && item.version !== ipTarget ? `<span class="card-meta" style="font-size:10px; padding:2px 7px; margin:0; background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
+            </div>
+            <div class="server-ip-full-row">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+                <span>${escapeHtml(ipTarget)}</span>
+            </div>
+            <div class="server-badges-row">
+                <div class="${initBadgeCls}" id="status-${item.id}" data-target="${escapeHtml(ipTarget)}">${escapeHtml(initBadgeText)}</div>
+                <button type="button" class="${starClass}" data-star-item-id="${item.id}" onclick="event.stopPropagation(); window.toggleVote('${item.id}')">
+                    <svg style="width:14px; height:14px;" viewBox="0 0 24 24" fill="${isVoted ? '#fbc02d' : 'none'}" stroke="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                    <span>${starsCount}</span>
+                </button>
+                <div class="badge-players">
+                    <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <span id="players-${item.id}">${escapeHtml(initPlayersText)}</span>
+                </div>
+                ${srvOwnerActions}
+            </div>
         </div>
     </div>`;
   }
@@ -7767,18 +8138,18 @@ function loadAdminFeedback() {
 
 window.markFeedbackHandled = async (id) => {
     try {
-        await update(ref(db, `feedback/${id}`), { status: 'Selesai' });
+        await adminWrite('Tandai Feedback Selesai', { [`feedback/${id}/status`]: 'Selesai' });
     } catch (e) {
-        window.showModalAlert("Gagal memperbarui status: " + (e && e.message ? e.message : ''));
+        window.showModalAlert(e?.isAdminWriteError ? e.message : 'Gagal memperbarui status feedback.');
     }
 };
 
 window.deleteAdminFeedback = (id) => {
     window.showModalConfirm('Hapus laporan feedback ini?', async () => {
         try {
-            await remove(ref(db, `feedback/${id}`));
+            await adminWrite('Hapus Feedback', { [`feedback/${id}`]: null });
         } catch (e) {
-            window.showModalAlert("Gagal menghapus laporan: " + (e && e.message ? e.message : ''));
+            window.showModalAlert(e?.isAdminWriteError ? e.message : 'Gagal menghapus laporan feedback.');
         }
     });
 };
@@ -8036,10 +8407,20 @@ window.saveAdminEdit = async () => {
     }
 
     try {
-        await update(ref(db, `items_public/${id}`), payload);
+        const rootPatch = {};
+        Object.entries(payload).forEach(([k, v]) => {
+            rootPatch[`items_public/${id}/${k}`] = v;
+        });
+        if (isAdmin && adminModeActive) {
+            await adminWrite('Edit Item / Ganti Link', rootPatch);
+        } else {
+            await update(ref(db, `items_public/${id}`), payload);
+        }
         window.showModalAlert(currentLang==='id'?'Berhasil diperbarui!':'Updated successfully!');
         window.closeDialog('dialog-edit-admin');
-    } catch (e) { window.showModalAlert('Gagal update: ' + e.message); }
+    } catch (e) {
+        window.showModalAlert(e?.isAdminWriteError ? e.message : 'Gagal memperbarui item. Periksa izin dan data Anda.');
+    }
 };
 
 const COMMENT_MAX_LEN = 160;
@@ -8907,11 +9288,11 @@ window.checkPendingItemLink = async (key) => {
     try {
         const res = await checkLinksViaBackend(item.url_file, item.url_img);
         const f = res.file || { status: 'unverifiable', label: 'Tidak dapat diverifikasi' };
-        await update(ref(db, `items_pending/${key}`), {
-            linkStatus: f.status === 'blocked_temp_host' ? 'broken' : f.status,
-            linkStatusLabel: f.label || '',
-            linkLastError: f.ok ? null : (f.reason || ''),
-            linkCheckedAt: Date.now()
+        await adminWrite('Cek Link Antrean', {
+            [`items_pending/${key}/linkStatus`]: f.status === 'blocked_temp_host' ? 'broken' : f.status,
+            [`items_pending/${key}/linkStatusLabel`]: f.label || '',
+            [`items_pending/${key}/linkLastError`]: f.ok ? null : String(f.reason || '').slice(0, 180),
+            [`items_pending/${key}/linkCheckedAt`]: Date.now()
         });
         if (badgeWrap) {
             badgeWrap.innerHTML = buildLinkStatusBadgeHTML({ ...item, linkStatus: f.status });
@@ -8961,22 +9342,22 @@ window.mirrorItemFile = async (itemId, collectionName = 'items_public') => {
             throw new Error(data.error || `HTTP ${res.status}`);
         }
 
-        const updatePatch = {
-            url_file: data.mirroredUrl,
-            urlAsli: item.urlAsli || item.url_file,
-            linkStatus: 'active',
-            linkStatusLabel: 'Link aktif',
-            linkFailCount: 0,
-            linkLastError: null,
-            linkCheckedAt: Date.now(),
-            linkMirroredAt: serverTimestamp(),
-            linkMirrorProvider: data.storageProvider || 'storage',
-            isHidden: false
+        const rootPatch = {
+            [`${collectionName}/${itemId}/url_file`]: data.mirroredUrl,
+            [`${collectionName}/${itemId}/urlAsli`]: item.urlAsli || item.url_file,
+            [`${collectionName}/${itemId}/linkStatus`]: 'active',
+            [`${collectionName}/${itemId}/linkStatusLabel`]: 'Link aktif',
+            [`${collectionName}/${itemId}/linkFailCount`]: 0,
+            [`${collectionName}/${itemId}/linkLastError`]: null,
+            [`${collectionName}/${itemId}/linkCheckedAt`]: Date.now(),
+            [`${collectionName}/${itemId}/linkMirroredAt`]: serverTimestamp(),
+            [`${collectionName}/${itemId}/linkMirrorProvider`]: data.storageProvider || 'storage',
+            [`${collectionName}/${itemId}/isHidden`]: false
         };
-        await update(ref(db, `${collectionName}/${itemId}`), updatePatch);
         if (collectionName === 'items_public') {
-            try { await remove(ref(db, `link_reports/${itemId}`)); } catch {}
+            rootPatch[`link_reports/${itemId}`] = null;
         }
+        await adminWrite('Amankan File', rootPatch);
         window.showModalAlert(`File berhasil diamankan ke storage permanen (${data.storageProvider})! URL asli tersimpan di field urlAsli.`);
     } catch (err) {
         window.showModalAlert('Gagal mengamankan file: ' + (err && err.message ? err.message : ''));
@@ -9077,49 +9458,56 @@ function renderAdminBrokenLinksList() {
 window.notifyUploaderDeadLink = async (itemId) => {
     if (!isAdmin || !adminModeActive) return;
     const item = latestDynamicItems.find(i => String(i.id) === String(itemId));
-    if (!item || !item.uid) {
-        window.showModalAlert('Item ini tidak memiliki UID uploader terdaftar (item sistem).');
+    if (!item || !item.uid || item.uid === 'deleted_user') {
+        window.showModalAlert('Item ini tidak memiliki UID uploader aktif (item sistem atau akun dihapus).');
         return;
     }
     try {
-        await push(ref(db, `notifications/${item.uid}`), {
-            type: 'link_dead',
-            itemId: item.id,
-            title: item.title || 'Item',
-            reason: `Link download item "${item.title || 'Item'}" tidak dapat diakses. Mohon perbarui link.`,
-            time: serverTimestamp(),
-            read: false
+        const notifKey = push(ref(db, `notifications/${item.uid}`)).key;
+        await adminWrite('Hubungi Uploader', {
+            [`notifications/${item.uid}/${notifKey}`]: {
+                type: 'link_dead',
+                itemId: item.id,
+                title: String(item.title || 'Item').slice(0, 140),
+                reason: `Link download item "${String(item.title || 'Item').slice(0, 100)}" tidak dapat diakses. Mohon perbarui link.`,
+                time: serverTimestamp(),
+                read: false
+            }
         });
         window.showModalAlert(`Notifikasi pembaruan link berhasil dikirim ke @${item.username || 'uploader'}.`);
     } catch (e) {
-        window.showModalAlert('Gagal mengirim notifikasi: ' + (e?.message || ''));
+        window.showModalAlert(e?.isAdminWriteError ? e.message : 'Gagal mengirim notifikasi ke uploader.');
     }
 };
 
 window.toggleHideBrokenItem = async (itemId, nextHidden) => {
     if (!isAdmin || !adminModeActive) return;
     try {
-        await update(ref(db, `items_public/${itemId}`), { isHidden: !!nextHidden });
+        await adminWrite(nextHidden ? 'Sembunyikan Item' : 'Tampilkan Item', {
+            [`items_public/${itemId}/isHidden`]: !!nextHidden
+        });
         window.showModalAlert(nextHidden ? 'Item disembunyikan sementara dari katalog publik.' : 'Item ditampilkan kembali di katalog publik.');
     } catch (e) {
-        window.showModalAlert('Gagal mengubah status tampil item: ' + (e?.message || ''));
+        window.showModalAlert(e?.isAdminWriteError ? e.message : 'Gagal mengubah status tampil item.');
     }
 };
 
 window.markItemLinkHealthy = async (itemId) => {
     if (!isAdmin || !adminModeActive) return;
     try {
-        await update(ref(db, `items_public/${itemId}`), {
-            linkStatus: 'active',
-            linkFailCount: 0,
-            linkLastError: null,
-            linkCheckedAt: Date.now(),
-            isHidden: false
+        await adminWrite('Tandai Aktif (Status Link)', {
+            [`items_public/${itemId}/linkStatus`]: 'active',
+            [`items_public/${itemId}/linkFailCount`]: 0,
+            [`items_public/${itemId}/linkLastError`]: null,
+            [`items_public/${itemId}/linkCheckedAt`]: Date.now(),
+            [`items_public/${itemId}/isHidden`]: false
         });
-        await remove(ref(db, `link_reports/${itemId}`));
+        await adminWrite('Tandai Aktif (Bersihkan Laporan)', {
+            [`link_reports/${itemId}`]: null
+        });
         window.showModalAlert('Status item dikembalikan menjadi Link Aktif.');
     } catch (e) {
-        window.showModalAlert('Gagal memperbarui status link: ' + (e?.message || ''));
+        window.showModalAlert(e?.isAdminWriteError ? e.message : 'Gagal memperbarui status link.');
     }
 };
 
@@ -9224,7 +9612,7 @@ window.triggerAdminLinkHealthCheck = async () => {
                 }
             });
             if (Object.keys(dbPatch).length > 0) {
-                await update(ref(db), dbPatch).catch(e => console.error('[BatchCheck] RTDB patch error:', e));
+                await adminWrite('Cek Kesehatan Link (Batch)', dbPatch);
             }
 
             const pct = Math.min(100, Math.round((checked / targets.length) * 100));
@@ -9242,7 +9630,7 @@ Aktif: ${activeCount} | Tidak terverifikasi: ${unvCount} | Bermasalah: ${brokenC
         renderAdminBrokenLinksList();
     } catch (err) {
         console.error('[BatchCheck] Error:', err);
-        window.showModalAlert('Server pemeriksaan sedang sibuk, coba lagi.');
+        window.showModalAlert(err?.isAdminWriteError ? err.message : 'Server pemeriksaan sedang sibuk, coba lagi.');
     } finally {
         if (btn) {
             btn.disabled = false;
