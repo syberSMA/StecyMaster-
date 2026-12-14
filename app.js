@@ -1,6 +1,160 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, sendPasswordResetEmail, sendEmailVerification, GoogleAuthProvider, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { getDatabase, ref, onValue, off, set, get, update, remove, push, serverTimestamp, query, orderByChild, limitToLast } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+import { getDatabase, ref, onValue, onChildAdded, onChildChanged, onChildRemoved, off, set, get, update, remove, push, serverTimestamp, query, orderByChild, limitToLast } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+
+// ==========================================================
+// GLOBAL TOP PROGRESS BAR & BUTTON SPINNER HELPERS
+// ==========================================================
+const TopLoader = (() => {
+  let timer = null;
+  let activeCount = 0;
+  function getEls() {
+    return {
+      wrap: document.getElementById('global-top-progress'),
+      bar: document.getElementById('global-top-progress-bar')
+    };
+  }
+  function start() {
+    activeCount++;
+    const { wrap, bar } = getEls();
+    if (!wrap || !bar) return;
+    clearTimeout(timer);
+    wrap.classList.add('active');
+    bar.style.width = '28%';
+    timer = setTimeout(() => { if (activeCount > 0) bar.style.width = '76%'; }, 220);
+  }
+  function done() {
+    activeCount = Math.max(0, activeCount - 1);
+    if (activeCount > 0) return;
+    const { wrap, bar } = getEls();
+    if (!wrap || !bar) return;
+    clearTimeout(timer);
+    bar.style.width = '100%';
+    timer = setTimeout(() => {
+      wrap.classList.remove('active');
+      setTimeout(() => { if (activeCount === 0) bar.style.width = '0%'; }, 220);
+    }, 180);
+  }
+  return { start, done };
+})();
+window.TopLoader = TopLoader;
+
+function setButtonLoading(btnOrId, isLoading, loadingText = 'Memproses...') {
+  const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+  if (!btn) return;
+  if (isLoading) {
+    if (!btn.dataset.origBtnHtml) btn.dataset.origBtnHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<span class="btn-loading-spinner" aria-hidden="true"></span><span>${escapeHtml(loadingText)}</span>`;
+  } else {
+    btn.disabled = false;
+    if (btn.dataset.origBtnHtml) {
+      btn.innerHTML = btn.dataset.origBtnHtml;
+      delete btn.dataset.origBtnHtml;
+    }
+  }
+}
+
+// ==========================================================
+// SHARED FILE EXTENSION & MIME HELPERS (POINT 1)
+// ==========================================================
+const FILE_EXT_OPTIONS = ['js', 'modpkg', 'mcpack', 'mcworld', 'mcaddon', 'zip', 'apk', 'json', 'txt', 'png', 'jpg'];
+const FORCE_PROXY_EXTENSIONS = new Set(['js', 'json', 'txt', 'modpkg', 'mcpack', 'mcworld', 'mcaddon']);
+const CLIENT_MIME_BY_EXT = {
+  js: 'application/javascript; charset=utf-8',
+  json: 'application/json; charset=utf-8',
+  txt: 'text/plain; charset=utf-8',
+  apk: 'application/vnd.android.package-archive',
+  zip: 'application/zip',
+  modpkg: 'application/octet-stream',
+  mcpack: 'application/octet-stream',
+  mcworld: 'application/octet-stream',
+  mcaddon: 'application/octet-stream',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif'
+};
+
+function normalizeFileExt(rawExt) {
+  const c = String(rawExt || '').trim().toLowerCase().replace(/^\.+/, '').replace(/[^a-z0-9]/g, '');
+  if (!c || c.length > 10) return '';
+  return c;
+}
+
+function extractFileInfoFromUrlOrName(rawInput) {
+  const s = String(rawInput || '').trim();
+  if (!s) return { fileName: '', fileExt: '' };
+  let candidate = s;
+  if (/^https?:\/\//i.test(s)) {
+    try {
+      const u = new URL(s);
+      const segs = u.pathname.split('/').filter(Boolean);
+      candidate = '';
+      for (let i = segs.length - 1; i >= 0; i--) {
+        const dec = decodeURIComponent(segs[i]).trim();
+        const low = dec.toLowerCase();
+        if (!dec || low === 'file' || low === 'download' || low === 'view') continue;
+        candidate = dec;
+        if (dec.includes('.')) break;
+      }
+    } catch {
+      candidate = '';
+    }
+  }
+  const cleanName = candidate.replace(/[
+"\/:*?<>|]/g, '_').trim();
+  const dotIdx = cleanName.lastIndexOf('.');
+  if (dotIdx > 0 && dotIdx < cleanName.length - 1) {
+    const ext = normalizeFileExt(cleanName.slice(dotIdx + 1));
+    if (ext && ext.length <= 10) {
+      return { fileName: cleanName.slice(0, 120), fileExt: ext };
+    }
+  }
+  return { fileName: cleanName.slice(0, 120), fileExt: '' };
+}
+
+function resolveItemDownloadInfo(item, rawUrl) {
+  const urlInfo = extractFileInfoFromUrlOrName(rawUrl);
+  const itemExt = normalizeFileExt(item && item.fileExt);
+  const itemNameInfo = extractFileInfoFromUrlOrName(item && item.fileName);
+
+  let ext = itemExt || itemNameInfo.fileExt || urlInfo.fileExt;
+  if (!ext) {
+    const catLower = String((item && item.category) || '').toLowerCase();
+    if (catLower === 'mcpe and craftman') ext = 'apk';
+    else if (catLower === 'mod') ext = 'js';
+    else if (catLower === 'texture') ext = 'mcpack';
+    else if (catLower === 'map') ext = 'mcworld';
+    else ext = 'zip';
+  }
+
+  let baseSource = (item && item.fileName && String(item.fileName).trim())
+    || (urlInfo.fileName && urlInfo.fileExt ? urlInfo.fileName : '')
+    || (item && item.title)
+    || 'download_stecymaster';
+
+  const dIdx = baseSource.lastIndexOf('.');
+  if (dIdx > 0) {
+    const tailExt = normalizeFileExt(baseSource.slice(dIdx + 1));
+    if (tailExt) baseSource = baseSource.slice(0, dIdx);
+  }
+  let safeBase = baseSource
+    .replace(/[
+"\/:*?<>|]/g, '_')
+    .replace(/[^a-zA-Z0-9._ -]/g, '_')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^[._-]+|[._-]+$/g, '')
+    .slice(0, 90);
+  if (!safeBase) safeBase = 'download_stecymaster';
+
+  return {
+    downloadName: `${safeBase}.${ext}`,
+    fileExt: ext
+  };
+}
 
 const BROKEN_IMG_PLACEHOLDER = "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" fill="none">' +
@@ -947,7 +1101,7 @@ const uiTranslations = {
         "old_pass": "Password Lama", "new_pass": "Password Baru (Min 6)", "confirm_pass": "Konfirmasi Password Baru", "update_pass": "Update Password",
         "title_upload": "Kirim Baru", "lbl_cat": "Kategori*", "lbl_title": "Judul Item*", "lbl_server_name": "Nama Server*", "lbl_server_loc": "Negara / Lokasi Server*",
         "lbl_version": "Versi MCPE*", "lbl_img": "Gambar Preview*", "url_img": "URL Gambar...", "lbl_file": "File Download / Mod*", "url_file": "URL File Download...", "btn_upload": "Upload Sekarang",
-        "review_queue": "Antrean", "no_queue": "Tidak ada antrean.", "btn_download": "Unduh", "wa_channel": "Channel WhatsApp", "lang_title": "Bahasa", "theme_title": "Mode Warna", "copy_ip": "Salin IP"
+        "review_queue": "Antrean", "no_queue": "Tidak ada antrean.", "btn_download": "Unduh", "wa_channel": "Channel WhatsApp", "lang_title": "Bahasa", "theme_title": "Mode Warna", "copy_ip": "Salin IP", "popular_mods": "Mod Terpopuler", "based_on_stars": "Berdasarkan bintang", "updating": "Memperbarui...", "refresh": "Segarkan", "lbl_file_ext": "Ekstensi File Asli*"
     },
     en: {
         "info": "Information", "ok": "OK", "confirm": "Confirm", "cancel": "Cancel", "sure": "Yes, Continue",
@@ -967,7 +1121,7 @@ const uiTranslations = {
         "old_pass": "Old Password", "new_pass": "New Password (Min 6)", "confirm_pass": "Confirm New Password", "update_pass": "Update Password",
         "title_upload": "Submit New", "lbl_cat": "Category*", "lbl_title": "Item Title*", "lbl_server_name": "Server Name*", "lbl_server_loc": "Country / Location*",
         "lbl_version": "MCPE Version*", "lbl_img": "Preview Image*", "url_img": "Image URL...", "lbl_file": "Download File / Mod*", "url_file": "Download File URL...", "btn_upload": "Upload Now",
-        "review_queue": "Review Queue", "no_queue": "No queue.", "btn_download": "Download", "wa_channel": "WhatsApp Channel", "lang_title": "Language", "theme_title": "Color Mode", "copy_ip": "Copy IP"
+        "review_queue": "Review Queue", "no_queue": "No queue.", "btn_download": "Download", "wa_channel": "WhatsApp Channel", "lang_title": "Language", "theme_title": "Color Mode", "copy_ip": "Copy IP", "popular_mods": "Popular Mods", "based_on_stars": "Based on stars", "updating": "Updating...", "refresh": "Refresh", "lbl_file_ext": "Original File Extension*"
     }
 };
 
@@ -1341,14 +1495,8 @@ const DownloadManager = (() => {
     }
 
     function guessMimeByFilename(name) {
-        const lower = String(name || '').toLowerCase();
-        if (lower.endsWith('.apk')) return 'application/vnd.android.package-archive';
-        if (lower.endsWith('.zip') || lower.endsWith('.mcpack') || lower.endsWith('.mcworld') || lower.endsWith('.mcaddon')) return 'application/zip';
-        if (lower.endsWith('.js')) return 'application/javascript';
-        if (lower.endsWith('.png')) return 'image/png';
-        if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-        if (lower.endsWith('.webp')) return 'image/webp';
-        return 'application/octet-stream';
+        const info = extractFileInfoFromUrlOrName(name);
+        return CLIENT_MIME_BY_EXT[info.fileExt] || 'application/octet-stream';
     }
 
     function saveBlobImmediately(chunksOrBlob, downloadName) {
@@ -1447,7 +1595,7 @@ const DownloadManager = (() => {
                 ? formatSpeed(t.speed)
                 : (t.errorMsg ? escapeHtml(t.errorMsg) : formatDate(t.startedAt));
 
-            const directProxyHref = '/api/download?url=' + encodeURIComponent(t.finalUrl) + '&name=' + encodeURIComponent(t.fileName);
+            const directProxyHref = '/api/download?url=' + encodeURIComponent(t.finalUrl) + '&name=' + encodeURIComponent(t.fileName) + '&ext=' + encodeURIComponent(extractFileInfoFromUrlOrName(t.fileName).fileExt);
             const directBtn = `<a href="${directProxyHref}" download="${escapeHtml(t.fileName)}" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; text-decoration:none;">Langsung</a>`;
             const actionBtn = t.status === 'downloading'
                 ? `${directBtn}<button type="button" class="btn btn-danger" style="width:auto; padding:6px 12px; font-size:11px;" onclick="window.DownloadManager.cancel('${t.id}')">Batalkan</button>`
@@ -1560,12 +1708,11 @@ const DownloadManager = (() => {
 
             if (loaded === 0) throw new Error('File kosong (0 byte)');
             const headText = new TextDecoder('utf-8', { fatal: false }).decode(chunks[0].slice(0, 260)).trim().toLowerCase();
+            const extLow = String(rawExt || '').toLowerCase();
             const isHtmlOrJsonErr =
-                headText.startsWith('<!doctype html') ||
-                headText.startsWith('<html') ||
-                looksLikeDeadHtmlText(headText) ||
-                (contentType.includes('text/html') && rawExt.toLowerCase() !== 'html') ||
-                (headText.startsWith('{"error":') && rawExt.toLowerCase() !== 'json');
+                ((headText.startsWith('<!doctype html') || headText.startsWith('<html') || headText.startsWith('<head')) && extLow !== 'html') ||
+                (contentType.includes('text/html') && extLow !== 'html' && (looksLikeDeadHtmlText(headText) || !headText)) ||
+                (headText.startsWith('{"error":') && extLow !== 'json');
             if (isHtmlOrJsonErr) {
                 const deadErr = new Error(DEAD_LINK_USER_MESSAGE);
                 deadErr.code = 'LINK_DEAD';
@@ -1677,22 +1824,9 @@ const DownloadManager = (() => {
 
         const isMediaFireUrl = /https?:\/\/([^/]+\.)?mediafire\.com\//i.test(finalUrl);
         const matchedItem = globalAllItems.find(i => String(i.id) === String(itemId) || i.url_file === url);
-        const sourceForExt = (finalUrl && !finalUrl.toLowerCase().includes('mediafire.com/file/')) ? finalUrl : url;
-        const cleanPathPart = decodeURIComponent((sourceForExt.split('/').pop() || '').split('?')[0] || '');
-        let rawExt = (cleanPathPart.includes('.') && !cleanPathPart.toLowerCase().endsWith('/file'))
-            ? (cleanPathPart.split('.').pop() || '')
-            : '';
-        rawExt = rawExt.replace(/[^a-zA-Z0-9]/g, '');
-        if (!rawExt || rawExt.length > 6) {
-            if (matchedItem && (matchedItem.category || '').toLowerCase() === 'mcpe and craftman') rawExt = 'apk';
-            else rawExt = 'zip';
-        }
-        const cleanItemTitle = ((matchedItem && matchedItem.title) ? matchedItem.title : (cleanPathPart || 'download'))
-            .replace(/\.[^/.]+$/, '')
-            .replace(/[^a-zA-Z0-9._ -]/g, '')
-            .trim()
-            .replace(/\s+/g, '_') || 'item';
-        const downloadName = `${cleanItemTitle}.${rawExt}`;
+        const resolvedInfo = resolveItemDownloadInfo(matchedItem, finalUrl);
+        const rawExt = resolvedInfo.fileExt;
+        const downloadName = resolvedInfo.downloadName;
 
         const taskId = 'dl_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
         const task = {
@@ -1754,12 +1888,13 @@ const DownloadManager = (() => {
         }
         task.authToken = authToken;
 
-        const proxyQuery = '?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName) + '&itemId=' + encodeURIComponent(String(task.itemId || ''));
+        const proxyQuery = '?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName) + '&ext=' + encodeURIComponent(rawExt) + '&itemId=' + encodeURIComponent(String(task.itemId || ''));
         const localProxyUrl = '/api/download' + proxyQuery;
         const remoteVercelProxyUrl = 'https://stecymaster.vercel.app/api/download' + proxyQuery;
+        const mustForceProxy = isMediaFireUrl || FORCE_PROXY_EXTENSIONS.has(String(rawExt || '').toLowerCase());
 
-        // Prioritaskan proxy /api/download agar penghitung download sisi server & proteksi 404/HTML selalu aktif
-        const candidates = isMediaFireUrl
+        // Paksa lewat proxy untuk MediaFire serta ekstensi teks/skrip/modpkg/mcpack agar header Content-Type & nama file persis asli
+        const candidates = mustForceProxy
             ? [localProxyUrl, remoteVercelProxyUrl]
             : [localProxyUrl, finalUrl, remoteVercelProxyUrl];
 
@@ -1897,16 +2032,17 @@ window.handleDownload = async (url, itemId, event) => {
         || document.getElementById('detail-download-btn');
 
     if (url.startsWith('data:')) {
-        let dataExt = 'bin';
-        if (url.startsWith('data:application/javascript') || url.startsWith('data:text/javascript')) dataExt = 'js';
-        else if (url.startsWith('data:application/zip') || url.startsWith('data:application/x-zip-compressed')) dataExt = 'zip';
-        else if (url.startsWith('data:application/vnd.android.package-archive')) dataExt = 'apk';
         const mItem = globalAllItems.find(i => String(i.id) === String(itemId) || i.url_file === url);
-        const baseTitle = ((mItem && mItem.title) ? mItem.title : 'downloaded_file')
-            .replace(/\.[^/.]+$/, '')
-            .replace(/[^a-zA-Z0-9._ -]/g, '')
-            .trim()
-            .replace(/\s+/g, '_') || 'downloaded_file';
+        const rInfo = resolveItemDownloadInfo(mItem, '');
+        let dataExt = rInfo.fileExt || 'bin';
+        if (!mItem || !mItem.fileExt) {
+            if (url.startsWith('data:application/javascript') || url.startsWith('data:text/javascript')) dataExt = 'js';
+            else if (url.startsWith('data:application/json')) dataExt = 'json';
+            else if (url.startsWith('data:text/plain')) dataExt = 'txt';
+            else if (url.startsWith('data:application/zip') || url.startsWith('data:application/x-zip-compressed')) dataExt = 'zip';
+            else if (url.startsWith('data:application/vnd.android.package-archive')) dataExt = 'apk';
+        }
+        const baseTitle = rInfo.downloadName.replace(/\.[^/.]+$/, '');
         const dataFileName = `${baseTitle}.${dataExt}`;
         if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
             window.AndroidBridge.saveBase64File(url, dataFileName);
@@ -2010,9 +2146,22 @@ window.switchScreen = (id) => {
             const initTab = hashMatch ? hashMatch[1] : activeAdminTab;
             window.switchAdminTab(initTab, true);
         }
+    } else if (id === 'screen-home') {
+        updateNewItemsPillUI();
+        if (authResolved) {
+            if (!coreRealtimeListenersBound) fetchAllItemsAndRender(false);
+            else checkLatestPublicItemSync(false);
+        }
+        startBannerAutoSlide();
     } else if (id === 'screen-downloads') {
         DownloadManager.renderDownloadsScreen();
     }
+    if (id !== 'screen-home') {
+        stopBannerAutoSlide();
+        document.getElementById('new-items-pill')?.classList.add('hidden');
+    }
+    TopLoader.start();
+    requestAnimationFrame(() => TopLoader.done());
     DownloadManager.syncAllVisibleButtons();
 };
 
@@ -2150,6 +2299,90 @@ window.openCountrySheet = () => {
     document.getElementById('bottom-sheet-overlay')?.classList.add('active');
     ScrollLock.lock('bottom-sheet');
 };
+let activeFileExtTarget = 'add';
+
+window.openFileExtSheet = (target = 'add') => {
+    activeFileExtTarget = target;
+    const opts = document.getElementById('sheet-options');
+    const titleEl = document.getElementById('sheet-title');
+    if (titleEl) titleEl.textContent = currentLang === 'id' ? 'Pilih Ekstensi File Asli' : 'Select Original File Extension';
+    const valId = target === 'admin_edit'
+        ? 'edit-file-ext-value'
+        : (target === 'owner_edit' ? 'owner-edit-file-ext-value' : 'add-file-ext-value');
+    const currentVal = normalizeFileExt(document.getElementById(valId)?.value || '');
+    if (opts) {
+        opts.innerHTML = FILE_EXT_OPTIONS.map(ext => {
+            const isSel = ext === currentVal;
+            const checkSVG = isSel ? `<svg class="sheet-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>` : '';
+            return `<div class="sheet-option ${isSel ? 'selected' : ''}" onclick="window.selectFileExtOption('${ext}')"><span style="font-family:monospace; font-weight:700;">.${ext}</span> ${checkSVG}</div>`;
+        }).join('');
+    }
+    document.getElementById('bottom-sheet-overlay')?.classList.add('active');
+    ScrollLock.lock('bottom-sheet');
+};
+
+window.selectFileExtOption = (ext) => {
+    const clean = normalizeFileExt(ext);
+    if (activeFileExtTarget === 'admin_edit') {
+        const vEl = document.getElementById('edit-file-ext-value');
+        const tEl = document.getElementById('edit-file-ext-text');
+        if (vEl) vEl.value = clean;
+        if (tEl) tEl.textContent = clean ? `.${clean}` : 'Auto';
+    } else if (activeFileExtTarget === 'owner_edit') {
+        const vEl = document.getElementById('owner-edit-file-ext-value');
+        const tEl = document.getElementById('owner-edit-file-ext-text');
+        if (vEl) vEl.value = clean;
+        if (tEl) tEl.textContent = clean ? `.${clean}` : 'Auto';
+    } else {
+        const vEl = document.getElementById('add-file-ext-value');
+        const tEl = document.getElementById('add-file-ext-text');
+        const hEl = document.getElementById('add-file-ext-hint');
+        if (vEl) vEl.value = clean;
+        if (tEl) {
+            tEl.textContent = clean ? `.${clean}` : 'Pilih ekstensi';
+            tEl.style.color = clean ? 'var(--primary)' : 'var(--text-muted)';
+        }
+        if (hEl) hEl.textContent = clean ? 'Ekstensi dipilih manual' : 'Pilih ekstensi file asli';
+    }
+    window.closeBottomSheet();
+};
+
+window.onUploadFileUrlInput = (val) => {
+    const info = extractFileInfoFromUrlOrName(val);
+    const vEl = document.getElementById('add-file-ext-value');
+    const nEl = document.getElementById('add-file-name-value');
+    const tEl = document.getElementById('add-file-ext-text');
+    const hEl = document.getElementById('add-file-ext-hint');
+    if (info.fileName && nEl) nEl.value = info.fileName;
+    if (info.fileExt) {
+        if (vEl) vEl.value = info.fileExt;
+        if (tEl) {
+            tEl.textContent = `.${info.fileExt}`;
+            tEl.style.color = 'var(--primary)';
+        }
+        if (hEl) hEl.textContent = `Terdeteksi dari URL: ${info.fileName}`;
+    } else if (val && val.trim().startsWith('http')) {
+        if (hEl) hEl.textContent = 'URL tanpa ekstensi — pilih ekstensi di bawah';
+    }
+};
+
+window.onEditFileUrlInput = (val, target) => {
+    const info = extractFileInfoFromUrlOrName(val);
+    const vId = target === 'admin_edit' ? 'edit-file-ext-value' : 'owner-edit-file-ext-value';
+    const tId = target === 'admin_edit' ? 'edit-file-ext-text' : 'owner-edit-file-ext-text';
+    const nId = target === 'admin_edit' ? 'edit-file-name' : 'owner-edit-file-name';
+    if (info.fileExt) {
+        const vEl = document.getElementById(vId);
+        const tEl = document.getElementById(tId);
+        if (vEl) vEl.value = info.fileExt;
+        if (tEl) tEl.textContent = `.${info.fileExt}`;
+    }
+    if (info.fileName) {
+        const nEl = document.getElementById(nId);
+        if (nEl && !nEl.value.trim()) nEl.value = info.fileName;
+    }
+};
+
 window.selectCountryForm = (country) => {
     const el = document.getElementById('selected-country-text-wrap');
     if (el) el.innerHTML = `<img src="https://flagcdn.com/${flagIcons[country]}.svg" style="width:20px; height:15px; object-fit:contain; border-radius:2px;"> <span>${country}</span>`;
@@ -2574,7 +2807,7 @@ window.claimTierBadge = async (tierId) => {
     if (!['tier1', 'tier2', 'tier3'].includes(tierId)) return;
     isClaimingBadge = true;
     const qBtn = document.getElementById('btn-badge-quick-claim');
-    if (qBtn) { qBtn.disabled = true; qBtn.textContent = '...'; }
+    setButtonLoading(qBtn, true, 'Mengklaim...');
     try {
         await set(ref(db, `profiles/${currentUser.uid}/badges/${tierId}`), true);
         window.closeBadgeDetailSheet();
@@ -2597,7 +2830,7 @@ window.claimTierBadge = async (tierId) => {
         handleDbError('claimTierBadge', err, 'Syarat klaim belum terpenuhi atau akses ditolak.');
     } finally {
         isClaimingBadge = false;
-        if (qBtn) { qBtn.disabled = false; qBtn.textContent = 'Klaim'; }
+        setButtonLoading(qBtn, false);
     }
 };
 
@@ -3073,7 +3306,7 @@ window.saveBadgeTierThresholds = async () => {
     }
     const btn = document.getElementById('btn-save-badge-tiers');
     const orig = btn ? btn.textContent : 'Simpan Pengaturan Tingkat';
-    if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+    setButtonLoading(btn, true, 'Menyimpan...');
     try {
         await set(ref(db, 'config/badgeTiers'), { tier1: t1, tier2: t2, tier3: t3 });
         badgeTierConfig = { tier1: t1, tier2: t2, tier3: t3 };
@@ -3081,7 +3314,7 @@ window.saveBadgeTierThresholds = async () => {
     } catch (err) {
         handleDbError('saveBadgeTierThresholds', err, 'Tidak punya izin mengubah pengaturan tingkat badge.');
     } finally {
-        if (btn) { btn.disabled = false; btn.textContent = orig; }
+        setButtonLoading(btn, false);
     }
 };
 
@@ -3287,7 +3520,7 @@ window.recalculateAllApprovedCounts = async () => {
         window.showToast(`Gagal hitung ulang (${code})`, 'error');
     } finally {
         isRecalculatingApproved = false;
-        if (btn) { btn.disabled = false; btn.textContent = orig; }
+        setButtonLoading(btn, false);
         if (btnSim) btnSim.disabled = false;
         setTimeout(() => progWrap?.classList.add('hidden'), 1200);
     }
@@ -3418,7 +3651,7 @@ window.runAdminPermissionDiagnostics = async () => {
             </table>
         </div>`;
     }
-    if (btn) { btn.disabled = false; btn.textContent = orig; }
+    setButtonLoading(btn, false);
 };
 
 // --- ADMIN BAN / UNBAN / DELETE TOTAL AKUN + AUDIT LOGS ---
@@ -3998,7 +4231,7 @@ let splashTimeout = setTimeout(() => {
     try {
         if (currentUser) {
             window.switchScreen('screen-home');
-            fetchAllItemsAndRender();
+            fetchAllItemsAndRender(true);
         } else {
             window.switchScreen('screen-login');
         }
@@ -4050,7 +4283,7 @@ async function proceedToHome(user, pData) {
          loadNotifications();
          
          window.switchScreen('screen-home'); 
-         fetchAllItemsAndRender();
+         fetchAllItemsAndRender(true);
      } catch (e) {
          window.switchScreen('screen-home');
      }
@@ -4138,6 +4371,7 @@ setPersistence(auth, browserLocalPersistence).then(async () => {
       currentUsername = null;
       isAdmin = false;
       updateHeaderAuthUI();
+      fetchAllItemsAndRender(true);
       window.switchScreen('screen-login');
       hideSplashScreen();
     }
@@ -4268,16 +4502,25 @@ window.loadMyContent = () => {
     if (!cont || !currentUser) return;
     
     let myItems = globalAllItems.filter(i => i.uid === currentUser.uid).map(i => ({...i, status: 'Approved'}));
+    const approvedIds = new Set(myItems.map(i => i.id));
+    optimisticPendingItems = optimisticPendingItems.filter(op => !approvedIds.has(op.id));
     
     get(ref(db, 'items_pending')).then(snap => {
+        const seenPending = new Set();
         if (snap.exists()) {
             snap.forEach(child => {
                 const val = child.val();
-                if (val.uid === currentUser.uid) {
+                if (val && val.uid === currentUser.uid) {
+                    seenPending.add(child.key);
                     myItems.push({ id: child.key, status: 'Pending', ...val });
                 }
             });
         }
+        optimisticPendingItems.forEach(op => {
+            if (op.uid === currentUser.uid && !seenPending.has(op.id) && !approvedIds.has(op.id)) {
+                myItems.push({ ...op, status: 'Pending' });
+            }
+        });
         
         if (myItems.length === 0) {
             cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px;" data-i18n="no_content">${currentLang==='id'?'Belum ada konten.':'No content yet.'}</p>`;
@@ -4639,14 +4882,22 @@ window.handleSearch = (query) => {
         currentSearchQuery = normalized;
         renderedItemLimit = ITEMS_PER_PAGE;
         renderItemsToUI(true);
+        requestAnimationFrame(renderPopularModsSection);
     }, 250);
 };
 
 window.setCategoryFilter = (category, btnElement) => {
     currentCategoryFilter = category;
     renderedItemLimit = ITEMS_PER_PAGE;
+    TopLoader.start();
     renderCategoryChips();
+    const cont = document.getElementById('public-items-container');
+    if (cont && globalAllItems.length === 0) renderCatalogSkeletons();
     renderItemsToUI(true);
+    requestAnimationFrame(() => {
+        renderPopularModsSection();
+        TopLoader.done();
+    });
 };
 
 function updateSingleItemStarUI(itemId) {
@@ -4753,7 +5004,8 @@ function isValidCatalogItem(item) {
     return getItemValidationErrors(item).length === 0;
 }
 
-const CATALOG_CACHE_KEY = 'stecy_catalog_cache_v3';
+const CATALOG_CACHE_KEY = 'stecy_catalog_cache_v4';
+try { localStorage.removeItem('stecy_catalog_cache_v3'); } catch {}
 const EXCLUDED_FROM_ALL = ['server'];
 
 try {
@@ -4822,6 +5074,9 @@ function saveCatalogCache(items) {
             username: it.username || '',
             createdAt: it.createdAt || 0,
             stars: it.stars || 0,
+            starCount: getEffectiveStarCount(it),
+            fileName: it.fileName || '',
+            fileExt: it.fileExt || '',
             linkStatus: it.linkStatus || 'active',
             isHidden: !!it.isHidden
         })).filter(it => it.url_img);
@@ -4863,6 +5118,7 @@ function rebuildAllItems(persistCache = true) {
     }
     globalAllItems = [...mergedStatic, ...cleanDynamic];
     renderItemsToUI();
+    requestAnimationFrame(renderPopularModsSection);
     if (isAdmin && adminModeActive) {
         renderAdminBrokenLinksList();
         if (activeAdminTab === 'konten' && activeAdminContentSubTab === 'items') {
@@ -4931,78 +5187,550 @@ function startProfilesRealtimeListener() {
 }
 
 let coreRealtimeListenersBound = false;
-function fetchAllItemsAndRender() {
-  startProfilesRealtimeListener();
-  if (coreRealtimeListenersBound) {
-    renderItemsToUI();
-    return;
-  }
-  coreRealtimeListenersBound = true;
-  if (!hydrateCatalogFromCache()) {
-    renderCatalogSkeletons();
-  }
+let publicItemsUnsubscribers = [];
+let articlesUnsub = null;
+let articleCoversUnsub = null;
+let votesStaticUnsub = null;
+let popularModsUnsub = null;
+let publicItemsInitialLoaded = false;
+let publicItemsRetryStep = 0;
+let publicItemsRetryTimer = null;
+let homeBackupSyncTimer = null;
+let optimisticPendingItems = [];
+let dynamicItemsMap = new Map();
+let pendingNewItemsBuffer = new Map();
+let popularModsLoaded = false;
+let bannerAutoTimer = null;
+let bannerCurrentIndex = 0;
+let bannerSlidesCount = 0;
+let bannerUserInteracting = false;
 
-  onValue(ref(db, 'articles'), (artSnap) => {
-    const list = [];
-    if (artSnap.exists()) {
-      artSnap.forEach(child => {
-        const val = child.val() || {};
-        list.push({
-          id: child.key,
-          isDynamic: true,
-          badge: 'Artikel',
-          title: val.title || 'Tanpa Judul',
-          description: val.description || '',
-          coverImageUrl: val.coverImageUrl || '',
-          source: val.source || '',
-          authorUid: val.authorUid || '',
-          authorName: val.authorName || 'Admin',
-          createdAt: val.createdAt || 0
-        });
-      });
-    }
-    list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    dynamicArticlesList = list;
-    if ((currentCategoryFilter || '').toLowerCase() === 'artikel') {
-      renderItemsToUI();
-    }
-  });
-
-  onValue(ref(db, 'article_covers'), (aSnap) => {
-    if (aSnap.exists()) {
-      customArticleCovers = { ...customArticleCovers, ...aSnap.val() };
-      localStorage.setItem('stecy_article_covers', JSON.stringify(customArticleCovers));
-      if ((currentCategoryFilter || '').toLowerCase() === 'artikel') renderItemsToUI();
-    }
-  });
-
-  onValue(ref(db, 'votes_static'), (vSnap) => {
-    latestStaticVotes = vSnap.exists() ? vSnap.val() : {};
-    rebuildAllItems();
-  });
-
-  onValue(ref(db, 'items_public'), (snapshot) => {
-    let dynamicItems = [];
-    if (snapshot.exists()) {
-        snapshot.forEach(child => {
-            const val = child.val();
-            if (!val || typeof val !== 'object') return;
-            const candidate = {
-                id: child.key,
-                source: 'firebase',
-                ...val,
-                votes: val.votes || {},
-                stars: typeof val.stars === 'number' ? val.stars : Object.keys(val.votes || {}).length
-            };
-            // Abaikan data rusak/ghost node (misal hanya berisi votes/stars tanpa title/category/url_file)
-            if (!isValidCatalogItem(candidate)) return;
-            dynamicItems.push(candidate);
-        });
-    }
-    latestDynamicItems = dynamicItems;
-    rebuildAllItems();
-  });
+function getEffectiveStarCount(item) {
+    if (!item || typeof item !== 'object') return 0;
+    const voteLen = (item.votes && typeof item.votes === 'object') ? Object.keys(item.votes).length : 0;
+    const sc = typeof item.starCount === 'number' ? item.starCount : null;
+    const st = typeof item.stars === 'number' ? item.stars : null;
+    if (sc !== null) return Math.max(0, Math.max(sc, voteLen));
+    if (st !== null) return Math.max(0, Math.max(st, voteLen));
+    return voteLen;
 }
+
+function normalizeDynamicItem(key, val) {
+    if (!key || String(key).startsWith('_perm') || !val || typeof val !== 'object') return null;
+    const votes = (val.votes && typeof val.votes === 'object') ? val.votes : {};
+    const starVal = getEffectiveStarCount({ ...val, votes });
+    const candidate = {
+        id: key,
+        source: 'firebase',
+        ...val,
+        votes,
+        stars: starVal,
+        starCount: starVal
+    };
+    return isValidCatalogItem(candidate) ? candidate : null;
+}
+
+function setCatalogSyncIndicator(show) {
+    const ind = document.getElementById('catalog-sync-indicator');
+    const refBtn = document.getElementById('btn-home-refresh');
+    if (ind) ind.classList.toggle('hidden', !show);
+    if (refBtn) refBtn.classList.toggle('is-spinning', !!show);
+}
+
+function updateNewItemsPillUI() {
+    const pill = document.getElementById('new-items-pill');
+    const txt = document.getElementById('new-items-pill-text');
+    if (!pill) return;
+    const cnt = pendingNewItemsBuffer.size;
+    const show = cnt > 0 && activeScreenId === 'screen-home';
+    pill.classList.toggle('hidden', !show);
+    if (txt && cnt > 0) {
+        txt.textContent = currentLang === 'id'
+            ? (cnt > 1 ? `Ada ${cnt} item baru - Tampilkan` : 'Ada item baru - Tampilkan')
+            : (cnt > 1 ? `${cnt} new items - Show` : 'New item available - Show');
+    }
+}
+
+window.applyPendingNewItemsAndScrollTop = () => {
+    if (pendingNewItemsBuffer.size > 0) {
+        pendingNewItemsBuffer.forEach((item, id) => {
+            dynamicItemsMap.set(id, item);
+        });
+        pendingNewItemsBuffer.clear();
+        latestDynamicItems = Array.from(dynamicItemsMap.values());
+        rebuildAllItems(true);
+    }
+    updateNewItemsPillUI();
+    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+};
+
+let rebuildDebounceTimer = null;
+function scheduleDynamicRebuild(immediate = false) {
+    if (immediate) {
+        clearTimeout(rebuildDebounceTimer);
+        latestDynamicItems = Array.from(dynamicItemsMap.values());
+        rebuildAllItems(true);
+        return;
+    }
+    clearTimeout(rebuildDebounceTimer);
+    rebuildDebounceTimer = setTimeout(() => {
+        latestDynamicItems = Array.from(dynamicItemsMap.values());
+        rebuildAllItems(true);
+    }, 60);
+}
+
+function upsertDynamicItemLive(item, isBrandNewArrival = false) {
+    if (!item || !item.id) return;
+    optimisticPendingItems = optimisticPendingItems.filter(op => op.id !== item.id);
+    const alreadyHad = dynamicItemsMap.has(item.id);
+    const scrolledFarDown = activeScreenId === 'screen-home' && (window.scrollY || 0) > 360;
+
+    if (isBrandNewArrival && publicItemsInitialLoaded && !alreadyHad && scrolledFarDown) {
+        pendingNewItemsBuffer.set(item.id, item);
+        updateNewItemsPillUI();
+        return;
+    }
+    dynamicItemsMap.set(item.id, item);
+    scheduleDynamicRebuild(false);
+}
+
+function detachCoreRealtimeListeners() {
+    publicItemsUnsubscribers.forEach(fn => { try { fn(); } catch {} });
+    publicItemsUnsubscribers = [];
+    if (articlesUnsub) { try { articlesUnsub(); } catch {} articlesUnsub = null; }
+    if (articleCoversUnsub) { try { articleCoversUnsub(); } catch {} articleCoversUnsub = null; }
+    if (votesStaticUnsub) { try { votesStaticUnsub(); } catch {} votesStaticUnsub = null; }
+    if (popularModsUnsub) { try { popularModsUnsub(); } catch {} popularModsUnsub = null; }
+    clearTimeout(publicItemsRetryTimer);
+    coreRealtimeListenersBound = false;
+}
+
+function attachPublicItemsListeners() {
+    publicItemsUnsubscribers.forEach(fn => { try { fn(); } catch {} });
+    publicItemsUnsubscribers = [];
+
+    const pubRef = ref(db, 'items_public');
+    TopLoader.start();
+    setCatalogSyncIndicator(true);
+
+    const onListenerError = (ctx, err) => {
+        console.warn(`[RTDB:${ctx}]`, err);
+        setCatalogSyncIndicator(false);
+        TopLoader.done();
+        const delays = [1500, 3000, 6000, 12000];
+        const delay = delays[Math.min(publicItemsRetryStep, delays.length - 1)];
+        publicItemsRetryStep++;
+        clearTimeout(publicItemsRetryTimer);
+        publicItemsRetryTimer = setTimeout(() => {
+            if (authResolved) attachPublicItemsListeners();
+        }, delay);
+    };
+
+    // 1. Live child_added, child_changed, child_removed (menangkap item baru & item yang baru disetujui dari pending -> public)
+    const uAdded = onChildAdded(pubRef, (snap) => {
+        publicItemsRetryStep = 0;
+        const item = normalizeDynamicItem(snap.key, snap.val());
+        if (item) upsertDynamicItemLive(item, true);
+    }, (err) => onListenerError('child_added', err));
+
+    const uChanged = onChildChanged(pubRef, (snap) => {
+        const item = normalizeDynamicItem(snap.key, snap.val());
+        if (item) {
+            dynamicItemsMap.set(item.id, item);
+            scheduleDynamicRebuild(false);
+        }
+    }, (err) => onListenerError('child_changed', err));
+
+    const uRemoved = onChildRemoved(pubRef, (snap) => {
+        if (snap.key) {
+            dynamicItemsMap.delete(snap.key);
+            pendingNewItemsBuffer.delete(snap.key);
+            updateNewItemsPillUI();
+            scheduleDynamicRebuild(false);
+        }
+    }, (err) => onListenerError('child_removed', err));
+
+    publicItemsUnsubscribers = [uAdded, uChanged, uRemoved];
+
+    // 2. Sinkronisasi awal penuh untuk menandai selesai muat & menghapus sisa cache item yang sudah dihapus di server (tanpa menimpa item live baru)
+    get(pubRef).then((snap) => {
+        const liveIds = new Set();
+        if (snap.exists()) {
+            snap.forEach(c => {
+                const item = normalizeDynamicItem(c.key, c.val());
+                if (item) {
+                    liveIds.add(item.id);
+                    dynamicItemsMap.set(item.id, item);
+                }
+            });
+        }
+        // Hapus hanya item lama dari cache yang benar-benar tidak ada di server
+        Array.from(dynamicItemsMap.keys()).forEach(id => {
+            if (!liveIds.has(id) && !pendingNewItemsBuffer.has(id)) {
+                dynamicItemsMap.delete(id);
+            }
+        });
+        publicItemsInitialLoaded = true;
+        popularModsLoaded = true;
+        scheduleDynamicRebuild(true);
+    }).catch((err) => {
+        console.warn('[items_public initial sync]', err);
+    }).finally(() => {
+        setCatalogSyncIndicator(false);
+        TopLoader.done();
+    });
+}
+
+// Sinkronisasi cadangan ringan: query limitToLast(5) berdasarkan createdAt
+async function checkLatestPublicItemSync(showIndicator = false) {
+    if (!authResolved) return;
+    if (showIndicator) setCatalogSyncIndicator(true);
+    try {
+        const snap = await get(query(ref(db, 'items_public'), orderByChild('createdAt'), limitToLast(5)));
+        let foundChange = false;
+        if (snap.exists()) {
+            snap.forEach(c => {
+                const item = normalizeDynamicItem(c.key, c.val());
+                if (!item) return;
+                const prev = dynamicItemsMap.get(item.id);
+                if (!prev) {
+                    upsertDynamicItemLive(item, true);
+                    foundChange = true;
+                } else if ((prev.stars !== item.stars) || (prev.title !== item.title) || (prev.url_file !== item.url_file)) {
+                    dynamicItemsMap.set(item.id, item);
+                    foundChange = true;
+                }
+            });
+        }
+        if (foundChange) scheduleDynamicRebuild(true);
+    } catch (e) {
+        console.warn('[backupSync]', e);
+    } finally {
+        if (showIndicator) setCatalogSyncIndicator(false);
+    }
+}
+
+window.manualRefreshHomeCatalog = async () => {
+    TopLoader.start();
+    setCatalogSyncIndicator(true);
+    try {
+        await checkLatestPublicItemSync(true);
+        if (pendingNewItemsBuffer.size > 0) {
+            window.applyPendingNewItemsAndScrollTop();
+        }
+        renderHomeNewsBanner();
+        renderPopularModsSection();
+        window.showToast(currentLang === 'id' ? 'Daftar diperbarui.' : 'List refreshed.', 'success');
+    } finally {
+        setCatalogSyncIndicator(false);
+        TopLoader.done();
+    }
+};
+
+// ==========================================================
+// BANNER CAROUSEL ARTIKEL / BERITA (POIN 3a)
+// ==========================================================
+function getBannerArticles() {
+    const combined = [...dynamicArticlesList, ...mcpeArticlesData];
+    combined.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+    return combined.slice(0, 5);
+}
+
+function stopBannerAutoSlide() {
+    clearInterval(bannerAutoTimer);
+    bannerAutoTimer = null;
+}
+
+function startBannerAutoSlide() {
+    stopBannerAutoSlide();
+    if (bannerSlidesCount <= 1) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    bannerAutoTimer = setInterval(() => {
+        if (document.hidden || bannerUserInteracting || activeScreenId !== 'screen-home') return;
+        window.goToHomeBanner((bannerCurrentIndex + 1) % bannerSlidesCount);
+    }, 5000);
+}
+
+function syncBannerDots(idx) {
+    bannerCurrentIndex = idx;
+    const dots = document.querySelectorAll('#home-banner-dots .banner-dot-btn');
+    dots.forEach((d, i) => {
+        d.classList.toggle('active', i === idx);
+        d.setAttribute('aria-selected', String(i === idx));
+    });
+}
+
+window.goToHomeBanner = (idx) => {
+    const track = document.getElementById('home-banner-track');
+    if (!track || bannerSlidesCount === 0) return;
+    const target = ((idx % bannerSlidesCount) + bannerSlidesCount) % bannerSlidesCount;
+    const slideW = track.clientWidth + 12;
+    track.scrollTo({ left: target * slideW, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    syncBannerDots(target);
+};
+
+window.stepHomeBanner = (delta) => {
+    window.goToHomeBanner(bannerCurrentIndex + delta);
+    startBannerAutoSlide();
+};
+
+function renderHomeNewsBanner() {
+    const sec = document.getElementById('home-news-banner-section');
+    const track = document.getElementById('home-banner-track');
+    const dots = document.getElementById('home-banner-dots');
+    if (!sec || !track || !dots) return;
+
+    const slides = getBannerArticles();
+    if (slides.length === 0) {
+        sec.classList.add('hidden');
+        stopBannerAutoSlide();
+        return;
+    }
+
+    bannerSlidesCount = slides.length;
+    sec.classList.remove('hidden');
+
+    track.innerHTML = slides.map((art, i) => {
+        const cov = art.isDynamic ? art.coverImageUrl : getArticleCover(art);
+        const dateStr = art.createdAt ? formatShortDateOnly(art.createdAt) : 'Berita MCPE';
+        const loadAttr = i === 0 ? 'eager' : 'lazy';
+        const badgeLabel = currentLang === 'id' ? 'Berita' : 'News';
+        return `<div class="banner-slide skeleton" role="button" tabindex="0" onclick="window.openArticleReader('${art.id}')" onkeydown="if(event.key==='Enter')window.openArticleReader('${art.id}')">
+            <img src="${cov}" alt="" class="banner-slide-img lazy-img" loading="${loadAttr}" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
+            <div class="banner-slide-gradient"></div>
+            <div class="banner-slide-content">
+                <div class="banner-slide-top-meta">
+                    <span class="banner-news-badge">${badgeLabel}</span>
+                    <span class="banner-slide-date">${escapeHtml(dateStr)}</span>
+                </div>
+                <div class="banner-slide-title">${escapeHtml(art.title || '')}</div>
+            </div>
+        </div>`;
+    }).join('');
+
+    dots.innerHTML = slides.length > 1
+        ? slides.map((_, i) => `<button type="button" class="banner-dot-btn ${i === 0 ? 'active' : ''}" role="tab" aria-label="Slide ${i + 1}" aria-selected="${i === 0}" onclick="window.goToHomeBanner(${i})"></button>`).join('')
+        : '';
+
+    const prevBtn = document.getElementById('btn-banner-prev');
+    const nextBtn = document.getElementById('btn-banner-next');
+    if (prevBtn) prevBtn.classList.toggle('hidden', slides.length <= 1);
+    if (nextBtn) nextBtn.classList.toggle('hidden', slides.length <= 1);
+
+    if (track.dataset.boundScroll !== '1') {
+        track.dataset.boundScroll = '1';
+        let rafPending = false;
+        track.addEventListener('scroll', () => {
+            if (rafPending) return;
+            rafPending = true;
+            requestAnimationFrame(() => {
+                rafPending = false;
+                const w = track.clientWidth + 12;
+                if (w > 0) {
+                    const idx = Math.max(0, Math.min(bannerSlidesCount - 1, Math.round(track.scrollLeft / w)));
+                    if (idx !== bannerCurrentIndex) syncBannerDots(idx);
+                }
+            });
+        }, { passive: true });
+        track.addEventListener('pointerdown', () => { bannerUserInteracting = true; stopBannerAutoSlide(); }, { passive: true });
+        track.addEventListener('pointerup', () => { bannerUserInteracting = false; startBannerAutoSlide(); }, { passive: true });
+        track.addEventListener('pointercancel', () => { bannerUserInteracting = false; startBannerAutoSlide(); }, { passive: true });
+        track.addEventListener('mouseenter', () => { bannerUserInteracting = true; stopBannerAutoSlide(); });
+        track.addEventListener('mouseleave', () => { bannerUserInteracting = false; startBannerAutoSlide(); });
+    }
+
+    syncBannerDots(0);
+    startBannerAutoSlide();
+}
+
+// ==========================================================
+// MOD TERPOPULER (POIN 3b: MAX 10 MOD DENGAN BINTANG >= 1)
+// ==========================================================
+function renderPopularModsSection() {
+    const sec = document.getElementById('home-popular-mods-section');
+    const track = document.getElementById('home-popular-mods-track');
+    if (!sec || !track) return;
+
+    const catLower = String(currentCategoryFilter || 'Semua').toLowerCase();
+    const isSearching = String(currentSearchQuery || '').trim().length > 0;
+    const shouldShow = (catLower === 'semua' || catLower === 'mod') && !isSearching;
+
+    if (!shouldShow) {
+        sec.classList.add('hidden');
+        return;
+    }
+
+    if (!popularModsLoaded && globalAllItems.length === 0) {
+        sec.classList.remove('hidden');
+        track.innerHTML = Array.from({ length: 4 }).map(() => `<div class="popular-mod-skeleton skeleton"></div>`).join('');
+        return;
+    }
+
+    const topMods = globalAllItems
+        .filter(it =>
+            isValidCatalogItem(it) &&
+            (!it.isHidden || (isAdmin && adminModeActive)) &&
+            String(it.category || '').trim().toLowerCase() === 'mod' &&
+            getEffectiveStarCount(it) >= 1
+        )
+        .sort((a, b) => {
+            const diff = getEffectiveStarCount(b) - getEffectiveStarCount(a);
+            if (diff !== 0) return diff;
+            return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
+        })
+        .slice(0, 10);
+
+    if (topMods.length === 0) {
+        sec.classList.add('hidden');
+        return;
+    }
+
+    sec.classList.remove('hidden');
+    const starMiniSVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+    track.innerHTML = topMods.map((item, idx) => {
+        const sCnt = getEffectiveStarCount(item);
+        return `<div class="popular-mod-card" data-item-id="${item.id}">
+            <div class="popular-mod-thumb-wrap skeleton">
+                <span class="popular-rank-badge">#${idx + 1}</span>
+                <img src="${item.url_img}" alt="" class="popular-mod-thumb lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
+            </div>
+            <div class="popular-mod-body">
+                <div class="popular-mod-title">${escapeHtml(item.title)}</div>
+                <div class="popular-mod-footer">
+                    <span class="popular-mod-stars">${starMiniSVG}<span>${sCnt}</span></span>
+                    ${item.version ? `<span class="popular-mod-ver">${escapeHtml(item.version)}</span>` : ''}
+                </div>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+function fetchAllItemsAndRender(forceReattach = false) {
+    startProfilesRealtimeListener();
+    if (forceReattach) {
+        detachCoreRealtimeListeners();
+    }
+    if (coreRealtimeListenersBound) {
+        renderItemsToUI();
+        requestAnimationFrame(() => {
+            renderHomeNewsBanner();
+            renderPopularModsSection();
+        });
+        return;
+    }
+    coreRealtimeListenersBound = true;
+
+    if (!hydrateCatalogFromCache()) {
+        renderCatalogSkeletons();
+    } else {
+        // Hydrate dynamicItemsMap dari cache awal (tidak akan menimpa item live nanti)
+        latestDynamicItems.forEach(it => {
+            if (it && it.id && !dynamicItemsMap.has(it.id)) dynamicItemsMap.set(it.id, it);
+        });
+    }
+
+    // 1. Listener artikel (query berindeks createdAt, limitToLast 20 agar ringan dan banner dapat 5 terbaru)
+    const artQuery = query(ref(db, 'articles'), orderByChild('createdAt'), limitToLast(20));
+    articlesUnsub = onValue(artQuery, (artSnap) => {
+        const list = [];
+        if (artSnap.exists()) {
+            artSnap.forEach(child => {
+                const val = child.val() || {};
+                list.push({
+                    id: child.key,
+                    isDynamic: true,
+                    badge: 'Artikel',
+                    title: val.title || 'Tanpa Judul',
+                    description: val.description || '',
+                    coverImageUrl: val.coverImageUrl || '',
+                    source: val.source || '',
+                    authorUid: val.authorUid || '',
+                    authorName: val.authorName || 'Admin',
+                    createdAt: val.createdAt || 0
+                });
+            });
+        }
+        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        dynamicArticlesList = list;
+        if ((currentCategoryFilter || '').toLowerCase() === 'artikel') {
+            renderItemsToUI();
+        }
+        requestAnimationFrame(renderHomeNewsBanner);
+    }, (err) => console.warn('[articles]', err));
+
+    articleCoversUnsub = onValue(ref(db, 'article_covers'), (aSnap) => {
+        if (aSnap.exists()) {
+            customArticleCovers = { ...customArticleCovers, ...aSnap.val() };
+            localStorage.setItem('stecy_article_covers', JSON.stringify(customArticleCovers));
+            if ((currentCategoryFilter || '').toLowerCase() === 'artikel') renderItemsToUI();
+            requestAnimationFrame(renderHomeNewsBanner);
+        }
+    });
+
+    votesStaticUnsub = onValue(ref(db, 'votes_static'), (vSnap) => {
+        latestStaticVotes = vSnap.exists() ? vSnap.val() : {};
+        rebuildAllItems(false);
+    });
+
+    // 2. Listener Mod Terpopuler berindeks starCount
+    const popQuery = query(ref(db, 'items_public'), orderByChild('starCount'), limitToLast(20));
+    popularModsUnsub = onValue(popQuery, () => {
+        popularModsLoaded = true;
+        requestAnimationFrame(renderPopularModsSection);
+    }, () => {});
+
+    // 3. Pasang listener utama items_public (child_added / child_changed / child_removed + initial sync)
+    attachPublicItemsListeners();
+
+    // 4. Sinkronisasi cadangan setiap 60 detik saat Beranda terbuka
+    clearInterval(homeBackupSyncTimer);
+    homeBackupSyncTimer = setInterval(() => {
+        if (activeScreenId === 'screen-home' && !document.hidden) {
+            checkLatestPublicItemSync(false);
+        }
+    }, 60000);
+
+    // Render banner & popular setelah daftar utama tampil
+    requestAnimationFrame(() => {
+        renderHomeNewsBanner();
+        renderPopularModsSection();
+    });
+}
+
+// Sinkronisasi cadangan saat tab kembali aktif & pause/resume banner auto-slide
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        stopBannerAutoSlide();
+    } else {
+        if (activeScreenId === 'screen-home') {
+            startBannerAutoSlide();
+            checkLatestPublicItemSync(true);
+        }
+    }
+});
+
+// Pull-to-refresh ringan di puncak Beranda (touch)
+(() => {
+    let ptrStartY = 0;
+    let ptrArmed = false;
+    window.addEventListener('touchstart', (e) => {
+        if (activeScreenId === 'screen-home' && (window.scrollY || 0) <= 2 && e.touches && e.touches.length === 1 && !ScrollLock.isLocked()) {
+            ptrStartY = e.touches[0].clientY;
+            ptrArmed = true;
+        } else {
+            ptrArmed = false;
+        }
+    }, { passive: true });
+    window.addEventListener('touchend', (e) => {
+        if (!ptrArmed) return;
+        ptrArmed = false;
+        if (activeScreenId !== 'screen-home' || (window.scrollY || 0) > 4 || ScrollLock.isLocked()) return;
+        const endY = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : ptrStartY;
+        if (endY - ptrStartY > 85) {
+            window.manualRefreshHomeCatalog();
+        }
+    }, { passive: true });
+})();
 
 const SERVER_CACHE_KEY = 'stecy_server_status_cache';
 const SERVER_CACHE_TTL_MS = 60 * 1000;
@@ -5154,51 +5882,57 @@ window.toggleVote = async (itemId) => {
     }
 
     const isVoted = !!(item.votes && item.votes[currentUser.uid]);
-    const currentStars = typeof item.stars === 'number' ? item.stars : (item.votes ? Object.keys(item.votes).length : 0);
+    const currentStars = getEffectiveStarCount(item);
     const nextStars = isVoted ? Math.max(0, currentStars - 1) : currentStars + 1;
 
-    // Optimistic UI update immediately so user sees instant response
+    // Optimistic UI update immediately
     item.votes = { ...(item.votes || {}) };
-    if (isVoted) {
-        delete item.votes[currentUser.uid];
-    } else {
-        item.votes[currentUser.uid] = true;
-    }
+    if (isVoted) delete item.votes[currentUser.uid];
+    else item.votes[currentUser.uid] = true;
     item.stars = nextStars;
+    item.starCount = nextStars;
     updateSingleItemStarUI(itemId);
+    requestAnimationFrame(renderPopularModsSection);
 
     try {
         if (isStatic) {
             const voteNodeRef = ref(db, `votes_static/${itemId}/${currentUser.uid}`);
-            if (isVoted) {
-                await remove(voteNodeRef);
-            } else {
-                await set(voteNodeRef, true);
-            }
+            if (isVoted) await remove(voteNodeRef);
+            else await set(voteNodeRef, true);
         } else {
-            const voteNodeRef = ref(db, `items_public/${itemId}/votes/${currentUser.uid}`);
-            if (isVoted) {
-                await remove(voteNodeRef);
-            } else {
-                await set(voteNodeRef, true);
-            }
-            await update(ref(db, `items_public/${itemId}`), { stars: nextStars });
-
-            // Update creator points (anti self-vote)
-            if (item.uid && item.uid !== currentUser.uid) {
-                const pSnap = await get(ref(db, `profiles/${item.uid}`));
-                if (pSnap.exists()) {
-                    let currentPoints = pSnap.val().points || 0;
-                    currentPoints = isVoted ? Math.max(0, currentPoints - 1) : currentPoints + 1;
-                    await update(ref(db, `profiles/${item.uid}`), { points: currentPoints });
+            // Atomic multi-path update menjaga starCount +-1 persis sinkron dengan marker votes/{uid}
+            const writeAtomicVote = async (attempt = 0) => {
+                let baseCount = currentStars;
+                let liveVoted = isVoted;
+                if (attempt > 0) {
+                    const freshSnap = await get(ref(db, `items_public/${itemId}`));
+                    if (freshSnap.exists()) {
+                        const fv = freshSnap.val() || {};
+                        liveVoted = !!(fv.votes && fv.votes[currentUser.uid]);
+                        baseCount = typeof fv.starCount === 'number'
+                            ? fv.starCount
+                            : (typeof fv.stars === 'number' ? fv.stars : Object.keys(fv.votes || {}).length);
+                    }
                 }
-            }
+                const targetVoted = !liveVoted;
+                const targetCount = targetVoted ? baseCount + 1 : Math.max(0, baseCount - 1);
+                const patch = {};
+                patch[`items_public/${itemId}/votes/${currentUser.uid}`] = targetVoted ? true : null;
+                patch[`items_public/${itemId}/starCount`] = targetCount;
+                patch[`items_public/${itemId}/stars`] = targetCount;
+                try {
+                    await update(ref(db), patch);
+                } catch (err) {
+                    if (attempt === 0) return writeAtomicVote(1);
+                    throw err;
+                }
+            };
+            await writeAtomicVote(0);
         }
     } catch (e) {
-        window.showModalAlert((currentLang === 'id' ? "Gagal menyimpan bintang ke database: " : "Failed saving star: ") + e.message);
+        handleDbError('toggleVote', e, currentLang === 'id' ? 'Gagal menyimpan bintang. Coba lagi.' : 'Failed to save star.');
     }
 };
-
 
 let detailReturnScrollY = 0;
 
@@ -5501,7 +6235,11 @@ window.loadMoreCatalogItems = () => {
   const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
 
   const sentinel = document.getElementById('catalog-load-more-sentinel');
-  if (sentinel) sentinel.remove();
+  if (sentinel) {
+    const sBtn = sentinel.querySelector('button');
+    if (sBtn) setButtonLoading(sBtn, true, currentLang === 'id' ? 'Memuat lebih banyak...' : 'Loading more...');
+    sentinel.remove();
+  }
 
   let appendHtml = '';
   nextBatch.forEach(item => {
@@ -6233,6 +6971,17 @@ window.handleLocalFile = (e) => {
     statEl.style.color = 'var(--success)';
     statEl.innerText = `✓ File terpilih: ${file.name} (${formatFileSizeMB(file.size)})`;
   }
+  const fInfo = extractFileInfoFromUrlOrName(file.name);
+  const extV = document.getElementById('add-file-ext-value');
+  const nameV = document.getElementById('add-file-name-value');
+  const extT = document.getElementById('add-file-ext-text');
+  const extH = document.getElementById('add-file-ext-hint');
+  if (nameV) nameV.value = file.name;
+  if (fInfo.fileExt) {
+    if (extV) extV.value = fInfo.fileExt;
+    if (extT) { extT.textContent = `.${fInfo.fileExt}`; extT.style.color = 'var(--primary)'; }
+    if (extH) extH.textContent = `Dari file lokal: ${file.name}`;
+  }
   const addEl = document.getElementById('add-file');
   if (addEl) addEl.value = '';
 };
@@ -6383,6 +7132,25 @@ window.submitItem = async () => {
       }
     }
 
+    let resolvedFileExt = '';
+    let resolvedFileName = '';
+    if (cat !== 'Server') {
+      const manualExt = normalizeFileExt(document.getElementById('add-file-ext-value')?.value || '');
+      const localOrUrlInfo = extractFileInfoFromUrlOrName(
+        (localDocFileObj && localDocFileObj.name) ||
+        document.getElementById('add-file-name-value')?.value ||
+        finalFileUrl
+      );
+      resolvedFileExt = manualExt || localOrUrlInfo.fileExt;
+      if (!resolvedFileExt) {
+        throw new Error('Pilih Ekstensi File Asli terlebih dahulu (contoh: .js, .modpkg, .mcpack, .apk, .zip).');
+      }
+      const rawBaseName = (localDocFileObj && localDocFileObj.name)
+        || (localOrUrlInfo.fileName && localOrUrlInfo.fileExt ? localOrUrlInfo.fileName : `${title}.${resolvedFileExt}`);
+      const baseNoExt = rawBaseName.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9._ -]/g, '_').trim().replace(/\s+/g, '_').slice(0, 90) || 'file_stecymaster';
+      resolvedFileName = `${baseNoExt}.${resolvedFileExt}`;
+    }
+
     const data = {
       title,
       category: cat,
@@ -6398,8 +7166,13 @@ window.submitItem = async () => {
       linkCheckedAt: Date.now(),
       linkFailCount: 0,
       stars: 0,
+      starCount: 0,
       likes: {}
     };
+    if (cat !== 'Server') {
+      data.fileName = resolvedFileName;
+      data.fileExt = resolvedFileExt;
+    }
     if (cat === 'Server') {
       data.server_ip = serverIp;
       data.server_port = serverPort;
@@ -6419,10 +7192,14 @@ window.submitItem = async () => {
     const newItemRef = push(ref(db, targetNode));
     try {
       await set(newItemRef, data);
+      const localItem = { id: newItemRef.key, source: 'firebase', ...data, createdAt: Date.now(), votes: {} };
       if (targetNode === 'items_public') {
-        const localItem = { id: newItemRef.key, source: 'firebase', ...data, createdAt: Date.now(), votes: {} };
-        latestDynamicItems = [localItem, ...latestDynamicItems.filter(i => i.id !== newItemRef.key)];
-        rebuildAllItems(true);
+        upsertDynamicItemLive(localItem, false);
+      } else {
+        optimisticPendingItems = [
+          { ...localItem, status: 'Pending' },
+          ...optimisticPendingItems.filter(i => i.id !== newItemRef.key)
+        ];
       }
     } catch (writeErr) {
       // Hapus bila terjadi tulis parsial yang gagal
@@ -6449,6 +7226,9 @@ window.submitItem = async () => {
     const ffilestat = document.getElementById('file-status'); if (ffilestat) ffilestat.innerText = '';
     localImageBase64 = null; localFileBase64 = null;
     localImageFileObj = null; localDocFileObj = null;
+    const aev = document.getElementById('add-file-ext-value'); if (aev) aev.value = '';
+    const anv = document.getElementById('add-file-name-value'); if (anv) anv.value = '';
+    const aet = document.getElementById('add-file-ext-text'); if (aet) { aet.textContent = 'Pilih ekstensi (.js, .modpkg, .mcpack, .apk, .zip)'; aet.style.color = 'var(--text-muted)'; }
   } catch (e) {
     if (localImageFileObj) {
       lastFailedImageFile = localImageFileObj;
@@ -7047,15 +7827,20 @@ window.testAdminImage = (key) => {
 };
 
 window.approveItem = async (id, uid, title) => {
+    TopLoader.start();
     try {
         const snap = await get(ref(db, `items_pending/${id}`));
         if (snap.exists()) {
-            const approvedVal = snap.val();
+            const approvedVal = {
+                ...snap.val(),
+                status: 'approved',
+                starCount: Number(snap.val().starCount) || Number(snap.val().stars) || 0,
+                createdAt: serverTimestamp()
+            };
             await set(ref(db, `items_public/${id}`), approvedVal);
             await remove(ref(db, `items_pending/${id}`));
-            const localApproved = { id, source: 'firebase', ...approvedVal, votes: approvedVal.votes || {} };
-            latestDynamicItems = [localApproved, ...latestDynamicItems.filter(i => i.id !== id)];
-            rebuildAllItems(true);
+            const localApproved = normalizeDynamicItem(id, { ...approvedVal, createdAt: Date.now() });
+            if (localApproved) upsertDynamicItemLive(localApproved, false);
             await push(ref(db, `notifications/${uid}`), { type: 'accepted', title: title, time: serverTimestamp(), read: false });
             const pSnap = await get(ref(db, `profiles/${uid}`));
             if (pSnap.exists()) {
@@ -7065,9 +7850,9 @@ window.approveItem = async (id, uid, title) => {
                     approvedCount: (Number(pv.approvedCount) || 0) + 1
                 });
             }
-            window.showModalAlert(currentLang==='id'?"Disetujui dan berhasil dipublikasikan!":"Approved and published successfully!");
+            window.showToast(currentLang==='id'?"Disetujui dan langsung tayang di Beranda!":"Approved and live on Home!", "success");
         }
-    } catch (e) {}
+    } catch (e) { handleDbError("approveItem", e); } finally { TopLoader.done(); }
 };
 
 window.promptReject = (id, uid, title) => { currentRejectItem = { id, uid, title }; const rr = document.getElementById('reject-reason'); if (rr) rr.value = ''; window.openDialog('dialog-reject-admin'); };
@@ -7140,6 +7925,15 @@ window.openAdminEdit = (id) => {
 
     const srvGroup = document.getElementById('edit-server-fields');
     const fileGroup = document.getElementById('edit-file-url-group');
+    if (!isSrv) {
+        const fnEl = document.getElementById('edit-file-name');
+        const feV = document.getElementById('edit-file-ext-value');
+        const feT = document.getElementById('edit-file-ext-text');
+        const rInfo = resolveItemDownloadInfo(item, item.url_file);
+        if (fnEl) fnEl.value = item.fileName || rInfo.downloadName;
+        if (feV) feV.value = item.fileExt || rInfo.fileExt;
+        if (feT) feT.textContent = (item.fileExt || rInfo.fileExt) ? `.${item.fileExt || rInfo.fileExt}` : 'Auto';
+    }
     if (isSrv) {
         if (srvGroup) srvGroup.classList.remove('hidden');
         if (fileGroup) fileGroup.classList.add('hidden');
@@ -7188,6 +7982,15 @@ window.saveAdminEdit = async () => {
         linkCheckedAt: Date.now(),
         isHidden: false
     };
+    if (!isSrv) {
+        const editExt = normalizeFileExt(document.getElementById('edit-file-ext-value')?.value || '') || extractFileInfoFromUrlOrName(fileUrl).fileExt;
+        const editNameRaw = (document.getElementById('edit-file-name')?.value || '').trim();
+        if (editExt) payload.fileExt = editExt;
+        if (editNameRaw) {
+            const base = editNameRaw.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9._ -]/g, '_').trim().replace(/\s+/g, '_').slice(0, 90);
+            payload.fileName = editExt ? `${base}.${editExt}` : editNameRaw.slice(0, 120);
+        }
+    }
 
     if (isSrv) {
         const srvIp = (document.getElementById('edit-server-ip')?.value || '').trim();
@@ -8531,6 +9334,13 @@ window.openOwnerEditLink = async (itemId, status = 'Approved') => {
     if (fileEl) fileEl.value = isTempHostUrl(item.url_file) ? '' : (item.url_file || '');
     const imgEl = document.getElementById('owner-edit-img-url');
     if (imgEl) imgEl.value = (item.url_img && String(item.url_img).startsWith('http') && !isTempHostUrl(item.url_img)) ? item.url_img : '';
+    const oInfo = resolveItemDownloadInfo(item, item.url_file);
+    const oFn = document.getElementById('owner-edit-file-name');
+    const oEv = document.getElementById('owner-edit-file-ext-value');
+    const oEt = document.getElementById('owner-edit-file-ext-text');
+    if (oFn) oFn.value = item.fileName || oInfo.downloadName;
+    if (oEv) oEv.value = item.fileExt || oInfo.fileExt;
+    if (oEt) oEt.textContent = (item.fileExt || oInfo.fileExt) ? `.${item.fileExt || oInfo.fileExt}` : 'Auto';
 
     window.openDialog('dialog-owner-edit-link');
 };
@@ -8585,6 +9395,13 @@ window.saveOwnerLinkEdit = async () => {
             isHidden: false
         };
         if (newImgUrl) patch.url_img = newImgUrl;
+        const ownerExt = normalizeFileExt(document.getElementById('owner-edit-file-ext-value')?.value || '') || extractFileInfoFromUrlOrName(newFileUrl).fileExt;
+        const ownerNameRaw = (document.getElementById('owner-edit-file-name')?.value || '').trim();
+        if (ownerExt) patch.fileExt = ownerExt;
+        if (ownerNameRaw) {
+            const base = ownerNameRaw.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9._ -]/g, '_').trim().replace(/\s+/g, '_').slice(0, 90);
+            patch.fileName = ownerExt ? `${base}.${ownerExt}` : ownerNameRaw.slice(0, 120);
+        }
 
         await update(ref(db, nodePath), patch);
         window.closeDialog('dialog-owner-edit-link');
