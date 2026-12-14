@@ -92,7 +92,7 @@
   <link rel="preconnect" href="https://files.catbox.moe">
   <link rel="preconnect" href="https://flagcdn.com">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="stylesheet" href="style.css?v=20">
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
 </head>
@@ -116,6 +116,10 @@
   <div id="web-offline-banner" class="offline-strip-banner hidden" role="status" aria-live="polite">
     <svg class="icon icon-sm" style="width:15px !important; height:15px !important; flex-shrink:0;" viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
     <span id="web-offline-banner-text">Koneksi terputus • Menampilkan data tersimpan...</span>
+  </div>
+  <!-- GLOBAL THIN TOP LOADING PROGRESS BAR -->
+  <div id="global-top-progress" class="global-top-progress" aria-hidden="true">
+    <div id="global-top-progress-bar" class="global-top-progress-bar"></div>
   </div>
   <!-- GLOBAL FRIENDLY TOAST CONTAINER -->
   <div id="app-toast-container" class="app-toast-container" aria-live="polite"></div>
@@ -241,10 +245,24 @@
       <!-- FILE URL + DROP/PICK FILE -->
       <div id="edit-file-url-group" style="margin-bottom:14px;">
         <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_file_url">URL File Download:</label>
-        <div id="edit-file-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleEditDrop(event, 'file')" style="display:flex; gap:6px; align-items:center; border:1px dashed var(--border-color); border-radius:8px; padding:4px; background:var(--bg-elevated);">
-          <input type="text" id="edit-file-url" class="input-field text-selectable" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent;">
+        <div id="edit-file-dropzone" ondragover="event.preventDefault(); this.style.borderColor='var(--primary)';" ondragleave="this.style.borderColor='var(--border-color)';" ondrop="window.handleEditDrop(event, 'file')" style="display:flex; gap:6px; align-items:center; border:1px dashed var(--border-color); border-radius:8px; padding:4px; background:var(--bg-elevated); margin-bottom:10px;">
+          <input type="text" id="edit-file-url" class="input-field text-selectable" style="padding:8px 10px; font-size:12px; margin:0; flex:1; border:none; background:transparent;" oninput="window.onEditFileUrlInput(this.value, 'admin_edit')">
           <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 10px; font-size:11px; white-space:nowrap;" onclick="window.openHalfFilePicker('edit_file')">Pilih File</button>
           <input type="file" id="edit-file-doc" class="hidden" onchange="window.handleEditFileSelect(event, 'file')">
+        </div>
+        <div class="flex" style="gap:8px; align-items:flex-end;">
+          <div style="flex:2; min-width:0;">
+            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Nama File Asli:</label>
+            <input type="text" id="edit-file-name" class="input-field text-selectable" placeholder="contoh: MyMod.js" style="padding:9px 10px; font-size:12px; margin:0;">
+          </div>
+          <div style="flex:1; min-width:96px;">
+            <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Ekstensi:</label>
+            <input type="hidden" id="edit-file-ext-value" value="">
+            <div class="input-field flex items-center justify-between" onclick="window.openFileExtSheet('admin_edit')" style="cursor:pointer; padding:9px 10px; font-size:12px; margin:0;">
+              <span id="edit-file-ext-text" style="font-weight:700;">Auto</span>
+              <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
         </div>
       </div>
       
@@ -275,7 +293,22 @@
       <input type="hidden" id="owner-edit-item-status">
 
       <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL File Download Baru (Hosting Permanen)*:</label>
-      <input type="url" id="owner-edit-file-url" class="input-field text-selectable" placeholder="https://mediafire.com/... atau files.catbox.moe/..." style="padding:10px; font-size:12px; margin-bottom:10px;">
+      <input type="url" id="owner-edit-file-url" class="input-field text-selectable" placeholder="https://mediafire.com/... atau files.catbox.moe/..." style="padding:10px; font-size:12px; margin-bottom:10px;" oninput="window.onEditFileUrlInput(this.value, 'owner_edit')">
+
+      <div class="flex" style="gap:8px; margin-bottom:10px;">
+        <div style="flex:2; min-width:0;">
+          <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Nama File Asli:</label>
+          <input type="text" id="owner-edit-file-name" class="input-field text-selectable" placeholder="contoh: ScriptMod.js" style="padding:9px 10px; font-size:12px; margin:0;">
+        </div>
+        <div style="flex:1; min-width:96px;">
+          <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Ekstensi:</label>
+          <input type="hidden" id="owner-edit-file-ext-value" value="">
+          <div class="input-field flex items-center justify-between" onclick="window.openFileExtSheet('owner_edit')" style="cursor:pointer; padding:9px 10px; font-size:12px; margin:0;">
+            <span id="owner-edit-file-ext-text" style="font-weight:700;">Auto</span>
+            <svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+        </div>
+      </div>
 
       <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL Gambar Preview (Opsional):</label>
       <input type="url" id="owner-edit-img-url" class="input-field text-selectable" placeholder="https://..." style="padding:10px; font-size:12px; margin-bottom:8px;">
@@ -878,14 +911,60 @@
       </div>
     </header>
 
+    <!-- 1. BANNER CAROUSEL ARTIKEL / BERITA (DI ATAS PENCARIAN) -->
+    <section id="home-news-banner-section" class="home-banner-section hidden" aria-label="Berita Terbaru">
+      <div class="banner-carousel-shell">
+        <button type="button" id="btn-banner-prev" class="banner-arrow-btn prev" aria-label="Slide sebelumnya" onclick="window.stepHomeBanner(-1)">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div id="home-banner-track" class="banner-track"></div>
+        <button type="button" id="btn-banner-next" class="banner-arrow-btn next" aria-label="Slide berikutnya" onclick="window.stepHomeBanner(1)">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+      <div id="home-banner-dots" class="banner-dots" role="tablist" aria-label="Indikator slide berita"></div>
+    </section>
+
+    <!-- 2. KOLOM PENCARIAN -->
     <div class="search-container">
       <div class="search-box">
         <svg class="icon icon-sm" style="color:var(--text-muted);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         <input type="text" id="search-input" class="text-selectable" data-i18n="search_placeholder" placeholder="Cari item..." oninput="window.handleSearch(this.value)">
       </div>
     </div>
-    
+
+    <!-- 3. KATEGORI -->
     <div class="category-container" id="category-filter-container"></div>
+
+    <!-- 4. MOD TERPOPULER (HANYA DI KATEGORI SEMUA & MOD SAAT TIDAK MENCARI) -->
+    <section id="home-popular-mods-section" class="popular-mods-section hidden" aria-label="Mod Terpopuler">
+      <div class="popular-mods-header">
+        <div class="popular-mods-title-group">
+          <h3 id="popular-mods-heading" class="popular-mods-title" data-i18n="popular_mods">Mod Terpopuler</h3>
+          <span class="popular-mods-sub" data-i18n="based_on_stars">Berdasarkan bintang</span>
+        </div>
+      </div>
+      <div id="home-popular-mods-track" class="popular-mods-track"></div>
+    </section>
+
+    <!-- 5. BAR SINKRONISASI & PIL ITEM BARU -->
+    <div id="home-sync-bar" class="home-sync-bar">
+      <div id="catalog-sync-indicator" class="catalog-sync-indicator hidden" role="status" aria-live="polite">
+        <span class="sync-spinner-mini" aria-hidden="true"></span>
+        <span data-i18n="updating">Memperbarui...</span>
+      </div>
+      <button type="button" id="btn-home-refresh" class="btn-home-refresh" onclick="window.manualRefreshHomeCatalog()">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        <span data-i18n="refresh">Segarkan</span>
+      </button>
+    </div>
+
+    <button type="button" id="new-items-pill" class="new-items-pill hidden" onclick="window.applyPendingNewItemsAndScrollTop()">
+      <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+      <span id="new-items-pill-text">Ada item baru - Tampilkan</span>
+    </button>
+
+    <!-- 6. DAFTAR ITEM UTAMA -->
     <div id="public-items-container" class="content-list">
       <div class="loader" style="margin-top: 40px;"></div>
     </div>
@@ -1172,7 +1251,7 @@
       <div id="form-file-container">
         <label class="form-label" id="label-file-download"><span data-i18n="lbl_file">File Download / Mod*</span> <span id="file-limit-hint" style="font-weight:normal; font-size:10px; display:block;">(Max 5MB)</span></label>
         <div id="upload-file-dropzone" class="input-field upload-dropzone-row text-selectable" ondragenter="window.handleUploadDragOver(event, this)" ondragover="window.handleUploadDragOver(event, this)" ondragleave="window.handleUploadDragLeave(event, this)" ondrop="window.handleDirectUploadDrop(event, 'file', this)" style="padding:0; overflow:hidden; display:flex; margin-bottom:20px;">
-          <input type="url" id="add-file" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1;" data-i18n="url_file" placeholder="URL File Download atau drop file di sini...">
+          <input type="url" id="add-file" class="input-field text-selectable" style="margin:0; border:none; border-radius:0; flex:1;" data-i18n="url_file" placeholder="URL File Download atau drop file di sini..." oninput="window.onUploadFileUrlInput(this.value)">
           <button type="button" onclick="window.openHalfFilePicker('upload_file')" style="background:var(--primary); color:#000; padding:14px; cursor:pointer; font-weight:bold; font-size:12px; display:flex; align-items:center; gap:4px; border:none;">
               <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="#000"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
               File
@@ -1187,6 +1266,17 @@
         <div class="upload-status-bar">
           <p id="file-status" style="font-size:11px; color:var(--success); margin:0; font-weight:600; flex:1; text-align:right;"></p>
           <button type="button" id="file-retry-btn" class="btn btn-secondary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.retryLastUploadMedia('file')">Coba Lagi</button>
+        </div>
+
+        <label class="form-label" style="display:flex; justify-content:space-between; align-items:center;">
+          <span data-i18n="lbl_file_ext">Ekstensi File Asli*</span>
+          <span id="add-file-ext-hint" style="font-weight:normal; font-size:10.5px; color:var(--text-muted);">Terdeteksi otomatis dari file/URL</span>
+        </label>
+        <input type="hidden" id="add-file-ext-value" value="">
+        <input type="hidden" id="add-file-name-value" value="">
+        <div id="add-file-ext-picker" class="input-field flex items-center justify-between" onclick="window.openFileExtSheet('add')" style="cursor:pointer; margin-bottom:16px;">
+          <span id="add-file-ext-text" style="font-weight:600; color:var(--text-muted);">Pilih ekstensi (.js, .modpkg, .mcpack, .apk, .zip)</span>
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
       </div>
 
@@ -1581,6 +1671,6 @@
     <div class="lightbox-hint" onclick="event.stopPropagation()">Cubit / ketuk dua kali untuk zoom &bull; Ketuk luar gambar untuk tutup</div>
   </div>
 
-  <script type="module" src="app.js?v=31"></script>
+  <script type="module" src="app.js?v=32"></script>
 </body>
 </html>
