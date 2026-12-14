@@ -1099,7 +1099,7 @@ const uiTranslations = {
         "old_pass": "Password Lama", "new_pass": "Password Baru (Min 6)", "confirm_pass": "Konfirmasi Password Baru", "update_pass": "Update Password",
         "title_upload": "Kirim Baru", "lbl_cat": "Kategori*", "lbl_title": "Judul Item*", "lbl_server_name": "Nama Server*", "lbl_server_loc": "Negara / Lokasi Server*",
         "lbl_version": "Versi MCPE*", "lbl_img": "Gambar Preview*", "url_img": "URL Gambar...", "lbl_file": "File Download / Mod*", "url_file": "URL File Download...", "btn_upload": "Upload Sekarang",
-        "review_queue": "Antrean", "no_queue": "Tidak ada antrean.", "btn_download": "Unduh", "wa_channel": "Channel WhatsApp", "lang_title": "Bahasa", "theme_title": "Mode Warna", "copy_ip": "Salin IP", "popular_mods": "Mod Terpopuler", "based_on_stars": "Berdasarkan bintang", "updating": "Memperbarui...", "refresh": "Segarkan", "lbl_file_ext": "Ekstensi File Asli*"
+        "review_queue": "Antrean", "no_queue": "Tidak ada antrean.", "btn_download": "Unduh", "wa_channel": "Channel WhatsApp", "lang_title": "Bahasa", "theme_title": "Mode Warna", "copy_ip": "Salin IP", "updating": "Memperbarui...", "lbl_file_ext": "Ekstensi File Asli*"
     },
     en: {
         "info": "Information", "ok": "OK", "confirm": "Confirm", "cancel": "Cancel", "sure": "Yes, Continue",
@@ -1119,7 +1119,7 @@ const uiTranslations = {
         "old_pass": "Old Password", "new_pass": "New Password (Min 6)", "confirm_pass": "Confirm New Password", "update_pass": "Update Password",
         "title_upload": "Submit New", "lbl_cat": "Category*", "lbl_title": "Item Title*", "lbl_server_name": "Server Name*", "lbl_server_loc": "Country / Location*",
         "lbl_version": "MCPE Version*", "lbl_img": "Preview Image*", "url_img": "Image URL...", "lbl_file": "Download File / Mod*", "url_file": "Download File URL...", "btn_upload": "Upload Now",
-        "review_queue": "Review Queue", "no_queue": "No queue.", "btn_download": "Download", "wa_channel": "WhatsApp Channel", "lang_title": "Language", "theme_title": "Color Mode", "copy_ip": "Copy IP", "popular_mods": "Popular Mods", "based_on_stars": "Based on stars", "updating": "Updating...", "refresh": "Refresh", "lbl_file_ext": "Original File Extension*"
+        "review_queue": "Review Queue", "no_queue": "No queue.", "btn_download": "Download", "wa_channel": "WhatsApp Channel", "lang_title": "Language", "theme_title": "Color Mode", "copy_ip": "Copy IP", "updating": "Updating...", "lbl_file_ext": "Original File Extension*"
     }
 };
 
@@ -2145,9 +2145,8 @@ window.switchScreen = (id) => {
             window.switchAdminTab(initTab, true);
         }
     } else if (id === 'screen-home') {
-        updateNewItemsPillUI();
         if (authResolved) {
-            if (!coreRealtimeListenersBound) fetchAllItemsAndRender(false);
+            if (!coreRealtimeListenersBound) fetchAllItemsAndRender();
             else checkLatestPublicItemSync(false);
         }
         startBannerAutoSlide();
@@ -2156,7 +2155,6 @@ window.switchScreen = (id) => {
     }
     if (id !== 'screen-home') {
         stopBannerAutoSlide();
-        document.getElementById('new-items-pill')?.classList.add('hidden');
     }
     TopLoader.start();
     requestAnimationFrame(() => TopLoader.done());
@@ -4229,7 +4227,7 @@ let splashTimeout = setTimeout(() => {
     try {
         if (currentUser) {
             window.switchScreen('screen-home');
-            fetchAllItemsAndRender(true);
+            fetchAllItemsAndRender();
         } else {
             window.switchScreen('screen-login');
         }
@@ -4282,7 +4280,7 @@ async function proceedToHome(user, pData) {
          
          window.switchScreen('screen-home');
          hideSplashScreen();
-         fetchAllItemsAndRender(true);
+         fetchAllItemsAndRender();
      } catch (e) {
          window.switchScreen('screen-home');
          hideSplashScreen();
@@ -4371,7 +4369,7 @@ setPersistence(auth, browserLocalPersistence).then(async () => {
       currentUsername = null;
       isAdmin = false;
       updateHeaderAuthUI();
-      fetchAllItemsAndRender(true);
+      fetchAllItemsAndRender();
       window.switchScreen('screen-login');
       hideSplashScreen();
     }
@@ -4882,7 +4880,6 @@ window.handleSearch = (query) => {
         currentSearchQuery = normalized;
         renderedItemLimit = ITEMS_PER_PAGE;
         renderItemsToUI(true);
-        requestAnimationFrame(renderPopularModsSection);
     }, 250);
 };
 
@@ -4895,7 +4892,6 @@ window.setCategoryFilter = (category, btnElement) => {
     if (cont && globalAllItems.length === 0) renderCatalogSkeletons();
     renderItemsToUI(true);
     requestAnimationFrame(() => {
-        renderPopularModsSection();
         TopLoader.done();
     });
 };
@@ -5004,8 +5000,8 @@ function isValidCatalogItem(item) {
     return getItemValidationErrors(item).length === 0;
 }
 
-const CATALOG_CACHE_KEY = 'stecy_catalog_cache_v4';
-try { localStorage.removeItem('stecy_catalog_cache_v3'); } catch {}
+const CATALOG_CACHE_KEY = 'stecy_catalog_cache_v5';
+try { localStorage.removeItem('stecy_catalog_cache_v3'); localStorage.removeItem('stecy_catalog_cache_v4'); } catch {}
 const EXCLUDED_FROM_ALL = ['server'];
 
 try {
@@ -5074,7 +5070,6 @@ function saveCatalogCache(items) {
             username: it.username || '',
             createdAt: it.createdAt || 0,
             stars: it.stars || 0,
-            starCount: getEffectiveStarCount(it),
             fileName: it.fileName || '',
             fileExt: it.fileExt || '',
             linkStatus: it.linkStatus || 'active',
@@ -5118,7 +5113,6 @@ function rebuildAllItems(persistCache = true) {
     }
     globalAllItems = [...mergedStatic, ...cleanDynamic];
     renderItemsToUI();
-    requestAnimationFrame(renderPopularModsSection);
     if (isAdmin && adminModeActive) {
         renderAdminBrokenLinksList();
         if (activeAdminTab === 'konten' && activeAdminContentSubTab === 'items') {
@@ -5191,81 +5185,250 @@ let publicItemsUnsubscribers = [];
 let articlesUnsub = null;
 let articleCoversUnsub = null;
 let votesStaticUnsub = null;
-let popularModsUnsub = null;
 let publicItemsInitialLoaded = false;
 let publicItemsRetryStep = 0;
 let publicItemsRetryTimer = null;
 let homeBackupSyncTimer = null;
 let optimisticPendingItems = [];
 let dynamicItemsMap = new Map();
-let pendingNewItemsBuffer = new Map();
-let popularModsLoaded = false;
 let bannerAutoTimer = null;
 let bannerCurrentIndex = 0;
 let bannerSlidesCount = 0;
 let bannerUserInteracting = false;
 
-function getEffectiveStarCount(item) {
-    if (!item || typeof item !== 'object') return 0;
-    const voteLen = (item.votes && typeof item.votes === 'object') ? Object.keys(item.votes).length : 0;
-    const sc = typeof item.starCount === 'number' ? item.starCount : null;
-    const st = typeof item.stars === 'number' ? item.stars : null;
-    if (sc !== null) return Math.max(0, Math.max(sc, voteLen));
-    if (st !== null) return Math.max(0, Math.max(st, voteLen));
-    return voteLen;
-}
-
 function normalizeDynamicItem(key, val) {
     if (!key || String(key).startsWith('_perm') || !val || typeof val !== 'object') return null;
     const votes = (val.votes && typeof val.votes === 'object') ? val.votes : {};
-    const starVal = getEffectiveStarCount({ ...val, votes });
+    const voteLen = Object.keys(votes).length;
+    const starVal = typeof val.stars === 'number' ? Math.max(0, Math.max(val.stars, voteLen)) : voteLen;
     const candidate = {
         id: key,
         source: 'firebase',
         ...val,
         votes,
-        stars: starVal,
-        starCount: starVal
+        stars: starVal
     };
     return isValidCatalogItem(candidate) ? candidate : null;
 }
 
 function setCatalogSyncIndicator(show) {
     const ind = document.getElementById('catalog-sync-indicator');
-    const refBtn = document.getElementById('btn-home-refresh');
     if (ind) ind.classList.toggle('hidden', !show);
-    if (refBtn) refBtn.classList.toggle('is-spinning', !!show);
 }
 
-function updateNewItemsPillUI() {
-    const pill = document.getElementById('new-items-pill');
-    const txt = document.getElementById('new-items-pill-text');
-    if (!pill) return;
-    const cnt = pendingNewItemsBuffer.size;
-    const show = cnt > 0 && activeScreenId === 'screen-home';
-    pill.classList.toggle('hidden', !show);
-    if (txt && cnt > 0) {
-        txt.textContent = currentLang === 'id'
-            ? (cnt > 1 ? `Ada ${cnt} item baru - Tampilkan` : 'Ada item baru - Tampilkan')
-            : (cnt > 1 ? `${cnt} new items - Show` : 'New item available - Show');
+function doesItemMatchActiveFilter(item) {
+    if (!item || !isValidCatalogItem(item)) return false;
+    if (item.isHidden && !(isAdmin && adminModeActive)) return false;
+    const cat = String(currentCategoryFilter || 'Semua').trim().toLowerCase();
+    if (cat === 'artikel') return false;
+    const itemCat = String(item.category || '').trim().toLowerCase();
+    if (cat === 'semua') {
+        if (EXCLUDED_FROM_ALL.includes(itemCat)) return false;
+    } else if (itemCat !== cat) {
+        return false;
+    }
+    const qLower = String(currentSearchQuery || '').trim().toLowerCase();
+    if (qLower !== '') {
+        const matchTitle = (item.title || '').toLowerCase().includes(qLower);
+        const matchIp = (cat === 'server') && (item.server_ip || '').toLowerCase().includes(qLower);
+        if (!matchTitle && !matchIp) return false;
+    }
+    return true;
+}
+
+function syncGlobalArraysFromDynamicMap(persistCache = true) {
+    latestDynamicItems = Array.from(dynamicItemsMap.values());
+    const mergedStatic = staticItems
+        .map(st => {
+            const vMap = latestStaticVotes[st.id] || {};
+            const vCount = Object.keys(vMap).length;
+            return { ...st, votes: vMap, stars: Math.max(st.stars || 0, vCount) };
+        })
+        .filter(isValidCatalogItem);
+    const cleanDynamic = latestDynamicItems.filter(isValidCatalogItem);
+    if (persistCache && cleanDynamic.length > 0) saveCatalogCache(cleanDynamic);
+    globalAllItems = [...mergedStatic, ...cleanDynamic];
+    updateMyProfileStats();
+    if (isAdmin && adminModeActive) {
+        renderAdminBrokenLinksList();
+        if (activeAdminTab === 'konten' && activeAdminContentSubTab === 'items') {
+            renderAdminContentItemsList();
+        }
     }
 }
 
-window.applyPendingNewItemsAndScrollTop = () => {
-    if (pendingNewItemsBuffer.size > 0) {
-        pendingNewItemsBuffer.forEach((item, id) => {
-            dynamicItemsMap.set(id, item);
-        });
-        pendingNewItemsBuffer.clear();
-        latestDynamicItems = Array.from(dynamicItemsMap.values());
-        rebuildAllItems(true);
+function buildCatalogStructureSignature(displayItems) {
+    return [
+        currentCategoryFilter,
+        currentSearchQuery,
+        currentLang,
+        isAdmin && adminModeActive ? '1' : '0',
+        displayItems.map(i => `${i.id}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}`).join('|')
+    ].join('::');
+}
+
+function createCardElementFromItem(item, animateEnter = false) {
+    const isSemua = String(currentCategoryFilter || 'Semua').trim().toLowerCase() === 'semua';
+    const dlIconSVG = `<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`;
+    const textDl = currentLang === 'id' ? 'Unduh' : 'Download';
+    const tpl = document.createElement('template');
+    tpl.innerHTML = buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl).trim();
+    const el = tpl.content.firstElementChild;
+    if (el && animateEnter) {
+        el.classList.add('card-live-enter');
+        setTimeout(() => el.classList.remove('card-live-enter'), 260);
     }
-    updateNewItemsPillUI();
-    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-};
+    return el;
+}
+
+// Sisipkan satu card baru secara inkremental di posisi createdAt yang benar + scroll anchoring (tanpa loncatan & tanpa re-render penuh)
+function insertItemCardIncrementally(item, animateEnter = true) {
+    syncGlobalArraysFromDynamicMap(true);
+    const container = document.getElementById('public-items-container');
+    if (!container || activeScreenId !== 'screen-home' || String(currentCategoryFilter || '').toLowerCase() === 'artikel') {
+        lastCatalogStructureSig = '';
+        return;
+    }
+
+    const displayItems = getVisibleItems(currentCategoryFilter || 'Semua', currentSearchQuery);
+    cachedFilteredItems = displayItems;
+    lastCatalogStructureSig = buildCatalogStructureSignature(displayItems);
+
+    if (!doesItemMatchActiveFilter(item)) return;
+
+    const existingEl = container.querySelector(`[data-card-id="${CSS.escape(String(item.id))}"]`);
+    if (existingEl) {
+        const replacement = createCardElementFromItem(item, false);
+        if (replacement) existingEl.replaceWith(replacement);
+        DownloadManager.syncAllVisibleButtons();
+        return;
+    }
+
+    const targetIdx = displayItems.findIndex(i => String(i.id) === String(item.id));
+    if (targetIdx === -1 || targetIdx >= renderedItemLimit) return;
+
+    // Bersihkan teks kosong atau skeleton awal bila ada
+    if (container.querySelector('.skeleton-catalog-card') || container.querySelector('.loader') || (container.children.length === 1 && container.firstElementChild.tagName === 'P')) {
+        container.innerHTML = '';
+    }
+
+    const cardEl = createCardElementFromItem(item, animateEnter);
+    if (!cardEl) return;
+
+    const prevScrollY = window.scrollY || 0;
+    const prevScrollHeight = document.documentElement.scrollHeight;
+
+    // Cari node kartu tepat setelah posisi targetIdx
+    const cardNodes = Array.from(container.children).filter(c => c.hasAttribute('data-card-id'));
+    const refNode = cardNodes[targetIdx] || document.getElementById('catalog-load-more-sentinel') || null;
+    container.insertBefore(cardEl, refNode);
+
+    // Scroll anchoring: jika user sedang menggulir ke bawah dan card masuk di atas layar, koreksi scrollTop persis sebesar delta tinggi
+    if (prevScrollY > 40) {
+        const rect = cardEl.getBoundingClientRect();
+        if (targetIdx === 0 || rect.top <= 80) {
+            const deltaH = document.documentElement.scrollHeight - prevScrollHeight;
+            if (deltaH > 0) {
+                window.scrollTo(0, prevScrollY + deltaH);
+            }
+        }
+    }
+
+    attachLoadMoreSentinel(container);
+    DownloadManager.syncAllVisibleButtons();
+}
+
+// Perbarui satu card yang berubah secara inkremental (tanpa re-render seluruh daftar)
+function updateItemCardIncrementally(prevItem, nextItem) {
+    syncGlobalArraysFromDynamicMap(true);
+    const container = document.getElementById('public-items-container');
+    if (!container || activeScreenId !== 'screen-home' || String(currentCategoryFilter || '').toLowerCase() === 'artikel') {
+        lastCatalogStructureSig = '';
+        return;
+    }
+
+    const displayItems = getVisibleItems(currentCategoryFilter || 'Semua', currentSearchQuery);
+    cachedFilteredItems = displayItems;
+    lastCatalogStructureSig = buildCatalogStructureSignature(displayItems);
+
+    const existingEl = container.querySelector(`[data-card-id="${CSS.escape(String(nextItem.id))}"]`);
+    const shouldBeVisible = doesItemMatchActiveFilter(nextItem);
+
+    if (!shouldBeVisible) {
+        if (existingEl) removeItemCardElementWithAnchor(existingEl, container, displayItems.length);
+        return;
+    }
+    if (!existingEl) {
+        insertItemCardIncrementally(nextItem, true);
+        return;
+    }
+
+    // Jika hanya bintang/vote yang berubah, patch langsung tombol bintangnya tanpa menyentuh DOM card
+    const visualSame = prevItem &&
+        prevItem.title === nextItem.title &&
+        prevItem.category === nextItem.category &&
+        (prevItem.version || '') === (nextItem.version || '') &&
+        prevItem.url_img === nextItem.url_img &&
+        prevItem.url_file === nextItem.url_file &&
+        (prevItem.desc_id || '') === (nextItem.desc_id || '') &&
+        (prevItem.server_ip || '') === (nextItem.server_ip || '') &&
+        String(prevItem.server_port || '') === String(nextItem.server_port || '') &&
+        Boolean(prevItem.isHidden) === Boolean(nextItem.isHidden);
+
+    if (visualSame) {
+        updateSingleItemStarUI(nextItem.id);
+        return;
+    }
+
+    const prevScrollY = window.scrollY || 0;
+    const prevScrollHeight = document.documentElement.scrollHeight;
+    const wasAbove = existingEl.getBoundingClientRect().top < 0;
+    const replacement = createCardElementFromItem(nextItem, false);
+    if (replacement) {
+        existingEl.replaceWith(replacement);
+        if (prevScrollY > 40 && wasAbove) {
+            const deltaH = document.documentElement.scrollHeight - prevScrollHeight;
+            if (deltaH !== 0) window.scrollTo(0, Math.max(0, prevScrollY + deltaH));
+        }
+    }
+    DownloadManager.syncAllVisibleButtons();
+}
+
+function removeItemCardElementWithAnchor(cardEl, container, remainingCount) {
+    const prevScrollY = window.scrollY || 0;
+    const prevScrollHeight = document.documentElement.scrollHeight;
+    const wasAbove = cardEl.getBoundingClientRect().top < 0;
+    cardEl.remove();
+    if (prevScrollY > 40 && wasAbove) {
+        const deltaH = document.documentElement.scrollHeight - prevScrollHeight;
+        if (deltaH !== 0) window.scrollTo(0, Math.max(0, prevScrollY + deltaH));
+    }
+    if (remainingCount === 0) {
+        container.innerHTML = `<p style="grid-column:1/-1; text-align:center; color: var(--text-muted); padding:28px;" data-i18n="no_content">${currentLang === 'id' ? 'Tidak ditemukan.' : 'No items found.'}</p>`;
+    } else {
+        attachLoadMoreSentinel(container);
+    }
+}
+
+function removeItemCardIncrementally(itemId) {
+    syncGlobalArraysFromDynamicMap(true);
+    const container = document.getElementById('public-items-container');
+    if (!container || activeScreenId !== 'screen-home' || String(currentCategoryFilter || '').toLowerCase() === 'artikel') {
+        lastCatalogStructureSig = '';
+        return;
+    }
+    const displayItems = getVisibleItems(currentCategoryFilter || 'Semua', currentSearchQuery);
+    cachedFilteredItems = displayItems;
+    lastCatalogStructureSig = buildCatalogStructureSignature(displayItems);
+
+    const existingEl = container.querySelector(`[data-card-id="${CSS.escape(String(itemId))}"]`);
+    if (existingEl) {
+        removeItemCardElementWithAnchor(existingEl, container, displayItems.length);
+    }
+}
 
 let rebuildDebounceTimer = null;
-function scheduleDynamicRebuild(immediate = false) {
+function scheduleInitialBatchRebuild(immediate = false) {
     if (immediate) {
         clearTimeout(rebuildDebounceTimer);
         latestDynamicItems = Array.from(dynamicItemsMap.values());
@@ -5279,35 +5442,31 @@ function scheduleDynamicRebuild(immediate = false) {
     }, 60);
 }
 
-function upsertDynamicItemLive(item, isBrandNewArrival = false) {
+function upsertDynamicItemLive(item, animateIfLive = true) {
     if (!item || !item.id) return;
     optimisticPendingItems = optimisticPendingItems.filter(op => op.id !== item.id);
-    const alreadyHad = dynamicItemsMap.has(item.id);
-    const scrolledFarDown = activeScreenId === 'screen-home' && (window.scrollY || 0) > 360;
+    const prev = dynamicItemsMap.get(item.id);
+    dynamicItemsMap.set(item.id, item);
 
-    if (isBrandNewArrival && publicItemsInitialLoaded && !alreadyHad && scrolledFarDown) {
-        pendingNewItemsBuffer.set(item.id, item);
-        updateNewItemsPillUI();
+    if (!publicItemsInitialLoaded) {
+        scheduleInitialBatchRebuild(false);
         return;
     }
-    dynamicItemsMap.set(item.id, item);
-    scheduleDynamicRebuild(false);
+
+    if (!prev) {
+        insertItemCardIncrementally(item, animateIfLive);
+    } else {
+        updateItemCardIncrementally(prev, item);
+    }
 }
 
-function detachCoreRealtimeListeners() {
+function detachPublicItemsListeners() {
     publicItemsUnsubscribers.forEach(fn => { try { fn(); } catch {} });
     publicItemsUnsubscribers = [];
-    if (articlesUnsub) { try { articlesUnsub(); } catch {} articlesUnsub = null; }
-    if (articleCoversUnsub) { try { articleCoversUnsub(); } catch {} articleCoversUnsub = null; }
-    if (votesStaticUnsub) { try { votesStaticUnsub(); } catch {} votesStaticUnsub = null; }
-    if (popularModsUnsub) { try { popularModsUnsub(); } catch {} popularModsUnsub = null; }
-    clearTimeout(publicItemsRetryTimer);
-    coreRealtimeListenersBound = false;
 }
 
 function attachPublicItemsListeners() {
-    publicItemsUnsubscribers.forEach(fn => { try { fn(); } catch {} });
-    publicItemsUnsubscribers = [];
+    if (publicItemsUnsubscribers.length > 0) return;
 
     const pubRef = ref(db, 'items_public');
     TopLoader.start();
@@ -5315,6 +5474,7 @@ function attachPublicItemsListeners() {
 
     const onListenerError = (ctx, err) => {
         console.warn(`[RTDB:${ctx}]`, err);
+        detachPublicItemsListeners();
         setCatalogSyncIndicator(false);
         TopLoader.done();
         const delays = [1500, 3000, 6000, 12000];
@@ -5322,11 +5482,13 @@ function attachPublicItemsListeners() {
         publicItemsRetryStep++;
         clearTimeout(publicItemsRetryTimer);
         publicItemsRetryTimer = setTimeout(() => {
-            if (authResolved) attachPublicItemsListeners();
+            if (authResolved && publicItemsUnsubscribers.length === 0) {
+                attachPublicItemsListeners();
+            }
         }, delay);
     };
 
-    // 1. Live child_added, child_changed, child_removed (menangkap item baru & item yang baru disetujui dari pending -> public)
+    // 1. Satu listener global hidup selama aplikasi terbuka: child_added, child_changed, child_removed
     const uAdded = onChildAdded(pubRef, (snap) => {
         publicItemsRetryStep = 0;
         const item = normalizeDynamicItem(snap.key, snap.val());
@@ -5335,24 +5497,20 @@ function attachPublicItemsListeners() {
 
     const uChanged = onChildChanged(pubRef, (snap) => {
         const item = normalizeDynamicItem(snap.key, snap.val());
-        if (item) {
-            dynamicItemsMap.set(item.id, item);
-            scheduleDynamicRebuild(false);
-        }
+        if (item) upsertDynamicItemLive(item, false);
     }, (err) => onListenerError('child_changed', err));
 
     const uRemoved = onChildRemoved(pubRef, (snap) => {
-        if (snap.key) {
+        if (snap.key && dynamicItemsMap.has(snap.key)) {
             dynamicItemsMap.delete(snap.key);
-            pendingNewItemsBuffer.delete(snap.key);
-            updateNewItemsPillUI();
-            scheduleDynamicRebuild(false);
+            if (!publicItemsInitialLoaded) scheduleInitialBatchRebuild(false);
+            else removeItemCardIncrementally(snap.key);
         }
     }, (err) => onListenerError('child_removed', err));
 
     publicItemsUnsubscribers = [uAdded, uChanged, uRemoved];
 
-    // 2. Sinkronisasi awal penuh untuk menandai selesai muat & menghapus sisa cache item yang sudah dihapus di server (tanpa menimpa item live baru)
+    // 2. Sinkronisasi awal untuk membersihkan sisa cache lokal yang sudah dihapus di server (tanpa menimpa item baru)
     get(pubRef).then((snap) => {
         const liveIds = new Set();
         if (snap.exists()) {
@@ -5364,15 +5522,11 @@ function attachPublicItemsListeners() {
                 }
             });
         }
-        // Hapus hanya item lama dari cache yang benar-benar tidak ada di server
         Array.from(dynamicItemsMap.keys()).forEach(id => {
-            if (!liveIds.has(id) && !pendingNewItemsBuffer.has(id)) {
-                dynamicItemsMap.delete(id);
-            }
+            if (!liveIds.has(id)) dynamicItemsMap.delete(id);
         });
         publicItemsInitialLoaded = true;
-        popularModsLoaded = true;
-        scheduleDynamicRebuild(true);
+        scheduleInitialBatchRebuild(true);
     }).catch((err) => {
         console.warn('[items_public initial sync]', err);
     }).finally(() => {
@@ -5381,13 +5535,16 @@ function attachPublicItemsListeners() {
     });
 }
 
-// Sinkronisasi cadangan ringan: query limitToLast(5) berdasarkan createdAt
+// Sinkronisasi cadangan diam-diam (tanpa tombol): cek item terbaru saat tab aktif, koneksi pulih, atau tiap 60 detik
 async function checkLatestPublicItemSync(showIndicator = false) {
     if (!authResolved) return;
+    if (publicItemsUnsubscribers.length === 0) {
+        attachPublicItemsListeners();
+        return;
+    }
     if (showIndicator) setCatalogSyncIndicator(true);
     try {
-        const snap = await get(query(ref(db, 'items_public'), orderByChild('createdAt'), limitToLast(5)));
-        let foundChange = false;
+        const snap = await get(query(ref(db, 'items_public'), orderByChild('createdAt'), limitToLast(8)));
         if (snap.exists()) {
             snap.forEach(c => {
                 const item = normalizeDynamicItem(c.key, c.val());
@@ -5395,14 +5552,17 @@ async function checkLatestPublicItemSync(showIndicator = false) {
                 const prev = dynamicItemsMap.get(item.id);
                 if (!prev) {
                     upsertDynamicItemLive(item, true);
-                    foundChange = true;
-                } else if ((prev.stars !== item.stars) || (prev.title !== item.title) || (prev.url_file !== item.url_file)) {
-                    dynamicItemsMap.set(item.id, item);
-                    foundChange = true;
+                } else if (
+                    prev.stars !== item.stars ||
+                    prev.title !== item.title ||
+                    prev.url_file !== item.url_file ||
+                    prev.url_img !== item.url_img ||
+                    Boolean(prev.isHidden) !== Boolean(item.isHidden)
+                ) {
+                    upsertDynamicItemLive(item, false);
                 }
             });
         }
-        if (foundChange) scheduleDynamicRebuild(true);
     } catch (e) {
         console.warn('[backupSync]', e);
     } finally {
@@ -5410,25 +5570,8 @@ async function checkLatestPublicItemSync(showIndicator = false) {
     }
 }
 
-window.manualRefreshHomeCatalog = async () => {
-    TopLoader.start();
-    setCatalogSyncIndicator(true);
-    try {
-        await checkLatestPublicItemSync(true);
-        if (pendingNewItemsBuffer.size > 0) {
-            window.applyPendingNewItemsAndScrollTop();
-        }
-        renderHomeNewsBanner();
-        renderPopularModsSection();
-        window.showToast(currentLang === 'id' ? 'Daftar diperbarui.' : 'List refreshed.', 'success');
-    } finally {
-        setCatalogSyncIndicator(false);
-        TopLoader.done();
-    }
-};
-
 // ==========================================================
-// BANNER CAROUSEL ARTIKEL / BERITA (POIN 3a)
+// BANNER CAROUSEL ARTIKEL / BERITA
 // ==========================================================
 function getBannerArticles() {
     const combined = [...dynamicArticlesList, ...mcpeArticlesData];
@@ -5543,79 +5686,13 @@ function renderHomeNewsBanner() {
     startBannerAutoSlide();
 }
 
-// ==========================================================
-// MOD TERPOPULER (POIN 3b: MAX 10 MOD DENGAN BINTANG >= 1)
-// ==========================================================
-function renderPopularModsSection() {
-    const sec = document.getElementById('home-popular-mods-section');
-    const track = document.getElementById('home-popular-mods-track');
-    if (!sec || !track) return;
-
-    const catLower = String(currentCategoryFilter || 'Semua').toLowerCase();
-    const isSearching = String(currentSearchQuery || '').trim().length > 0;
-    const shouldShow = (catLower === 'semua' || catLower === 'mod') && !isSearching;
-
-    if (!shouldShow) {
-        sec.classList.add('hidden');
-        return;
-    }
-
-    if (!popularModsLoaded && globalAllItems.length === 0) {
-        sec.classList.remove('hidden');
-        track.innerHTML = Array.from({ length: 4 }).map(() => `<div class="popular-mod-skeleton skeleton"></div>`).join('');
-        return;
-    }
-
-    const topMods = globalAllItems
-        .filter(it =>
-            isValidCatalogItem(it) &&
-            (!it.isHidden || (isAdmin && adminModeActive)) &&
-            String(it.category || '').trim().toLowerCase() === 'mod' &&
-            getEffectiveStarCount(it) >= 1
-        )
-        .sort((a, b) => {
-            const diff = getEffectiveStarCount(b) - getEffectiveStarCount(a);
-            if (diff !== 0) return diff;
-            return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
-        })
-        .slice(0, 10);
-
-    if (topMods.length === 0) {
-        sec.classList.add('hidden');
-        return;
-    }
-
-    sec.classList.remove('hidden');
-    const starMiniSVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
-    track.innerHTML = topMods.map((item, idx) => {
-        const sCnt = getEffectiveStarCount(item);
-        return `<div class="popular-mod-card" data-item-id="${item.id}">
-            <div class="popular-mod-thumb-wrap skeleton">
-                <span class="popular-rank-badge">#${idx + 1}</span>
-                <img src="${item.url_img}" alt="" class="popular-mod-thumb lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
-            </div>
-            <div class="popular-mod-body">
-                <div class="popular-mod-title">${escapeHtml(item.title)}</div>
-                <div class="popular-mod-footer">
-                    <span class="popular-mod-stars">${starMiniSVG}<span>${sCnt}</span></span>
-                    ${item.version ? `<span class="popular-mod-ver">${escapeHtml(item.version)}</span>` : ''}
-                </div>
-            </div>
-        </div>`;
-    }).join('');
-}
-
-function fetchAllItemsAndRender(forceReattach = false) {
+function fetchAllItemsAndRender() {
     startProfilesRealtimeListener();
-    if (forceReattach) {
-        detachCoreRealtimeListeners();
-    }
     if (coreRealtimeListenersBound) {
-        renderItemsToUI();
-        requestAnimationFrame(() => {
-            renderHomeNewsBanner();
-            renderPopularModsSection();
-        });
+        // Jangan pasang listener ganda; pastikan listener aktif & perbarui tampilan peran/bintang
+        if (publicItemsUnsubscribers.length === 0) attachPublicItemsListeners();
+        renderItemsToUI(true);
+        requestAnimationFrame(renderHomeNewsBanner);
         return;
     }
     coreRealtimeListenersBound = true;
@@ -5623,13 +5700,12 @@ function fetchAllItemsAndRender(forceReattach = false) {
     if (!hydrateCatalogFromCache()) {
         renderCatalogSkeletons();
     } else {
-        // Hydrate dynamicItemsMap dari cache awal (tidak akan menimpa item live nanti)
         latestDynamicItems.forEach(it => {
             if (it && it.id && !dynamicItemsMap.has(it.id)) dynamicItemsMap.set(it.id, it);
         });
     }
 
-    // 1. Listener artikel (query berindeks createdAt, limitToLast 20 agar ringan dan banner dapat 5 terbaru)
+    // 1. Listener artikel (query berindeks createdAt, limitToLast 20 agar banner dapat 5 terbaru)
     const artQuery = query(ref(db, 'articles'), orderByChild('createdAt'), limitToLast(20));
     articlesUnsub = onValue(artQuery, (artSnap) => {
         const list = [];
@@ -5672,17 +5748,10 @@ function fetchAllItemsAndRender(forceReattach = false) {
         rebuildAllItems(false);
     });
 
-    // 2. Listener Mod Terpopuler berindeks starCount
-    const popQuery = query(ref(db, 'items_public'), orderByChild('starCount'), limitToLast(20));
-    popularModsUnsub = onValue(popQuery, () => {
-        popularModsLoaded = true;
-        requestAnimationFrame(renderPopularModsSection);
-    }, () => {});
-
-    // 3. Pasang listener utama items_public (child_added / child_changed / child_removed + initial sync)
+    // 2. Pasang satu listener global items_public (child_added / child_changed / child_removed)
     attachPublicItemsListeners();
 
-    // 4. Sinkronisasi cadangan setiap 60 detik saat Beranda terbuka
+    // 3. Cadangan sinkronisasi diam-diam tiap 60 detik saat Beranda terbuka
     clearInterval(homeBackupSyncTimer);
     homeBackupSyncTimer = setInterval(() => {
         if (activeScreenId === 'screen-home' && !document.hidden) {
@@ -5690,14 +5759,10 @@ function fetchAllItemsAndRender(forceReattach = false) {
         }
     }, 60000);
 
-    // Render banner & popular setelah daftar utama tampil
-    requestAnimationFrame(() => {
-        renderHomeNewsBanner();
-        renderPopularModsSection();
-    });
+    requestAnimationFrame(renderHomeNewsBanner);
 }
 
-// Sinkronisasi cadangan saat tab kembali aktif & pause/resume banner auto-slide
+// Sinkronisasi diam-diam saat tab kembali aktif & pause/resume auto-slide banner
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
         stopBannerAutoSlide();
@@ -5709,28 +5774,12 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
-// Pull-to-refresh ringan di puncak Beranda (touch)
-(() => {
-    let ptrStartY = 0;
-    let ptrArmed = false;
-    window.addEventListener('touchstart', (e) => {
-        if (activeScreenId === 'screen-home' && (window.scrollY || 0) <= 2 && e.touches && e.touches.length === 1 && !ScrollLock.isLocked()) {
-            ptrStartY = e.touches[0].clientY;
-            ptrArmed = true;
-        } else {
-            ptrArmed = false;
-        }
-    }, { passive: true });
-    window.addEventListener('touchend', (e) => {
-        if (!ptrArmed) return;
-        ptrArmed = false;
-        if (activeScreenId !== 'screen-home' || (window.scrollY || 0) > 4 || ScrollLock.isLocked()) return;
-        const endY = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : ptrStartY;
-        if (endY - ptrStartY > 85) {
-            window.manualRefreshHomeCatalog();
-        }
-    }, { passive: true });
-})();
+// Sinkronisasi diam-diam saat koneksi jaringan pulih
+window.addEventListener('online', () => {
+    if (authResolved) {
+        checkLatestPublicItemSync(activeScreenId === 'screen-home');
+    }
+});
 
 const SERVER_CACHE_KEY = 'stecy_server_status_cache';
 const SERVER_CACHE_TTL_MS = 60 * 1000;
@@ -5882,7 +5931,7 @@ window.toggleVote = async (itemId) => {
     }
 
     const isVoted = !!(item.votes && item.votes[currentUser.uid]);
-    const currentStars = getEffectiveStarCount(item);
+    const currentStars = typeof item.stars === 'number' ? item.stars : (item.votes ? Object.keys(item.votes).length : 0);
     const nextStars = isVoted ? Math.max(0, currentStars - 1) : currentStars + 1;
 
     // Optimistic UI update immediately
@@ -5890,9 +5939,7 @@ window.toggleVote = async (itemId) => {
     if (isVoted) delete item.votes[currentUser.uid];
     else item.votes[currentUser.uid] = true;
     item.stars = nextStars;
-    item.starCount = nextStars;
     updateSingleItemStarUI(itemId);
-    requestAnimationFrame(renderPopularModsSection);
 
     try {
         if (isStatic) {
@@ -5900,34 +5947,19 @@ window.toggleVote = async (itemId) => {
             if (isVoted) await remove(voteNodeRef);
             else await set(voteNodeRef, true);
         } else {
-            // Atomic multi-path update menjaga starCount +-1 persis sinkron dengan marker votes/{uid}
-            const writeAtomicVote = async (attempt = 0) => {
-                let baseCount = currentStars;
-                let liveVoted = isVoted;
-                if (attempt > 0) {
-                    const freshSnap = await get(ref(db, `items_public/${itemId}`));
-                    if (freshSnap.exists()) {
-                        const fv = freshSnap.val() || {};
-                        liveVoted = !!(fv.votes && fv.votes[currentUser.uid]);
-                        baseCount = typeof fv.starCount === 'number'
-                            ? fv.starCount
-                            : (typeof fv.stars === 'number' ? fv.stars : Object.keys(fv.votes || {}).length);
-                    }
+            const voteNodeRef = ref(db, `items_public/${itemId}/votes/${currentUser.uid}`);
+            if (isVoted) await remove(voteNodeRef);
+            else await set(voteNodeRef, true);
+            await update(ref(db, `items_public/${itemId}`), { stars: nextStars });
+
+            if (item.uid && item.uid !== currentUser.uid) {
+                const pSnap = await get(ref(db, `profiles/${item.uid}`));
+                if (pSnap.exists()) {
+                    let currentPoints = pSnap.val().points || 0;
+                    currentPoints = isVoted ? Math.max(0, currentPoints - 1) : currentPoints + 1;
+                    await update(ref(db, `profiles/${item.uid}`), { points: currentPoints });
                 }
-                const targetVoted = !liveVoted;
-                const targetCount = targetVoted ? baseCount + 1 : Math.max(0, baseCount - 1);
-                const patch = {};
-                patch[`items_public/${itemId}/votes/${currentUser.uid}`] = targetVoted ? true : null;
-                patch[`items_public/${itemId}/starCount`] = targetCount;
-                patch[`items_public/${itemId}/stars`] = targetCount;
-                try {
-                    await update(ref(db), patch);
-                } catch (err) {
-                    if (attempt === 0) return writeAtomicVote(1);
-                    throw err;
-                }
-            };
-            await writeAtomicVote(0);
+            }
         }
     } catch (e) {
         handleDbError('toggleVote', e, currentLang === 'id' ? 'Gagal menyimpan bintang. Coba lagi.' : 'Failed to save star.');
@@ -6132,7 +6164,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
       : '';
 
     return `
-    <div class="card-server-minimal">
+    <div class="card-server-minimal" data-card-id="${item.id}">
         <div class="server-minimal-banner skeleton">
             ${mediaHTML}
         </div>
@@ -6165,7 +6197,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
 
   if (isSemua) {
       return `
-      <div class="card-compact-all" data-item-id="${item.id}" style="cursor:pointer;">
+      <div class="card-compact-all" data-item-id="${item.id}" data-card-id="${item.id}" style="cursor:pointer;">
           <div class="card-img-wrapper skeleton"><img src="${item.url_img}" alt="" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
           <div class="card-body">
               <h3 class="text-main">${escapeHtml(item.title)}</h3>
@@ -6189,7 +6221,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
       : `<button type="button" class="btn btn-secondary" disabled style="flex:1; opacity:0.55; cursor:not-allowed;"><span>File tidak tersedia</span></button>`;
 
   return `
-  <div class="card-vertical" data-item-id="${item.id}">
+  <div class="card-vertical" data-item-id="${item.id}" data-card-id="${item.id}">
     <div class="card-img-wrapper skeleton"><img src="${item.url_img}" alt="" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
     <div class="card-body">
       <h3 class="font-bold text-main" style="margin-bottom:4px;">${escapeHtml(item.title)}</h3>
@@ -7166,7 +7198,6 @@ window.submitItem = async () => {
       linkCheckedAt: Date.now(),
       linkFailCount: 0,
       stars: 0,
-      starCount: 0,
       likes: {}
     };
     if (cat !== 'Server') {
@@ -7834,7 +7865,6 @@ window.approveItem = async (id, uid, title) => {
             const approvedVal = {
                 ...snap.val(),
                 status: 'approved',
-                starCount: Number(snap.val().starCount) || Number(snap.val().stars) || 0,
                 createdAt: serverTimestamp()
             };
             await set(ref(db, `items_public/${id}`), approvedVal);
@@ -8565,13 +8595,19 @@ window.translateDesc = async () => {
   }
 
   try {
+    let wasDisconnected = false;
     onValue(ref(db, '.info/connected'), (snap) => {
       rtdbConnected = snap.val() === true;
       if (rtdbConnected) {
         consecutiveFails = 0;
         clearTimeout(offlineDebounceTimer);
         setOfflineBanner(false);
+        if (wasDisconnected && authResolved) {
+          wasDisconnected = false;
+          checkLatestPublicItemSync(activeScreenId === 'screen-home');
+        }
       } else {
+        wasDisconnected = true;
         evaluateConnectivity();
       }
     });
