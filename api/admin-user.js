@@ -1,8 +1,8 @@
 // File: api/admin-user.js
 // Endpoint serverless Vercel untuk aksi privilese tinggi Admin (Banned / Unban / Hapus Total Akun Firebase Auth).
-// Memverifikasi ID token pemanggil dan keberadaannya di /admins.
-// Menggunakan Firebase Admin SDK bila FIREBASE_SERVICE_ACCOUNT tersedia di Environment Variables Vercel.
-// Bila belum dikonfigurasi, mengembalikan { ok: false, configured: false } agar klien tetap menyelesaikan pembersihan RTDB.
+// - Memverifikasi ID token pemanggil dan keberadaannya di /admins.
+// - Menerima FIREBASE_SERVICE_ACCOUNT dalam bentuk JSON mentah ATAU base64 dari JSON.
+// - Memvalidasi kelengkapan isi service account (project_id, client_email, private_key) tanpa pernah menampilkan isi secret di log/UI.
 
 const FIREBASE_DB_URL =
   process.env.FIREBASE_DATABASE_URL ||
@@ -16,24 +16,47 @@ function sendJson(res, status, payload) {
   return res.status(status).send(JSON.stringify(payload));
 }
 
-function parseServiceAccount(raw) {
+function parseAndValidateServiceAccount(raw) {
   const trimmed = String(raw || '').trim();
-  if (!trimmed) return null;
+  if (!trimmed) {
+    return { ok: false, configured: false, reason: 'FIREBASE_SERVICE_ACCOUNT belum diatur di Environment Variables Vercel.' };
+  }
   let parsed = null;
   try {
     parsed = JSON.parse(trimmed);
   } catch {
     try {
-      const decoded = Buffer.from(trimmed, 'base64').toString('utf8');
+      const decoded = Buffer.from(trimmed, 'base64').toString('utf8').trim();
       parsed = JSON.parse(decoded);
     } catch {
-      return null;
+      return {
+        ok: false,
+        configured: true,
+        invalidFormat: true,
+        reason: 'Format FIREBASE_SERVICE_ACCOUNT tidak valid. Pastikan berisi JSON utuh dari Firebase atau hasil encode base64 dari JSON tersebut.'
+      };
     }
   }
-  if (parsed && typeof parsed.private_key === 'string') {
-    parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { ok: false, configured: true, invalidFormat: true, reason: 'Isi FIREBASE_SERVICE_ACCOUNT bukan objek JSON yang valid.' };
   }
-  return parsed;
+  const missingFields = [];
+  if (typeof parsed.project_id !== 'string' || !parsed.project_id.trim()) missingFields.push('project_id');
+  if (typeof parsed.client_email !== 'string' || !parsed.client_email.includes('@')) missingFields.push('client_email');
+  if (typeof parsed.private_key !== 'string' || !parsed.private_key.includes('BEGIN PRIVATE KEY')) missingFields.push('private_key');
+
+  if (missingFields.length > 0) {
+    return {
+      ok: false,
+      configured: true,
+      invalidFormat: true,
+      reason: `FIREBASE_SERVICE_ACCOUNT tidak lengkap (field hilang/tidak valid: ${missingFields.join(', ')}). Unduh ulang private key JSON dari Firebase Console.`
+    };
+  }
+
+  parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+  return { ok: true, serviceAccount: parsed };
 }
 
 async function verifyCallerIsAdmin(idToken) {
@@ -109,12 +132,13 @@ export default async function handler(req, res) {
       return sendJson(res, 403, { ok: false, error: 'Tidak dapat memblokir atau menghapus akun Admin lain.' });
     }
 
-    const serviceAccount = parseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT || '');
-    if (!serviceAccount) {
+    const saCheck = parseAndValidateServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT || '');
+    if (!saCheck.ok) {
       return sendJson(res, 501, {
         ok: false,
-        configured: false,
-        error: 'FIREBASE_SERVICE_ACCOUNT belum diatur di Environment Variables Vercel.'
+        configured: !!saCheck.configured,
+        invalidFormat: !!saCheck.invalidFormat,
+        error: saCheck.reason
       });
     }
 
@@ -131,7 +155,7 @@ export default async function handler(req, res) {
 
     if (!adminSdk.apps.length) {
       adminSdk.initializeApp({
-        credential: adminSdk.credential.cert(serviceAccount),
+        credential: adminSdk.credential.cert(saCheck.serviceAccount),
         databaseURL: FIREBASE_DB_URL
       });
     }
@@ -159,7 +183,7 @@ export default async function handler(req, res) {
 
     return sendJson(res, 400, { ok: false, error: 'Aksi tidak dikenal.' });
   } catch (err) {
-    console.error('[api/admin-user] Error:', err);
+    console.error('[api/admin-user] Error:', err?.code || err?.message || 'unknown');
     return sendJson(res, 500, { ok: false, error: 'Terjadi kesalahan saat memproses akun di Firebase Auth.' });
   }
 }
