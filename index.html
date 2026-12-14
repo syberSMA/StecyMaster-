@@ -92,7 +92,7 @@
   <link rel="preconnect" href="https://files.catbox.moe">
   <link rel="preconnect" href="https://flagcdn.com">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="style.css?v=22">
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
 </head>
@@ -1168,7 +1168,7 @@
       </div>
 
       <div id="wrapper-title-server" class="hidden">
-        <label class="form-label" data-i18n="lbl_server_name">Nama Server* <span style="font-weight:normal; font-size:10px; color:var(--text-muted);">(untuk pencarian, tidak tampil di card)</span></label>
+        <label class="form-label" data-i18n="lbl_server_name">Nama Server* <span style="font-weight:normal; font-size:10px; color:var(--text-muted);">(tampil di kartu server)</span></label>
         <input type="text" id="add-server-name" class="input-field text-selectable" placeholder="Masukkan nama server...">
 
         <label class="form-label" style="display:flex; justify-content:space-between; align-items:center;">
@@ -1564,13 +1564,13 @@
             </div>
           </div>
 
-          <!-- Kartu B: Cek Izin Admin -->
+          <!-- Kartu B: Uji Semua Aksi Admin -->
           <div class="admin-section-card" style="margin-bottom:14px;">
             <div class="admin-card-head">
-              <h3 class="admin-card-title">Cek Izin Admin</h3>
-              <p class="admin-card-desc">Menguji izin baca dan tulis ringan ke setiap node Realtime Database untuk memastikan akses admin aktif.</p>
+              <h3 class="admin-card-title">Uji Semua Aksi Admin</h3>
+              <p class="admin-card-desc">Menguji tulis-lalu-kembalikan pada setiap aksi admin di seluruh path nyata (item, link bermasalah, badge, pengguna, artikel, antrean, feedback, dan log).</p>
             </div>
-            <button type="button" id="btn-check-admin-perms" class="btn btn-primary" style="min-height:42px;" onclick="window.runAdminPermissionDiagnostics()">Cek Izin Admin</button>
+            <button type="button" id="btn-check-admin-perms" class="btn btn-primary" style="min-height:42px;" onclick="window.runAdminPermissionDiagnostics()">Uji Semua Aksi Admin</button>
             <div id="admin-perm-check-results" class="hidden" style="margin-top:12px;"></div>
           </div>
 
@@ -1649,6 +1649,6 @@
     <div class="lightbox-hint" onclick="event.stopPropagation()">Cubit / ketuk dua kali untuk zoom &bull; Ketuk luar gambar untuk tutup</div>
   </div>
 
-  <script type="module" src="app.js?v=34"></script>
+  <script type="module" src="app.js?v=35"></script>
 </body>
 </html>
