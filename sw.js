@@ -1,9 +1,9 @@
 // File: sw.js
-// Service Worker StecyMaster v19:
+// Service Worker StecyMaster v20:
 // - Network-First untuk halaman HTML, app.js, dan style.css (update langsung aktif)
 // - Stale-While-Revalidate hanya untuk ikon & aset media statis
 // - Tidak pernah meng-cache API (/api/*) atau Firebase Realtime Database / Auth
-const CACHE_NAME = 'stecymaster-static-v19';
+const CACHE_NAME = 'stecymaster-static-v20';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
