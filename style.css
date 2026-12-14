@@ -6025,3 +6025,204 @@ body.theme-manga .creator-card-avatar {
     animation: none !important;
   }
 }
+
+/* ==========================================================
+   UPGRADE v22: MATURE SERVER CARD RESTORE (360px MANGA & DARK)
+   & ADMIN SELF-TEST MATRIX STYLES
+   ========================================================== */
+
+.perm-manual {
+  color: var(--primary);
+  font-weight: 800;
+}
+.admin-perm-table td.perm-path-cell {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  white-space: normal;
+  word-break: break-all;
+  min-width: 120px;
+}
+
+/* --- KARTU SERVER MATANG (SEMUA FITUR LENGKAP, TANPA BY: & TANPA DETAIL) --- */
+.card-server-full {
+  background: var(--surface);
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  cursor: default !important;
+  height: 100%;
+  min-width: 0;
+}
+.card-server-full .server-banner-wrapper {
+  width: 100%;
+  aspect-ratio: 468 / 60;
+  min-height: 52px;
+  position: relative;
+  background: var(--elevated);
+  border-bottom: var(--panel-border-sm);
+  overflow: hidden;
+}
+.card-server-full .server-banner-media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.card-server-full .server-flag-badge {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  background: rgba(17, 17, 17, 0.78);
+  padding: 3px 4px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+.card-server-full .server-flag-badge img {
+  width: 18px;
+  height: 13px;
+  object-fit: cover;
+  border-radius: 1.5px;
+  display: block;
+}
+.card-server-full .server-body-compact {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.card-server-full .server-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.card-server-full .server-title-wrap {
+  flex: 1;
+  min-width: 0;
+}
+.card-server-full .server-title-text {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--text-main);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+}
+.btn-server-copy-fixed {
+  width: auto !important;
+  flex-shrink: 0 !important;
+  min-height: 36px !important;
+  padding: 6px 10px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+}
+.btn-server-copy-fixed svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+.card-server-full .server-short-desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+  margin: 0;
+}
+.card-server-full .server-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* IP:port LENGKAP di baris sendiri selebar penuh tanpa terpotong */
+.server-ip-full-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 9px;
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--panel-radius-sm);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.server-ip-full-row svg {
+  width: 14px !important;
+  height: 14px !important;
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--primary);
+  stroke: var(--primary);
+}
+.card-server-full .server-badges-row {
+  margin-top: auto;
+  padding-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.card-server-full .badge-status,
+.card-server-full .badge-star,
+.card-server-full .badge-players {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: var(--panel-radius-sm);
+}
+.card-server-full .badge-players svg {
+  width: 13px !important;
+  height: 13px !important;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+}
+.card-server-full .server-owner-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-server-row-action {
+  width: auto !important;
+  min-height: 30px !important;
+  padding: 4px 9px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+}
