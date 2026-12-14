@@ -1,6 +1,17 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, sendPasswordResetEmail, sendEmailVerification, GoogleAuthProvider, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { getDatabase, ref, onValue, onChildAdded, onChildChanged, onChildRemoved, off, set, get, update, remove, push, serverTimestamp, query, orderByChild, limitToLast } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+import { staticItems } from "./data-static.js";
+import {
+  TEMP_HOST_BLOCKLIST,
+  TEMP_HOST_ERROR_MESSAGE,
+  DEAD_LINK_USER_MESSAGE,
+  REPORT_DEAD_THRESHOLD,
+  isTempHostUrl,
+  getTempHostMatch,
+  isUnverifiableHost,
+  looksLikeDeadHtmlText
+} from "./link-policy.js";
 
 // ==========================================================
 // GLOBAL TOP PROGRESS BAR & BUTTON SPINNER HELPERS
@@ -103,8 +114,7 @@ function extractFileInfoFromUrlOrName(rawInput) {
       candidate = '';
     }
   }
-  const cleanName = candidate.replace(/[
-"\/:*?<>|]/g, '_').trim();
+  const cleanName = candidate.replace(/[\r\n"\\/:*?<>|]/g, '_').trim();
   const dotIdx = cleanName.lastIndexOf('.');
   if (dotIdx > 0 && dotIdx < cleanName.length - 1) {
     const ext = normalizeFileExt(cleanName.slice(dotIdx + 1));
@@ -141,8 +151,7 @@ function resolveItemDownloadInfo(item, rawUrl) {
     if (tailExt) baseSource = baseSource.slice(0, dIdx);
   }
   let safeBase = baseSource
-    .replace(/[
-"\/:*?<>|]/g, '_')
+    .replace(/[\r\n"\\/:*?<>|]/g, '_')
     .replace(/[^a-zA-Z0-9._ -]/g, '_')
     .replace(/\s+/g, '_')
     .replace(/_+/g, '_')
@@ -165,17 +174,6 @@ const BROKEN_IMG_PLACEHOLDER = "data:image/svg+xml;charset=UTF-8," + encodeURICo
   '</svg>'
 );
 window.BROKEN_IMG_PLACEHOLDER = BROKEN_IMG_PLACEHOLDER;
-import { staticItems } from "./data-static.js";
-import {
-  TEMP_HOST_BLOCKLIST,
-  TEMP_HOST_ERROR_MESSAGE,
-  DEAD_LINK_USER_MESSAGE,
-  REPORT_DEAD_THRESHOLD,
-  isTempHostUrl,
-  getTempHostMatch,
-  isUnverifiableHost,
-  looksLikeDeadHtmlText
-} from "./link-policy.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDKAeiozNSKsrt2m91D0utim2VvddzE-cw",
@@ -4282,10 +4280,12 @@ async function proceedToHome(user, pData) {
          // Listener admin (items_pending & feedback) akan diaktifkan saat masuk ke Panel Admin untuk menjaga performa
          loadNotifications();
          
-         window.switchScreen('screen-home'); 
+         window.switchScreen('screen-home');
+         hideSplashScreen();
          fetchAllItemsAndRender(true);
      } catch (e) {
          window.switchScreen('screen-home');
+         hideSplashScreen();
      }
 }
 
