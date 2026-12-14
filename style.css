@@ -336,11 +336,11 @@ img.lazy-img, video.lazy-img { opacity: 0; transition: opacity 0.35s ease-in; }
 .feedback-badge.baru { background: var(--danger); color: #ffffff; }
 .feedback-badge.selesai { background: var(--success); color: #ffffff; }
 
-#screen-detail-container { position: fixed; inset: 0; background: var(--bg-dark); z-index: var(--z-page-overlay); overflow-y: auto; display: none; flex-direction: column; }
+#screen-detail-container { position: fixed; inset: 0; background: var(--bg-dark); z-index: auto; overflow-y: auto; display: none; flex-direction: column; }
 #screen-detail-container.active { display: flex; }
 .detail-header-img-wrapper { width: 100%; max-height: 350px; position: relative; background: var(--bg-elevated); overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 .detail-header-img-wrapper img { width: 100%; height: auto; max-height: 100%; object-fit: contain; }
-.detail-close-btn { position: absolute; top: 15px; left: 15px; background: rgba(0,0,0,0.6); color: #ffffff; border: none; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 10; transition: transform 0.2s ease; }
+.detail-close-btn { position: absolute; top: 15px; left: 15px; background: rgba(0,0,0,0.6); color: #ffffff; border: none; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 2; transition: transform 0.2s ease; }
 .detail-close-btn:active { transform: scale(0.9); }
 .detail-content-area { padding: 20px; padding-bottom: 120px !important; max-width: 800px; margin: 0 auto; width: 100%; flex: 1; background: var(--bg-dark); }
 
@@ -1465,7 +1465,7 @@ body.light-theme .badge-official {
   width: 100vw !important;
   height: 100vh !important;
   height: 100dvh !important;
-  z-index: var(--z-page-overlay) !important;
+  z-index: auto;
   background: var(--bg-dark) !important;
   overflow-x: hidden !important;
   overflow-y: auto !important;
@@ -2588,10 +2588,10 @@ body.theme-manga .header-ink-splatter {
   display: block;
 }
 body.theme-manga .header-brand-icon {
-  filter: drop-shadow(0 0 1.8px #F4F1EA) drop-shadow(0 0 0.7px #FFFFFF) !important;
+  filter: none !important;
 }
 body.theme-manga .header-brand-text-img {
-  filter: brightness(1.12) contrast(1.15) drop-shadow(0 1px 0 rgba(244, 241, 234, 0.45)) !important;
+  filter: none !important;
 }
 
 
@@ -3599,7 +3599,7 @@ body.theme-dark .theme-card.dark-card .theme-preview-box {
   width: 100vw !important;
   height: 100vh !important;
   height: 100dvh !important;
-  z-index: var(--z-page-overlay) !important;
+  z-index: auto;
   background-color: var(--bg) !important;
   background-image: var(--tone-dots) !important;
   background-size: var(--tone-size) !important;
@@ -3836,7 +3836,7 @@ html, body, .app-container {
 #screen-detail-container,
 #screen-article-container {
   height: 100dvh !important;
-  z-index: var(--z-page-overlay) !important;
+  z-index: auto;
 }
 
 /* --- 2. PERFORMANCE: CONTENT-VISIBILITY & SKELETON CATALOG CARDS --- */
@@ -4049,7 +4049,7 @@ html, body, .app-container {
 }
 #screen-article-container,
 #screen-detail-container {
-  z-index: var(--z-page-overlay) !important;
+  z-index: auto;
   height: 100dvh !important;
   max-height: 100dvh !important;
   overflow-y: auto !important;
@@ -6260,7 +6260,7 @@ body.theme-manga .creator-card-avatar {
 }
 #screen-detail-container,
 #screen-article-container {
-  z-index: var(--z-page-overlay) !important;
+  z-index: auto;
 }
 
 /* Modal & Admin Sheets Level (400) */
@@ -6430,4 +6430,389 @@ body.theme-manga .creator-card-avatar {
   font-size: 11px !important;
   font-weight: 700 !important;
   white-space: nowrap;
+}
+
+/* ==========================================================
+   UPGRADE v24:
+   1. SINGLE SCROLL AREA & GLITCH-FREE SOLID BOTTOM NAV (Z-INDEX 100..800)
+   2. HIGH-FPS SCROLLING (CONTAINMENT, STATIC HALFTONE, 150ms IMG FADE)
+   3. BADGE PERKS UI (AVATAR FRAMES, SHIMMER NAME, PINNED ITEMS, PERKS LIST)
+   4. DOWNLOAD COUNT PILL & 2-COL PROFILE STATS
+   ========================================================== */
+
+/* --- 1. CENTRALIZED Z-INDEX SCALE (STRICT 100..800, ZERO STRAY OVERLAYS) --- */
+:root {
+  --z-header: 100;
+  --z-bottom-nav: 200;
+  --z-drawer: 300;
+  --z-modal: 400;
+  --z-nested-dialog: 500;
+  --z-lightbox: 600;
+  --z-toast: 700;
+  --z-loader: 800;
+}
+
+/* Hindari overflow-x: hidden / transform pada root agar position: fixed tidak pernah glitch */
+html, body {
+  overflow-x: clip !important;
+  transform: none !important;
+  filter: none !important;
+  will-change: auto !important;
+  min-height: 100dvh;
+}
+body {
+  position: relative;
+  background-image: none !important;
+}
+/* Pola titik halftone statis pada pseudo-element (tanpa background-attachment: fixed) */
+body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image: var(--tone-dots);
+  background-size: var(--tone-size);
+}
+.app-container {
+  position: relative;
+  z-index: 1;
+  background-color: transparent !important;
+  background-image: none !important;
+  overflow-x: clip !important;
+  transform: none !important;
+  filter: none !important;
+  will-change: auto !important;
+}
+
+/* Artikel & Detail sebagai layar biasa dalam SATU area scroll (tidak pernah menimpa bottom nav) */
+#screen-article-container.article-reader-screen,
+#screen-detail-container.detail-item-screen {
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  z-index: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: transparent !important;
+}
+#screen-article-container.hidden,
+#screen-detail-container.hidden {
+  display: none !important;
+}
+#screen-detail-container .detail-content-area {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+/* Bottom Nav: Solid, Fixed, Isolation Isolate, Zero Protruding Shadow/Button */
+#main-bottom-nav {
+  position: fixed !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  margin: 0 auto !important;
+  height: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)) !important;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px)) 10px !important;
+  background-color: var(--surface) !important;
+  isolation: isolate !important;
+  overflow: hidden !important;
+  z-index: var(--z-bottom-nav) !important;
+  box-sizing: border-box !important;
+}
+#main-bottom-nav .bottom-nav-slider {
+  top: 6px !important;
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+  height: calc(var(--bottom-nav-h) - 12px) !important;
+  max-height: calc(var(--bottom-nav-h) - 12px) !important;
+  box-shadow: none !important;
+  border-width: 2px !important;
+}
+#main-bottom-nav .nav-item {
+  height: calc(var(--bottom-nav-h) - 12px) !important;
+  max-height: calc(var(--bottom-nav-h) - 12px) !important;
+  padding: 2px 6px !important;
+  overflow: hidden !important;
+  box-shadow: none !important;
+}
+
+/* Pembungkus padding-bottom seragam untuk SEMUA halaman (termasuk Artikel dari banner & Detail) */
+.content-list,
+.detail-content-area,
+.article-reader-shell,
+.upload-form-shell,
+.profile-layout-shell,
+.admin-main-content,
+#screen-downloads > div {
+  padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 24px) !important;
+}
+
+/* --- 2. HIGH-FPS SCROLLING & SKELETON RESILIENCE --- */
+.card-compact-all,
+.card-vertical,
+.card-server-full,
+.article-news-card {
+  content-visibility: auto;
+  contain: layout paint style;
+  transition: transform 0.14s ease !important;
+}
+.card-compact-all {
+  contain-intrinsic-size: 1px 92px;
+  min-height: 88px;
+}
+.card-vertical {
+  contain-intrinsic-size: 1px 330px;
+}
+.card-server-full {
+  contain-intrinsic-size: 1px 220px;
+}
+.article-news-card {
+  contain-intrinsic-size: 1px 220px;
+}
+/* Hapus hover animasi box-shadow yang memicu repaint mahal */
+body.theme-manga .card-compact-all:hover,
+body.theme-manga .card-vertical:hover,
+body.theme-manga .card-horizontal:hover,
+body.theme-manga .card-server-full:hover,
+body.theme-manga .article-news-card:hover {
+  transform: none !important;
+  box-shadow: var(--shadow) !important;
+}
+
+/* Fade-in gambar 150ms setelah onload selesai */
+img.lazy-img,
+video.lazy-img {
+  opacity: 0;
+  transition: opacity 150ms ease-out !important;
+}
+img.lazy-img.loaded,
+video.lazy-img.loaded {
+  opacity: 1;
+}
+.card-vertical .card-img-wrapper {
+  aspect-ratio: 16 / 9;
+  height: auto;
+  min-height: 168px;
+}
+.catalog-tail-skeletons {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+/* --- 3. KEUNTUNGAN BADGE: BINGKAI AVATAR, SHIMMER NAMA, UNGGULAN & PRIORITAS --- */
+.avatar-container.avatar-frame-tier1 {
+  border: 3px solid #D5D9DE !important;
+  box-shadow: 0 0 0 2.5px #B87333, var(--shadow-sm) !important;
+}
+.avatar-container.avatar-frame-tier2 {
+  border: 3px solid #F5C542 !important;
+  box-shadow: 0 0 0 2.5px #B87333, var(--shadow-sm) !important;
+}
+.avatar-container.avatar-frame-tier3 {
+  border: 3px solid #4AEDD9 !important;
+  box-shadow: 0 0 0 2.5px #111111, 0 0 0 5px #B87333 !important;
+}
+.profile-name-shimmer {
+  background: linear-gradient(90deg, var(--text-main) 0%, #4AEDD9 35%, #FF8C00 50%, var(--text-main) 68%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: nameSheen 3.6s linear infinite;
+}
+@keyframes nameSheen {
+  0% { background-position: 120% 0; }
+  100% { background-position: -100% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-name-shimmer {
+    background: none !important;
+    -webkit-text-fill-color: var(--text-main) !important;
+    animation: none !important;
+  }
+}
+
+.badge-perks-box {
+  text-align: left;
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--panel-radius-sm);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.badge-perks-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--primary);
+  margin-bottom: 2px;
+}
+.badge-perk-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--text-main);
+  font-weight: 600;
+}
+.badge-perk-item svg {
+  width: 14px !important;
+  height: 14px !important;
+  margin-top: 2px;
+  flex-shrink: 0;
+  color: var(--success);
+  stroke: var(--success);
+}
+.badge-perk-item.is-locked {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+.badge-perk-item.is-locked svg {
+  color: var(--text-muted);
+  stroke: var(--text-muted);
+}
+
+.admin-perks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.badge-priority {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: var(--primary);
+  color: #111111;
+  border: 1.5px solid #111111;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.badge-autopub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: #4AEDD9;
+  color: #111111;
+  border: 1.5px solid #111111;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+/* Item Unggulan (Disematkan) di Profil */
+.profile-pinned-section {
+  padding: 0 15px 10px;
+}
+.profile-pinned-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.profile-pinned-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+.profile-pinned-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.profile-pinned-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.pinned-item-mini-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  background: var(--surface);
+  border: var(--panel-border-sm);
+  border-radius: var(--panel-radius-sm);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+.pinned-item-mini-card img {
+  width: 38px;
+  height: 38px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--border-color);
+}
+.pinned-item-mini-info {
+  flex: 1;
+  min-width: 0;
+}
+.pinned-item-mini-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pinned-item-mini-sub {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* --- 4. JUMLAH DOWNLOAD PER ITEM & 2-KOLOM STATISTIK PROFIL --- */
+.profile-stats-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+.profile-stats-grid .stat-box {
+  flex-direction: column !important;
+  align-items: center !important;
+  text-align: center !important;
+  padding: 9px 8px !important;
+  gap: 3px !important;
+}
+.profile-stats-grid .stat-box .lbl {
+  font-size: 11px !important;
+  order: 3 !important;
+  color: var(--text-muted) !important;
+}
+.profile-stats-grid .stat-box .val {
+  font-size: 16px !important;
+  order: 2 !important;
+}
+.dl-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dl-count-pill svg {
+  width: 11px !important;
+  height: 11px !important;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.2;
 }
