@@ -6816,3 +6816,271 @@ video.lazy-img.loaded {
   fill: none;
   stroke-width: 2.2;
 }
+
+/* ==========================================================
+   UPGRADE v25:
+   1. COLORED DOWNLOAD COUNT CHIP (MANGA & DARK, CONTRAST AA, ZERO GLOW)
+   2. RESPONSIVE INTERACTION (touch-action: manipulation, INP < 200ms)
+   3. UPLOAD STAGE PROGRESS & ERROR ACTIONS
+   4. ADMIN BULK UPLOAD (3-STEP WIZARD & BATCH HISTORY, 360px FRIENDLY)
+   ========================================================== */
+
+/* Eliminate 300ms tap delay on interactive controls for faster INP */
+button,
+a,
+.chip,
+.nav-item,
+.card-compact-all,
+.card-vertical,
+.card-horizontal,
+.article-news-card,
+.profile-menu-item,
+.sheet-option,
+.admin-tab-pill,
+.admin-side-btn,
+.admin-sort-seg-btn {
+  touch-action: manipulation;
+}
+
+/* --- POIN 4: UI JUMLAH DOWNLOAD BERLATAR BERWARNA (BUKAN POLOS) --- */
+.dl-count-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  min-height: 22px !important;
+  padding: 3px 7px !important;
+  border-radius: 4px !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+  background: #FFD9A0 !important;
+  border: 1.5px solid #111111 !important;
+  box-shadow: 1.5px 1.5px 0px #111111 !important;
+  color: #111111 !important;
+}
+.dl-count-pill svg {
+  width: 11px !important;
+  height: 11px !important;
+  stroke: #111111 !important;
+  color: #111111 !important;
+  fill: none !important;
+  stroke-width: 2.4 !important;
+  flex-shrink: 0 !important;
+}
+body.theme-dark .dl-count-pill {
+  background: rgba(255, 140, 0, 0.18) !important;
+  border: 1px solid rgba(255, 160, 38, 0.55) !important;
+  box-shadow: none !important;
+  color: #FFB347 !important;
+}
+body.theme-dark .dl-count-pill svg {
+  stroke: #FFB347 !important;
+  color: #FFB347 !important;
+}
+
+/* --- POIN 1 & 2: STAGE PROGRESS UPLOAD & TOMBOL BATAL / PILIH ULANG --- */
+.upload-stage-box {
+  background: var(--elevated);
+  border: var(--panel-border-sm);
+  border-radius: var(--panel-radius-sm);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.upload-stage-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.upload-stage-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+}
+.upload-stage-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--primary);
+  transition: width 160ms linear;
+}
+.upload-submit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* --- POIN 5: ADMIN UPLOAD MASSAL (BULK UPLOAD) --- */
+.admin-content-subtabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 12px;
+  padding-bottom: 2px;
+}
+.admin-content-subtabs::-webkit-scrollbar { display: none; }
+.admin-content-subtabs .admin-sort-seg-btn {
+  flex: 1 0 auto;
+  min-width: 96px;
+  white-space: nowrap;
+  padding: 8px 11px;
+  font-size: 12px;
+}
+
+.bulk-step-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.bulk-step-pill {
+  padding: 7px 6px;
+  border-radius: var(--panel-radius-sm);
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+.bulk-step-pill.active {
+  background: var(--primary);
+  color: #111111;
+  border-color: #111111;
+}
+
+.bulk-format-box {
+  background: var(--elevated);
+  border: 1.5px dashed var(--border-color);
+  border-radius: var(--panel-radius-sm);
+  padding: 9px 10px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.bulk-format-box code {
+  display: block;
+  margin-top: 3px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: var(--text-main);
+}
+
+.bulk-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.bulk-toolbar-row .btn {
+  width: auto !important;
+  flex: 1 1 130px;
+  min-height: 38px !important;
+  padding: 7px 10px !important;
+  font-size: 11.5px !important;
+}
+
+.bulk-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 11px;
+  background: var(--elevated);
+  border: var(--panel-border-sm);
+  border-radius: var(--panel-radius-sm);
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bulk-row-card {
+  background: var(--surface);
+  border: var(--panel-border-sm);
+  border-radius: var(--panel-radius-sm);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.bulk-row-card.is-invalid {
+  border-color: var(--danger) !important;
+}
+.bulk-row-card.is-done {
+  border-color: var(--success) !important;
+}
+.bulk-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bulk-row-check-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-main);
+  min-width: 0;
+  flex: 1;
+}
+.bulk-row-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.bulk-row-fields .bulk-full {
+  grid-column: 1 / -1;
+}
+.bulk-mini-input {
+  width: 100%;
+  padding: 7px 8px;
+  font-size: 11.5px;
+  background: var(--elevated);
+  color: var(--text-main);
+  border: 1.5px solid var(--border-color);
+  border-radius: 4px;
+  outline: none;
+}
+.bulk-mini-input:focus {
+  border-color: var(--primary);
+}
+.bulk-err-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--danger);
+}
+.bulk-status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.bulk-status-chip.valid { background: rgba(21, 128, 61, 0.16); color: var(--success); border: 1px solid var(--success); }
+.bulk-status-chip.invalid { background: rgba(217, 30, 54, 0.14); color: var(--danger); border: 1px solid var(--danger); }
+.bulk-status-chip.sending { background: rgba(255, 140, 0, 0.2); color: var(--primary); border: 1px solid var(--primary); }
+.bulk-status-chip.success { background: var(--success); color: #FFFFFF; }
+.bulk-status-chip.failed { background: var(--danger); color: #FFFFFF; }
