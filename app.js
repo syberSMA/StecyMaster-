@@ -5197,40 +5197,7 @@ window.retryAuthProfileSync = () => {
     }
 };
 
-// Render awal optimistis bila ada snapshot user terakhir (mencegah kedipan form login)
-const initialUserSnapshot = loadLastUserSnapshot();
-if (initialUserSnapshot) {
-    currentUsername = initialUserSnapshot.username;
-    isAdmin = !!initialUserSnapshot.isAdmin;
-    const pName = document.getElementById('profile-name');
-    const sName = document.getElementById('sidebar-name');
-    const pImg = document.getElementById('profile-img');
-    const sImg = document.getElementById('sidebar-profile-img');
-    if (pName) pName.textContent = currentUsername;
-    if (sName) sName.textContent = currentUsername;
-    if (initialUserSnapshot.avatar) {
-        if (pImg) pImg.src = initialUserSnapshot.avatar;
-        if (sImg) sImg.src = initialUserSnapshot.avatar;
-    }
-    document.getElementById('btn-login-header')?.classList.add('hidden');
-    document.getElementById('sidebar-auth-section')?.classList.add('hidden');
-    window.switchScreen('screen-home');
-    hideSplashScreen();
-    fetchAllItemsAndRender();
-}
-
-// Jika callback auth belum datang dalam 5 detik, tampilkan state "Menyambungkan..." + tombol Coba Lagi (BUKAN form login)
-authConnectTimer = setTimeout(() => {
-    if (authResolved) return;
-    if (initialUserSnapshot) {
-        setAuthRetryBanner(true, 'Menyambungkan sesi akun...');
-    } else {
-        const statusTxt = document.getElementById('splash-status-text');
-        const retryWrap = document.getElementById('splash-retry-wrap');
-        if (statusTxt) statusTxt.textContent = 'Menyambungkan...';
-        if (retryWrap) retryWrap.classList.remove('hidden');
-    }
-}, 5000);
+let initialUserSnapshot = null;
 
 function resolveAuthReadyOnce(user) {
     clearTimeout(authConnectTimer);
@@ -5366,47 +5333,107 @@ async function loadUserProfileWithRetry(user, attempt = 0) {
     }
 }
 
-setPersistence(auth, browserLocalPersistence).catch((e) => {
-    console.warn('[setPersistence]', e);
-}).finally(async () => {
+function bootstrapAuthAndApp() {
+    // Pastikan tema, bahasa, dan kategori selalu terpasang walau DOMContentLoaded sudah lewat
     try {
-        await getRedirectResult(auth);
-    } catch (redErr) {
-        if (redErr && redErr.code && redErr.code !== 'auth/no-current-user') {
-            const errEl = document.getElementById('login-error');
-            if (errEl) errEl.innerText = 'Login Google gagal: ' + redErr.message;
-        }
-    } finally {
-        sessionStorage.removeItem('stecy_google_redirect_pending');
+        window.applyTheme();
+        window.setLang(currentLang);
+        renderCategoryChips();
+        updateWebViewOAuthNotice();
+    } catch (uiInitErr) {
+        console.warn('[UIInit]', uiInitErr);
     }
 
-    if (authListenerInitialized) return;
-    authListenerInitialized = true;
-
-    onAuthStateChanged(auth, async (user) => {
-        if (user) {
-            currentUser = user;
-            updateHeaderAuthUI();
-            loadUserProfileWithRetry(user, 0);
-        } else {
-            // Hanya kosongkan sesi bila benar-benar terkonfirmasi null oleh onAuthStateChanged
-            clearLastUserSnapshot();
-            setAuthRetryBanner(false);
-            currentUser = null;
-            currentUsername = null;
-            isAdmin = false;
-            resolveAuthReadyOnce(null);
-            updateHeaderAuthUI();
-            fetchAllItemsAndRender();
-            if (activeScreenId === 'screen-profile' || activeScreenId === 'screen-add' || activeScreenId === 'screen-admin') {
-                window.switchScreen('screen-login');
-            } else if (document.getElementById('screen-home')?.classList.contains('hidden') && document.getElementById('screen-login')?.classList.contains('hidden')) {
-                window.switchScreen('screen-home');
+    // 1. Render awal optimistis bila ada snapshot user terakhir (aman karena seluruh deklarasi file sudah aktif)
+    initialUserSnapshot = loadLastUserSnapshot();
+    if (initialUserSnapshot) {
+        try {
+            currentUsername = initialUserSnapshot.username;
+            isAdmin = !!initialUserSnapshot.isAdmin;
+            const pName = document.getElementById('profile-name');
+            const sName = document.getElementById('sidebar-name');
+            const pImg = document.getElementById('profile-img');
+            const sImg = document.getElementById('sidebar-profile-img');
+            if (pName) pName.textContent = currentUsername;
+            if (sName) sName.textContent = currentUsername;
+            if (initialUserSnapshot.avatar) {
+                if (pImg) pImg.src = initialUserSnapshot.avatar;
+                if (sImg) sImg.src = initialUserSnapshot.avatar;
             }
+            document.getElementById('btn-login-header')?.classList.add('hidden');
+            document.getElementById('sidebar-auth-section')?.classList.add('hidden');
+            window.switchScreen('screen-home');
             hideSplashScreen();
+            fetchAllItemsAndRender();
+        } catch (bootErr) {
+            console.warn('[OptimisticBoot]', bootErr);
         }
+    }
+
+    // 2. Jika callback auth belum datang dalam 5 detik, tampilkan "Menyambungkan..." + tombol Coba Lagi (BUKAN form login)
+    clearTimeout(authConnectTimer);
+    authConnectTimer = setTimeout(() => {
+        if (authResolved) return;
+        if (initialUserSnapshot) {
+            setAuthRetryBanner(true, 'Menyambungkan sesi akun...');
+        } else {
+            const statusTxt = document.getElementById('splash-status-text');
+            const retryWrap = document.getElementById('splash-retry-wrap');
+            if (statusTxt) statusTxt.textContent = 'Menyambungkan...';
+            if (retryWrap) retryWrap.classList.remove('hidden');
+        }
+    }, 5000);
+
+    // 3. Persistensi lokal & redirect result diberi batas waktu aman agar tidak pernah menggantung splash
+    Promise.race([
+        setPersistence(auth, browserLocalPersistence),
+        new Promise(resolve => setTimeout(resolve, 2500))
+    ]).catch((e) => {
+        console.warn('[setPersistence]', e);
+    }).finally(async () => {
+        const isRedirectPending = sessionStorage.getItem('stecy_google_redirect_pending') === '1';
+        try {
+            await Promise.race([
+                getRedirectResult(auth),
+                new Promise(resolve => setTimeout(resolve, isRedirectPending ? 3500 : 1200))
+            ]);
+        } catch (redErr) {
+            if (redErr && redErr.code && redErr.code !== 'auth/no-current-user') {
+                const errEl = document.getElementById('login-error');
+                if (errEl) errEl.innerText = 'Login Google gagal: ' + redErr.message;
+            }
+        } finally {
+            sessionStorage.removeItem('stecy_google_redirect_pending');
+        }
+
+        if (authListenerInitialized) return;
+        authListenerInitialized = true;
+
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                currentUser = user;
+                updateHeaderAuthUI();
+                loadUserProfileWithRetry(user, 0);
+            } else {
+                // Hanya kosongkan sesi bila benar-benar terkonfirmasi null oleh onAuthStateChanged
+                clearLastUserSnapshot();
+                setAuthRetryBanner(false);
+                currentUser = null;
+                currentUsername = null;
+                isAdmin = false;
+                resolveAuthReadyOnce(null);
+                updateHeaderAuthUI();
+                fetchAllItemsAndRender();
+                if (activeScreenId === 'screen-profile' || activeScreenId === 'screen-add' || activeScreenId === 'screen-admin') {
+                    window.switchScreen('screen-login');
+                } else if (document.getElementById('screen-home')?.classList.contains('hidden') && document.getElementById('screen-login')?.classList.contains('hidden')) {
+                    window.switchScreen('screen-home');
+                }
+                hideSplashScreen();
+            }
+        });
     });
-});
+}
 
 // Verifikasi diam-diam saat tab kembali aktif tanpa mengubah layar atau berkedip
 document.addEventListener('visibilitychange', () => {
@@ -11502,3 +11529,10 @@ function handleAppHashRoute() {
     }
 }
 window.addEventListener('hashchange', handleAppHashRoute);
+
+// Jalankan inisialisasi auth & UI setelah seluruh modul selesai dideklarasikan (bebas TDZ)
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrapAuthAndApp, { once: true });
+} else {
+    bootstrapAuthAndApp();
+}
