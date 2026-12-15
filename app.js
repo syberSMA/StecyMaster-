@@ -1100,7 +1100,7 @@ const uiTranslations = {
         "edit_item": "Edit Item", "edit_category_lbl": "Kategori:", "edit_title_lbl": "Judul / Nama Item:", "edit_desc_lbl": "Deskripsi Item:",
         "edit_server_ip_lbl": "IP Server*:", "edit_server_port_lbl": "Port*:", "edit_server_short_lbl": "Deskripsi Singkat Server (Maks 100 kar):",
         "edit_img_url": "URL Gambar Preview:", "edit_file_url": "URL File Download:", "edit_file_name_lbl": "Nama File Asli:", "edit_file_ext_lbl": "Ekstensi:",
-        "save_update": "Simpan Perubahan", "btn_pick_file": "Pilih File", "btn_replace": "Ganti", "btn_remove": "Hapus", "btn_close": "Tutup", "btn_open_picker": "Buka Pemilih File", "btn_repick": "Pilih Ulang", "btn_use_url": "Gunakan Link URL",
+        "save_update": "Simpan Perubahan", "btn_pick_file": "Pilih File", "btn_replace": "Ganti", "btn_remove": "Hapus", "btn_close": "Tutup", "btn_open_picker": "Buka Pemilih File", "btn_repick": "Pilih Ulang", "btn_use_url": "Gunakan Link URL", "bulk_on_behalf": "Atas nama:", "bulk_clear_drafts": "Hapus Semua Draf", "bulk_apply_all_title": "Terapkan ke Semua (Opsional)", "bulk_apply_all_desc": "Terapkan kategori, versi MCPE, atau akun uploader ke semua form yang belum diubah manual.", "bulk_apply_btn": "Terapkan ke Form Belum Diubah", "bulk_add_item": "+ Tambah Item", "bulk_pub_direct": "Langsung publik", "bulk_pub_pending": "Pending", "bulk_publish_all": "Upload Semua & Terbitkan", "bulk_inc_title": "Sebagian Form Belum Lengkap", "bulk_inc_continue": "Lanjutkan hanya yang siap", "bulk_inc_fix": "Perbaiki dulu",
         "loading_sys": "Memuat sistem...", "error_title": "Terjadi Kesalahan", "error_msg": "Gagal memuat akun, coba lagi.", "try_again": "Coba Lagi",
         "select_option": "Pilih Opsi", "by": "Oleh:", "description": "Deskripsi", "comments": "Komentar", "comment_placeholder": "Tulis komentar...", "send_comment": "Kirim",
         "login_comment_prompt": "Silakan masuk untuk memberikan komentar.", "loading_comments": "Memuat...", "nav_admin": "Panel Admin", "mode_admin": "Mode Admin",
@@ -1123,7 +1123,7 @@ const uiTranslations = {
         "edit_item": "Edit Item", "edit_category_lbl": "Category:", "edit_title_lbl": "Item Title / Name:", "edit_desc_lbl": "Item Description:",
         "edit_server_ip_lbl": "Server IP*:", "edit_server_port_lbl": "Port*:", "edit_server_short_lbl": "Short Server Description (Max 100 chars):",
         "edit_img_url": "Preview Image URL:", "edit_file_url": "Download File URL:", "edit_file_name_lbl": "Original File Name:", "edit_file_ext_lbl": "Extension:",
-        "save_update": "Save Changes", "btn_pick_file": "Choose File", "btn_replace": "Replace", "btn_remove": "Remove", "btn_close": "Close", "btn_open_picker": "Open File Picker", "btn_repick": "Re-select", "btn_use_url": "Use Download Link",
+        "save_update": "Save Changes", "btn_pick_file": "Choose File", "btn_replace": "Replace", "btn_remove": "Remove", "btn_close": "Close", "btn_open_picker": "Open File Picker", "btn_repick": "Re-select", "btn_use_url": "Use Download Link", "bulk_on_behalf": "On behalf of:", "bulk_clear_drafts": "Clear All Drafts", "bulk_apply_all_title": "Apply to All (Optional)", "bulk_apply_all_desc": "Apply category, MCPE version, or uploader account to all forms not manually edited.", "bulk_apply_btn": "Apply to Unmodified Forms", "bulk_add_item": "+ Add Item", "bulk_pub_direct": "Direct Publish", "bulk_pub_pending": "Pending", "bulk_publish_all": "Upload All & Publish", "bulk_inc_title": "Some Forms Incomplete", "bulk_inc_continue": "Continue with ready items only", "bulk_inc_fix": "Fix first",
         "loading_sys": "Loading system...", "error_title": "An Error Occurred", "error_msg": "Failed to load account, try again.", "try_again": "Try Again",
         "select_option": "Select Option", "by": "By:", "description": "Description", "comments": "Comments", "comment_placeholder": "Write a comment...", "send_comment": "Send",
         "login_comment_prompt": "Please login to comment.", "loading_comments": "Loading...", "nav_admin": "Admin Panel", "mode_admin": "Admin Mode",
@@ -2406,7 +2406,11 @@ window.switchScreen = (id) => {
         detachAdminListeners();
     }
 
+    if (id !== 'screen-admin' && typeof unmountBulkUploadUI === 'function') {
+        unmountBulkUploadUI();
+    }
     if (id === 'screen-add') {
+        if (typeof mountSharedUploadFormToSingle === 'function') mountSharedUploadFormToSingle();
         const wrap = document.getElementById('selected-category-text-wrap');
         if (wrap && wrap.innerHTML === '') window.selectCategoryForm('Mod');
         restoreAddFormDraft();
@@ -2548,9 +2552,13 @@ window.selectCategoryForm = (cat) => {
         if (labelImg) labelImg.innerHTML = `<span data-i18n="lbl_img">${currentLang === 'id' ? 'Gambar Preview*' : 'Preview Image*'}</span> <span style="font-weight:normal; font-size:10px; display:block;">(Max 5MB, format JPG/PNG/WEBP)</span>`;
         const fileLimitHint = document.getElementById('file-limit-hint');
         if (fileLimitHint) {
-            fileLimitHint.innerText = (cat === 'MCPE and Craftman') ? '(Max 90MB - Khusus MCPE and Craftman)' : '(Max 5MB)';
+            const maxF = uploadLimitsConfig.maxFileMB || 5;
+            fileLimitHint.innerText = (cat === 'MCPE and Craftman')
+                ? t('(Gunakan link download untuk APK)', '(Use a download link for APK)')
+                : `(Max ${maxF}MB)`;
         }
     }
+    if (typeof onSharedUploadFormMutated === 'function') onSharedUploadFormMutated('category');
 };
 
 let activeVersionTarget = 'add';
@@ -2616,6 +2624,7 @@ window.selectVersionForm = (ver) => {
     } else {
         const el = document.getElementById('selected-version-text');
         if (el) el.innerText = ver;
+        if (typeof onSharedUploadFormMutated === 'function') onSharedUploadFormMutated('version');
     }
     window.closeBottomSheet();
 };
@@ -2675,7 +2684,8 @@ window.selectFileExtOption = (ext) => {
             tEl.textContent = clean ? `.${clean}` : 'Pilih ekstensi';
             tEl.style.color = clean ? 'var(--primary)' : 'var(--text-muted)';
         }
-        if (hEl) hEl.textContent = clean ? 'Ekstensi dipilih manual' : 'Pilih ekstensi file asli';
+        if (hEl) hEl.textContent = clean ? t('Ekstensi dipilih manual', 'Extension selected manually') : t('Pilih ekstensi file asli', 'Select original file extension');
+        if (typeof onSharedUploadFormMutated === 'function') onSharedUploadFormMutated('fileExt');
     }
     window.closeBottomSheet();
 };
@@ -2727,6 +2737,7 @@ window.selectCountryForm = (country) => {
     } else {
         const el = document.getElementById('selected-country-text-wrap');
         if (el) el.innerHTML = markup;
+        if (typeof onSharedUploadFormMutated === 'function') onSharedUploadFormMutated('country');
     }
     window.closeBottomSheet();
 };
@@ -8152,6 +8163,10 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
 // HALF-SCREEN FILE PICKER OVERLAY & FORM STATE PERSISTENCE
 // ==========================================================
 function saveAddFormDraft() {
+  if (typeof sharedFormMode !== 'undefined' && sharedFormMode === 'bulk') {
+    if (typeof onSharedUploadFormMutated === 'function') onSharedUploadFormMutated('text');
+    return;
+  }
   try {
     const catWrap = document.getElementById('selected-category-text-wrap')?.querySelector('span');
     const draft = {
@@ -8186,7 +8201,7 @@ function restoreAddFormDraft() {
   } catch (e) {}
 }
 
-['add-title', 'add-server-name', 'add-server-ip', 'add-server-port', 'add-desc', 'add-img', 'add-file'].forEach(fid => {
+['add-title', 'add-server-name', 'add-server-short-desc', 'add-server-ip', 'add-server-port', 'add-desc', 'add-img', 'add-file'].forEach(fid => {
   document.addEventListener('input', (e) => {
     if (e.target && e.target.id === fid) saveAddFormDraft();
   });
@@ -8309,6 +8324,7 @@ window.clearAddAttachment = (kind) => {
     const el = document.getElementById('add-img'); if (el) el.value = '';
     const st = document.getElementById('img-status'); if (st) st.innerText = '';
     window.syncAddMediaFieldDisplay('img');
+    if (typeof onSharedUploadFormMutated === 'function') onSharedUploadFormMutated('img');
     if (el) el.focus();
   } else {
     localFileBase64 = null;
@@ -8316,6 +8332,7 @@ window.clearAddAttachment = (kind) => {
     const el = document.getElementById('add-file'); if (el) el.value = '';
     const st = document.getElementById('file-status'); if (st) st.innerText = '';
     window.syncAddMediaFieldDisplay('file');
+    if (typeof onSharedUploadFormMutated === 'function') onSharedUploadFormMutated('file');
     if (el) el.focus();
   }
 };
@@ -8544,6 +8561,13 @@ window.handleLocalImage = async (e) => {
     ScrollLock.syncWithDOM();
     return;
   }
+  if (typeof sharedFormMode !== 'undefined' && sharedFormMode === 'bulk' && typeof checkBulkDraftBudgetForNewBlob === 'function') {
+    const okBudget = checkBulkDraftBudgetForNewBlob(file.size, 'img');
+    if (!okBudget) {
+      ScrollLock.syncWithDOM();
+      return;
+    }
+  }
 
   // SEGERA salin byte file ke memori (kebal NotReadableError saat pindah tab atau pilih dari cloud)
   isReadingLocalImage = true;
@@ -8584,6 +8608,7 @@ window.handleLocalImage = async (e) => {
     const imgEl = document.getElementById('add-img');
     if (imgEl) imgEl.value = '';
     window.syncAddMediaFieldDisplay('img');
+    if (typeof onSharedUploadFormMutated === 'function') onSharedUploadFormMutated('img');
   } catch (err) {
     if (seq !== localImageSeq) return;
     lastFailedImageFile = file;
@@ -8613,6 +8638,7 @@ window.confirmCrop = () => {
       statEl.innerText = '✓ Banner di-crop & siap diupload (468x60)';
     }
     window.syncAddMediaFieldDisplay('img');
+    if (typeof onSharedUploadFormMutated === 'function') onSharedUploadFormMutated('img');
   } finally {
     if (cropperInstance) {
       try { cropperInstance.destroy(); } catch {}
@@ -8635,6 +8661,7 @@ window.cancelCrop = () => {
     const imgEl = document.getElementById('add-img'); if (imgEl) imgEl.value = '';
     const fileEl = document.getElementById('file-img'); if (fileEl) fileEl.value = '';
     const statEl = document.getElementById('img-status'); if (statEl) statEl.innerText = '';
+    if (typeof onSharedUploadFormMutated === 'function') onSharedUploadFormMutated('img');
   } finally {
     window.closeDialog('dialog-cropper');
     ScrollLock.syncWithDOM();
@@ -8663,6 +8690,9 @@ window.handleLocalFile = async (e) => {
   if (repickBtn) repickBtn.classList.add('hidden');
   if (useUrlBtn) useUrlBtn.classList.add('hidden');
 
+  if (typeof sharedFormMode !== 'undefined' && sharedFormMode === 'bulk' && typeof checkBulkDraftBudgetForNewBlob === 'function') {
+    if (!checkBulkDraftBudgetForNewBlob(file.size, 'file')) return;
+  }
   if (currentCat === 'MCPE and Craftman' || isApkFile || file.size > maxMB * 1024 * 1024) {
     localFileBase64 = null;
     localDocFileObj = null;
@@ -8713,6 +8743,7 @@ window.handleLocalFile = async (e) => {
     const addEl = document.getElementById('add-file');
     if (addEl) addEl.value = '';
     window.syncAddMediaFieldDisplay('file');
+    if (typeof onSharedUploadFormMutated === 'function') onSharedUploadFormMutated('file');
   } catch (err) {
     if (seq !== localFileSeq) return;
     lastFailedDocFile = file;
@@ -9237,6 +9268,11 @@ window.switchAdminTab = (tab, pushHash = true) => {
     allTabs.forEach(t => {
         document.getElementById(`admin-panel-${t}`)?.classList.toggle('hidden', t !== nextTab);
     });
+    if (nextTab !== 'konten' && typeof unmountBulkUploadUI === 'function') {
+        unmountBulkUploadUI();
+    } else if (nextTab === 'konten' && activeAdminContentSubTab === 'bulk' && typeof initBulkUploadTab === 'function') {
+        initBulkUploadTab();
+    }
     document.querySelectorAll('[data-admin-tab]').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-admin-tab') === nextTab);
     });
@@ -9290,6 +9326,9 @@ window.switchAdminContentSubTab = (sub) => {
     document.getElementById('admin-content-bulk-pane')?.classList.toggle('hidden', activeAdminContentSubTab !== 'bulk');
     document.getElementById('admin-content-bulk-history-pane')?.classList.toggle('hidden', activeAdminContentSubTab !== 'bulk_history');
 
+    if (activeAdminContentSubTab !== 'bulk' && typeof unmountBulkUploadUI === 'function') {
+        unmountBulkUploadUI();
+    }
     if (activeAdminContentSubTab === 'items') renderAdminContentItemsList();
     else if (activeAdminContentSubTab === 'articles') { loadArticlesAndCoversOnce(); renderAdminArticlesManageList(); }
     else if (activeAdminContentSubTab === 'bulk') { loadAdminProfilesOnDemand(); initBulkUploadTab(); }
@@ -11879,583 +11918,1248 @@ window.addEventListener('hashchange', handleAppHashRoute);
 
 
 // ==========================================================
-// POIN 5: ADMIN UPLOAD MASSAL (BULK UPLOAD 3 LANGKAH + ROLLBACK)
+// POIN 5: ADMIN UPLOAD MASSAL DENGAN BANYAK FORM (ACCORDION,
+// KOMPONEN FORM BERSAMA, DRAF INDEXEDDB 50MB, ANTREAN & ROLLBACK)
 // ==========================================================
-const BULK_DRAFT_KEY = 'stecy_bulk_upload_draft_v1';
-const BULK_MAX_ROWS = 50;
-let bulkRows = [];
-let bulkCurrentStep = 1;
-let bulkReviewFilter = 'all';
+const BULK_MAX_FORMS = 30;
+const BULK_MAX_DRAFT_BYTES = 50 * 1024 * 1024; // 50 MB total draft budget
+const BULK_WARN_DRAFT_BYTES = 40 * 1024 * 1024; // 40 MB warning threshold
+const BULK_IDB_NAME = 'stecy_bulk_upload_idb_v1';
+const BULK_IDB_STORE = 'drafts';
+
+let sharedFormMode = 'single'; // 'single' | 'bulk'
+let singleUploadStateBackup = null;
+let bulkDrafts = [];
+let activeBulkOpenId = null;
 let bulkPublishTarget = 'approved'; // 'approved' | 'pending'
-let bulkTargetOwner = { uid: '', username: '' };
+let bulkApplyDefaults = { category: 'Mod', version: '0.15.10', ownerUid: '', ownerName: 'Admin' };
 let bulkRunning = false;
 let bulkPaused = false;
 let bulkCancelled = false;
-let bulkInitialized = false;
+let bulkActiveAbortCtrl = null;
+let bulkIdbAvailable = true;
+let bulkIdbDb = null;
+let bulkIdbRestored = false;
+let bulkSaveDebounceTimer = null;
+let bulkLastSavedAt = 0;
+let bulkOwnerPickerTarget = 'apply_all'; // 'apply_all' | 'form'
+let bulkOwnerSearchQuery = '';
+let bulkHydratingForm = false;
+const bulkThumbObjectUrls = new Map(); // draftId -> objectURL (revoked on change/delete/unmount)
 
-function initBulkUploadTab() {
-    if (!isAdmin || !adminModeActive) return;
-    if (!bulkTargetOwner.uid && currentUser) {
-        bulkTargetOwner = { uid: currentUser.uid, username: currentUsername || 'Admin' };
+// --- INDEXEDDB DRAF ENGINE (FALLBACK KE MEMORI BILA TIDAK TERSEDIA) ---
+function openBulkDraftDB() {
+    if (!bulkIdbAvailable) return Promise.resolve(null);
+    if (bulkIdbDb) return Promise.resolve(bulkIdbDb);
+    if (typeof indexedDB === 'undefined') {
+        bulkIdbAvailable = false;
+        showBulkIdbFallbackWarn(true);
+        return Promise.resolve(null);
     }
-    const ownLbl = document.getElementById('bulk-owner-label');
-    if (ownLbl) ownLbl.textContent = bulkTargetOwner.username || 'Admin';
-
-    if (!bulkInitialized) {
-        bulkInitialized = true;
+    return new Promise((resolve) => {
         try {
-            const raw = localStorage.getItem(BULK_DRAFT_KEY);
-            if (raw) {
-                const d = JSON.parse(raw);
-                const ta = document.getElementById('bulk-paste-input');
-                if (ta && typeof d.pasteText === 'string') ta.value = d.pasteText;
-                if (Array.isArray(d.rows) && d.rows.length > 0) {
-                    bulkRows = d.rows.slice(0, BULK_MAX_ROWS);
+            const req = indexedDB.open(BULK_IDB_NAME, 1);
+            req.onupgradeneeded = (ev) => {
+                const dbInst = ev.target.result;
+                if (!dbInst.objectStoreNames.contains(BULK_IDB_STORE)) {
+                    dbInst.createObjectStore(BULK_IDB_STORE, { keyPath: 'id' });
                 }
-            }
-        } catch {}
-    }
-    revalidateAllBulkRows();
-    updateBulkStep1Counter();
-    window.setBulkUploadStep(bulkCurrentStep);
+            };
+            req.onsuccess = (ev) => {
+                bulkIdbDb = ev.target.result;
+                showBulkIdbFallbackWarn(false);
+                resolve(bulkIdbDb);
+            };
+            req.onerror = () => {
+                bulkIdbAvailable = false;
+                showBulkIdbFallbackWarn(true);
+                resolve(null);
+            };
+        } catch {
+            bulkIdbAvailable = false;
+            showBulkIdbFallbackWarn(true);
+            resolve(null);
+        }
+    });
 }
 
-window.saveBulkDraft = () => {
-    try {
-        const pasteText = document.getElementById('bulk-paste-input')?.value || '';
-        const lightRows = bulkRows.slice(0, BULK_MAX_ROWS).map(r => ({
-            id: r.id, selected: !!r.selected, category: r.category, title: r.title,
-            version: r.version, desc: r.desc, previewUrl: r.previewUrl,
-            downloadUrl: r.downloadUrl, ext: r.ext, ip: r.ip, port: r.port,
-            country: r.country, ownerUid: r.ownerUid || '', ownerName: r.ownerName || ''
-        }));
-        localStorage.setItem(BULK_DRAFT_KEY, JSON.stringify({ pasteText, rows: lightRows }));
-    } catch {}
-};
+function showBulkIdbFallbackWarn(show) {
+    const el = document.getElementById('bulk-idb-fallback-warn');
+    if (el) el.classList.toggle('hidden', !show);
+}
 
-function createEmptyBulkRow(overrides = {}) {
+function formatClockHHMM(ts) {
+    try {
+        return new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ts));
+    } catch {
+        return '';
+    }
+}
+
+function serializeBulkDraftForIDB(d, idx) {
     return {
-        id: 'br_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
-        selected: true,
-        category: 'Mod',
+        id: d.id,
+        order: idx,
+        category: d.category || 'Mod',
+        title: d.title || '',
+        serverName: d.serverName || '',
+        serverShortDesc: d.serverShortDesc || '',
+        country: d.country || 'Indonesia',
+        serverIp: d.serverIp || '',
+        serverPort: d.serverPort || '19132',
+        version: d.version || '0.15.10',
+        desc: d.desc || '',
+        imgUrl: d.imgUrl || '',
+        imgBlob: d.imgBlob instanceof Blob ? d.imgBlob : null,
+        imgName: d.imgName || '',
+        imgThumbDataUrl: d.imgThumbDataUrl || '',
+        fileUrl: d.fileUrl || '',
+        fileBlob: d.fileBlob instanceof Blob ? d.fileBlob : null,
+        fileName: d.fileName || '',
+        fileExt: d.fileExt || '',
+        ownerUid: d.ownerUid || '',
+        ownerName: d.ownerName || 'Admin',
+        manualOverrides: d.manualOverrides || { category: false, version: false, owner: false },
+        pubError: d.pubError || '',
+        updatedAt: d.updatedAt || Date.now()
+    };
+}
+
+async function saveAllBulkDraftsToIDBNow() {
+    updateBulkDraftMetaUI();
+    const dbInst = await openBulkDraftDB();
+    if (!dbInst) return;
+    try {
+        await new Promise((resolve, reject) => {
+            const tx = dbInst.transaction(BULK_IDB_STORE, 'readwrite');
+            const store = tx.objectStore(BULK_IDB_STORE);
+            store.clear();
+            bulkDrafts.forEach((d, idx) => {
+                store.put(serializeBulkDraftForIDB(d, idx));
+            });
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error);
+        });
+        bulkLastSavedAt = Date.now();
+        updateBulkDraftMetaUI();
+    } catch (err) {
+        console.warn('[BulkIDB Save]', err);
+    }
+}
+
+function scheduleBulkDraftIDBSave() {
+    clearTimeout(bulkSaveDebounceTimer);
+    bulkSaveDebounceTimer = setTimeout(() => {
+        saveAllBulkDraftsToIDBNow();
+    }, 800);
+}
+
+async function deleteSingleBulkDraftFromIDB(draftId) {
+    const dbInst = await openBulkDraftDB();
+    if (!dbInst) return;
+    try {
+        await new Promise((resolve) => {
+            const tx = dbInst.transaction(BULK_IDB_STORE, 'readwrite');
+            tx.objectStore(BULK_IDB_STORE).delete(draftId);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        });
+    } catch {}
+}
+
+async function clearAllBulkDraftsFromIDB() {
+    const dbInst = await openBulkDraftDB();
+    if (!dbInst) return;
+    try {
+        await new Promise((resolve) => {
+            const tx = dbInst.transaction(BULK_IDB_STORE, 'readwrite');
+            tx.objectStore(BULK_IDB_STORE).clear();
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        });
+    } catch {}
+}
+
+async function loadBulkDraftsFromIDB() {
+    const statusEl = document.getElementById('bulk-draft-status-text');
+    const dbInst = await openBulkDraftDB();
+    if (!dbInst) return [];
+    try {
+        const rows = await new Promise((resolve) => {
+            const tx = dbInst.transaction(BULK_IDB_STORE, 'readonly');
+            const req = tx.objectStore(BULK_IDB_STORE).getAll();
+            req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+            req.onerror = () => resolve([]);
+        });
+        rows.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+        if (rows.length > 0 && statusEl) {
+            statusEl.textContent = t(`Memulihkan ${rows.length} draf...`, `Restoring ${rows.length} drafts...`);
+        }
+        return rows.map(r => ({
+            ...createEmptyBulkFormDraft(),
+            ...r,
+            pubStatus: 'idle',
+            pubError: r.pubError || '',
+            incompleteHighlight: false
+        }));
+    } catch {
+        return [];
+    }
+}
+
+function getBulkDraftItemByteSize(d) {
+    if (!d) return 0;
+    const imgSize = d.imgBlob instanceof Blob ? d.imgBlob.size : 0;
+    const fileSize = d.fileBlob instanceof Blob ? d.fileBlob.size : 0;
+    const textSize = (d.title?.length || 0) + (d.desc?.length || 0) + (d.imgUrl?.length || 0) + (d.fileUrl?.length || 0);
+    return imgSize + fileSize + textSize;
+}
+
+function getTotalBulkDraftBytes() {
+    return bulkDrafts.reduce((acc, d) => acc + getBulkDraftItemByteSize(d), 0);
+}
+
+function checkBulkDraftBudgetForNewBlob(newBlobBytes, kind) {
+    const openDraft = bulkDrafts.find(d => d.id === activeBulkOpenId);
+    const existingKindBytes = openDraft
+        ? (kind === 'img'
+            ? (openDraft.imgBlob instanceof Blob ? openDraft.imgBlob.size : 0)
+            : (openDraft.fileBlob instanceof Blob ? openDraft.fileBlob.size : 0))
+        : 0;
+    const projected = getTotalBulkDraftBytes() - existingKindBytes + (Number(newBlobBytes) || 0);
+    if (projected > BULK_MAX_DRAFT_BYTES) {
+        window.showModalAlert(t(
+            'Total ukuran draf melebihi batas 50 MB. Terbitkan atau hapus sebagian draf, atau gunakan link URL download.',
+            'Total draft size exceeds the 50 MB limit. Publish or delete some drafts, or use a download URL.'
+        ));
+        return false;
+    }
+    if (projected >= BULK_WARN_DRAFT_BYTES) {
+        window.showToast(t(
+            `Peringatan: total draf mendekati batas 50 MB (${(projected / (1024 * 1024)).toFixed(1)} MB).`,
+            `Warning: total drafts approaching 50 MB limit (${(projected / (1024 * 1024)).toFixed(1)} MB).`
+        ), 'error');
+    }
+    return true;
+}
+
+function updateBulkDraftMetaUI() {
+    const statusEl = document.getElementById('bulk-draft-status-text');
+    const sizeEl = document.getElementById('bulk-draft-size-text');
+    const totalBytes = getTotalBulkDraftBytes();
+    const totalMB = (totalBytes / (1024 * 1024)).toFixed(1);
+
+    if (sizeEl) {
+        sizeEl.textContent = `${totalMB} / 50 MB`;
+        sizeEl.classList.toggle('bulk-draft-size-warn', totalBytes >= BULK_WARN_DRAFT_BYTES);
+    }
+    if (statusEl) {
+        if (!bulkIdbAvailable) {
+            statusEl.textContent = t('Mode memori sementara', 'Temporary memory mode');
+        } else if (bulkLastSavedAt > 0) {
+            statusEl.textContent = t(`Tersimpan sementara • ${formatClockHHMM(bulkLastSavedAt)}`, `Draft saved • ${formatClockHHMM(bulkLastSavedAt)}`);
+        } else {
+            statusEl.textContent = t(`${bulkDrafts.length} draf aktif`, `${bulkDrafts.length} active drafts`);
+        }
+    }
+}
+
+// --- THUMBNAIL RINGAN & OBJECT URL MANAGEMENT ---
+async function makeSmallThumbDataUrl(blob) {
+    try {
+        if (!blob || !blob.type || !blob.type.startsWith('image/')) return '';
+        const smallBlob = await compressImageForFreeTier(blob, 96, 0.65);
+        return await blobToDataUrlAsync(smallBlob);
+    } catch {
+        return '';
+    }
+}
+
+function revokeBulkThumbUrl(draftId) {
+    const prev = bulkThumbObjectUrls.get(draftId);
+    if (prev) {
+        try { URL.revokeObjectURL(prev); } catch {}
+        bulkThumbObjectUrls.delete(draftId);
+    }
+}
+
+function revokeAllBulkThumbUrls() {
+    bulkThumbObjectUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch {} });
+    bulkThumbObjectUrls.clear();
+}
+
+function getBulkDraftHeaderThumbSrc(d) {
+    if (d.imgThumbDataUrl) return d.imgThumbDataUrl;
+    if (d.imgUrl && isValidPreviewUrl(d.imgUrl)) return d.imgUrl;
+    if (d.imgBlob instanceof Blob && d.imgBlob.type && d.imgBlob.type.startsWith('image/')) {
+        let objUrl = bulkThumbObjectUrls.get(d.id);
+        if (!objUrl) {
+            try {
+                objUrl = URL.createObjectURL(d.imgBlob);
+                bulkThumbObjectUrls.set(d.id, objUrl);
+            } catch {
+                objUrl = '';
+            }
+        }
+        if (objUrl) return objUrl;
+    }
+    return BROKEN_IMG_PLACEHOLDER;
+}
+
+// --- VALIDASI BERSAMA UNTUK SATU FORM UPLOAD ---
+function createEmptyBulkFormDraft(overrides = {}) {
+    const defUid = bulkApplyDefaults.ownerUid || currentUser?.uid || '';
+    const defName = bulkApplyDefaults.ownerName || currentUsername || 'Admin';
+    return {
+        id: 'bf_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
+        category: bulkApplyDefaults.category || 'Mod',
         title: '',
-        version: '0.15.10',
-        desc: '',
-        previewUrl: '',
-        downloadUrl: '',
-        ext: '',
-        ip: '',
-        port: '19132',
+        serverName: '',
+        serverShortDesc: '',
         country: 'Indonesia',
-        ownerUid: bulkTargetOwner.uid || currentUser?.uid || '',
-        ownerName: bulkTargetOwner.username || currentUsername || 'Admin',
-        valid: false,
-        errors: [],
-        pubStatus: 'waiting', // waiting | sending | success | failed
+        serverIp: '',
+        serverPort: '19132',
+        version: bulkApplyDefaults.version || '0.15.10',
+        desc: '',
+        imgUrl: '',
+        imgBlob: null,
+        imgName: '',
+        imgThumbDataUrl: '',
+        fileUrl: '',
+        fileBlob: null,
+        fileName: '',
+        fileExt: '',
+        ownerUid: defUid,
+        ownerName: defName,
+        manualOverrides: { category: false, version: false, owner: false },
+        pubStatus: 'idle', // idle | waiting | sending | success | failed
         pubError: '',
-        createdItemId: '',
+        incompleteHighlight: false,
+        updatedAt: Date.now(),
         ...overrides
     };
 }
 
-function parseCsvLineRFC4180(line) {
-    const out = [];
-    let cur = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (inQuotes) {
-            if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
-            else if (ch === '"') inQuotes = false;
-            else cur += ch;
-        } else {
-            if (ch === '"') inQuotes = true;
-            else if (ch === ',') { out.push(cur.trim()); cur = ''; }
-            else cur += ch;
-        }
-    }
-    out.push(cur.trim());
-    return out;
-}
+function evaluateBulkFormStatus(d) {
+    const isSrv = (d.category || 'Mod') === 'Server';
+    const titleVal = (isSrv ? d.serverName : d.title || '').trim();
+    const descVal = (d.desc || '').trim();
+    const hasImg = (d.imgBlob instanceof Blob) || isValidPreviewUrl(d.imgUrl);
+    const hasFile = isSrv ? true : ((d.fileBlob instanceof Blob) || isValidDownloadUrl(d.fileUrl));
+    const hasIp = !isSrv || Boolean((d.serverIp || '').trim());
+    const portNum = parseInt(String(d.serverPort || ''), 10);
+    const hasPort = !isSrv || (Number.isFinite(portNum) && portNum >= 1 && portNum <= 65535);
+    const extVal = isSrv ? 'srv' : (normalizeFileExt(d.fileExt) || extractFileInfoFromUrlOrName(d.fileName || d.fileUrl).fileExt);
 
-function mapPartsToBulkRow(parts) {
-    const catRaw = String(parts[0] || '').trim();
-    const matchedCat = categoryOptions.find(c => c.toLowerCase() === catRaw.toLowerCase()) || catRaw;
-    const isSrv = matchedCat.toLowerCase() === 'server';
+    const hasAnyInput = Boolean(
+        titleVal || descVal || (d.imgUrl || '').trim() || (d.imgBlob instanceof Blob) ||
+        (d.fileUrl || '').trim() || (d.fileBlob instanceof Blob) || (isSrv && (d.serverIp || '').trim())
+    );
+
+    const missing = [];
+    if (!titleVal || titleVal.toLowerCase() === 'tanpa judul') missing.push(isSrv ? t('Nama Server', 'Server Name') : t('Judul', 'Title'));
+    if (!descVal) missing.push(t('Deskripsi', 'Description'));
+    if (!hasImg) missing.push(t('Gambar Preview', 'Preview Image'));
+    else if (d.imgUrl && isTempHostUrl(d.imgUrl)) missing.push(t('Host gambar sementara', 'Temp image host'));
+
     if (isSrv) {
-        return createEmptyBulkRow({
-            category: 'Server',
-            title: String(parts[1] || '').trim(),
-            version: String(parts[2] || '0.15.10').trim() || '0.15.10',
-            desc: String(parts[3] || '').trim(),
-            previewUrl: String(parts[4] || '').trim(),
-            ip: String(parts[5] || '').trim(),
-            port: String(parts[6] || '19132').trim() || '19132',
-            country: String(parts[7] || 'Indonesia').trim() || 'Indonesia'
+        if (!hasIp) missing.push('IP Server');
+        if (!hasPort) missing.push('Port');
+    } else {
+        if (!hasFile) missing.push(t('File / URL Download', 'File / Download URL'));
+        else if (d.fileUrl && isTempHostUrl(d.fileUrl)) missing.push(t('Host file sementara', 'Temp file host'));
+        if (hasFile && !extVal) missing.push(t('Ekstensi file', 'File extension'));
+    }
+
+    if (!hasAnyInput) {
+        return { state: 'empty', missingCount: missing.length, missing, ready: false };
+    }
+    if (missing.length > 0) {
+        return { state: 'incomplete', missingCount: missing.length, missing, ready: false };
+    }
+    return { state: 'ready', missingCount: 0, missing: [], ready: true };
+}
+
+// --- KOMPONEN FORM UPLOAD BERSAMA (#shared-upload-form-fields) ---
+function readCurrentSharedFormFields() {
+    const catWrap = document.getElementById('selected-category-text-wrap')?.querySelector('span');
+    const ctryWrap = document.getElementById('selected-country-text-wrap')?.querySelector('span');
+    return {
+        category: catWrap ? catWrap.innerText.trim() : 'Mod',
+        title: document.getElementById('add-title')?.value || '',
+        serverName: document.getElementById('add-server-name')?.value || '',
+        serverShortDesc: document.getElementById('add-server-short-desc')?.value || '',
+        country: ctryWrap ? ctryWrap.innerText.trim() : 'Indonesia',
+        serverIp: document.getElementById('add-server-ip')?.value || '',
+        serverPort: document.getElementById('add-server-port')?.value || '19132',
+        version: document.getElementById('selected-version-text')?.innerText?.trim() || '0.15.10',
+        desc: document.getElementById('add-desc')?.value || '',
+        imgUrl: document.getElementById('add-img')?.value || '',
+        imgBlob: localImageFileObj || null,
+        imgName: localImageFileObj?.name || '',
+        fileUrl: document.getElementById('add-file')?.value || '',
+        fileBlob: localDocFileObj || null,
+        fileName: document.getElementById('add-file-name-value')?.value || localDocFileObj?.name || '',
+        fileExt: document.getElementById('add-file-ext-value')?.value || ''
+    };
+}
+
+function hydrateSharedFormFields(state, isBulkMode = false) {
+    bulkHydratingForm = true;
+    try {
+        const ownerRow = document.getElementById('shared-form-bulk-owner-row');
+        const ownerBtn = document.getElementById('shared-form-owner-btn');
+        if (ownerRow) ownerRow.classList.toggle('hidden', !isBulkMode);
+        if (ownerBtn && isBulkMode) ownerBtn.textContent = '@' + (state.ownerName || currentUsername || 'Admin');
+
+        const cat = categoryOptions.includes(state.category) ? state.category : 'Mod';
+        window.selectCategoryForm(cat);
+
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+        setVal('add-title', state.title);
+        setVal('add-server-name', state.serverName);
+        setVal('add-server-short-desc', state.serverShortDesc);
+        setVal('add-server-ip', state.serverIp);
+        setVal('add-server-port', state.serverPort || '19132');
+        setVal('add-desc', state.desc);
+        setVal('add-img', state.imgUrl);
+        setVal('add-file', state.fileUrl);
+        setVal('add-file-name-value', state.fileName);
+        setVal('add-file-ext-value', state.fileExt);
+
+        const sDescEl = document.getElementById('add-server-short-desc');
+        if (sDescEl && typeof window.handleServerShortDescInput === 'function') {
+            window.handleServerShortDescInput(sDescEl, 'add-server-short-desc-counter', 'add-server-short-desc-err');
+        }
+
+        const verEl = document.getElementById('selected-version-text');
+        if (verEl) verEl.innerText = state.version || '0.15.10';
+
+        const country = flagIcons[state.country] ? state.country : 'Indonesia';
+        const ctryEl = document.getElementById('selected-country-text-wrap');
+        if (ctryEl) {
+            ctryEl.innerHTML = `<img src="https://flagcdn.com/${flagIcons[country]}.svg" style="width:20px; height:15px; object-fit:contain; border-radius:2px;"> <span>${country}</span>`;
+        }
+
+        const extTxt = document.getElementById('add-file-ext-text');
+        const extHint = document.getElementById('add-file-ext-hint');
+        const cleanExt = normalizeFileExt(state.fileExt);
+        if (extTxt) {
+            extTxt.textContent = cleanExt ? `.${cleanExt}` : t('Pilih ekstensi (.js, .modpkg, .mcpack, .apk, .zip)', 'Select extension (.js, .modpkg, .mcpack, .apk, .zip)');
+            extTxt.style.color = cleanExt ? 'var(--primary)' : 'var(--text-muted)';
+        }
+        if (extHint) {
+            extHint.textContent = state.fileName ? t(`File: ${state.fileName}`, `File: ${state.fileName}`) : t('Terdeteksi otomatis dari file/URL', 'Auto-detected from file/URL');
+        }
+
+        localImageBase64 = null;
+        localFileBase64 = null;
+        localImageFileObj = state.imgBlob instanceof Blob ? state.imgBlob : null;
+        if (localImageFileObj && state.imgName) localImageFileObj.name = state.imgName;
+        localDocFileObj = state.fileBlob instanceof Blob ? state.fileBlob : null;
+        if (localDocFileObj && state.fileName) localDocFileObj.name = state.fileName;
+
+        const imgStat = document.getElementById('img-status');
+        const fileStat = document.getElementById('file-status');
+        if (imgStat) imgStat.innerText = localImageFileObj ? t(`Siap: ${state.imgName || 'gambar'} (${formatFileSizeMB(localImageFileObj.size)})`, `Ready: ${state.imgName || 'image'} (${formatFileSizeMB(localImageFileObj.size)})`) : '';
+        if (fileStat) fileStat.innerText = localDocFileObj ? t(`Siap: ${state.fileName || 'file'} (${formatFileSizeMB(localDocFileObj.size)})`, `Ready: ${state.fileName || 'file'} (${formatFileSizeMB(localDocFileObj.size)})`) : '';
+
+        ['img-retry-btn', 'img-repick-btn', 'file-retry-btn', 'file-repick-btn', 'file-use-url-btn'].forEach(bid => {
+            document.getElementById(bid)?.classList.add('hidden');
         });
+
+        window.syncAddMediaFieldDisplay('img');
+        window.syncAddMediaFieldDisplay('file');
+        window.applyTranslation();
+    } finally {
+        bulkHydratingForm = false;
     }
-    const dlUrl = String(parts[5] || '').trim();
-    const extRaw = normalizeFileExt(parts[6] || '') || extractFileInfoFromUrlOrName(dlUrl).fileExt;
-    return createEmptyBulkRow({
-        category: matchedCat || 'Mod',
-        title: String(parts[1] || '').trim(),
-        version: String(parts[2] || '0.15.10').trim() || '0.15.10',
-        desc: String(parts[3] || '').trim(),
-        previewUrl: String(parts[4] || '').trim(),
-        downloadUrl: dlUrl,
-        ext: extRaw
+}
+
+function syncActiveOpenBulkDraftFromDOM(changedField = '') {
+    if (sharedFormMode !== 'bulk' || !activeBulkOpenId) return;
+    const d = bulkDrafts.find(x => x.id === activeBulkOpenId);
+    if (!d) return;
+    const snap = readCurrentSharedFormFields();
+    Object.assign(d, {
+        category: snap.category,
+        title: snap.title,
+        serverName: snap.serverName,
+        serverShortDesc: snap.serverShortDesc,
+        country: snap.country,
+        serverIp: snap.serverIp,
+        serverPort: snap.serverPort,
+        version: snap.version,
+        desc: snap.desc,
+        imgUrl: snap.imgUrl,
+        imgBlob: snap.imgBlob,
+        imgName: snap.imgName,
+        fileUrl: snap.fileUrl,
+        fileBlob: snap.fileBlob,
+        fileName: snap.fileName,
+        fileExt: snap.fileExt,
+        updatedAt: Date.now()
     });
-}
-
-window.parseBulkTextIntoRows = () => {
-    const raw = (document.getElementById('bulk-paste-input')?.value || '').trim();
-    if (!raw) {
-        window.showToast(t('Tempel minimal 1 baris teks terlebih dahulu.', 'Paste at least 1 line first.'), 'error');
-        return;
-    }
-    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    if (lines.length > BULK_MAX_ROWS) {
-        window.showModalAlert(t(`Maksimal ${BULK_MAX_ROWS} item per batch. Hanya 50 baris pertama yang dimuat.`, `Max ${BULK_MAX_ROWS} items per batch. Only the first 50 rows were loaded.`));
-    }
-    bulkRows = lines.slice(0, BULK_MAX_ROWS).map(line => mapPartsToBulkRow(line.split('|').map(s => s.trim())));
-    revalidateAllBulkRows();
-    window.saveBulkDraft();
-    updateBulkStep1Counter();
-    window.setBulkUploadStep(2);
-};
-
-window.handleBulkCsvImport = async (e) => {
-    const file = e && e.target && e.target.files && e.target.files[0];
-    if (e && e.target) e.target.value = '';
-    if (!file) return;
-    try {
-        const text = await file.text();
-        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        if (lines.length === 0) return;
-        const firstLow = lines[0].toLowerCase();
-        const dataLines = (firstLow.startsWith('kategori,') || firstLow.startsWith('category,')) ? lines.slice(1) : lines;
-        if (dataLines.length > BULK_MAX_ROWS) {
-            window.showModalAlert(t(`Maksimal ${BULK_MAX_ROWS} item per batch. 50 baris pertama dimuat.`, `Max ${BULK_MAX_ROWS} items per batch. First 50 rows loaded.`));
-        }
-        bulkRows = dataLines.slice(0, BULK_MAX_ROWS).map(l => mapPartsToBulkRow(parseCsvLineRFC4180(l)));
-        revalidateAllBulkRows();
-        window.saveBulkDraft();
-        updateBulkStep1Counter();
-        window.setBulkUploadStep(2);
-    } catch (err) {
-        window.showModalAlert(t('Gagal membaca berkas CSV.', 'Failed to read CSV file.'));
-    }
-};
-
-window.downloadBulkCsvTemplate = () => {
-    const csv = [
-        'kategori,judul,versi,deskripsi,preview_url,download_url_atau_ip,ekstensi_atau_port,negara_server',
-        'Mod,Contoh Mod Pedang,0.15.10,"Menambahkan pedang baru untuk MCPE",https://files.catbox.moe/f7cz1u.png,https://mediafire.com/file/contoh.js,js,',
-        'Server,Contoh Server ID,0.15.10,"Survival dan minigames aktif 24 jam",https://files.catbox.moe/f7cz1u.png,play.example.com,19132,Indonesia'
-    ].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'template_upload_massal_stecymaster.csv';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
-};
-
-window.addBulkManualRow = (jumpToReview = false) => {
-    if (bulkRows.length >= BULK_MAX_ROWS) {
-        window.showToast(t(`Maksimal ${BULK_MAX_ROWS} baris per batch.`, `Maximum ${BULK_MAX_ROWS} rows per batch.`), 'error');
-        return;
-    }
-    bulkRows.push(createEmptyBulkRow());
-    revalidateAllBulkRows();
-    window.saveBulkDraft();
-    updateBulkStep1Counter();
-    if (jumpToReview || bulkCurrentStep === 2) {
-        window.setBulkUploadStep(2);
-    }
-};
-
-window.clearBulkRows = () => {
-    bulkRows = [];
-    const ta = document.getElementById('bulk-paste-input');
-    if (ta) ta.value = '';
-    try { localStorage.removeItem(BULK_DRAFT_KEY); } catch {}
-    updateBulkStep1Counter();
-    renderBulkReviewList();
-};
-
-function updateBulkStep1Counter() {
-    const el = document.getElementById('bulk-step1-count');
-    if (el) el.textContent = `${bulkRows.length} / ${BULK_MAX_ROWS} baris dimuat`;
-}
-
-function isHttpUrlStrict(u) {
-    try {
-        const parsed = new URL(String(u || '').trim());
-        return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.hostname.includes('.');
-    } catch {
-        return false;
-    }
-}
-
-function revalidateAllBulkRows() {
-    const existingTitles = new Set(globalAllItems.map(i => String(i.title || '').trim().toLowerCase()).filter(Boolean));
-    const existingUrls = new Set(globalAllItems.map(i => String(i.url_file || '').trim().toLowerCase()).filter(u => u.startsWith('http')));
-    const seenBatchTitles = new Set();
-    const seenBatchUrls = new Set();
-
-    bulkRows.forEach(r => {
-        const errs = [];
-        const catOk = categoryOptions.includes(r.category);
-        if (!catOk) errs.push(`Kategori tidak dikenal ("${r.category || '-'}")`);
-        const isSrv = r.category === 'Server';
-
-        const cleanTitle = String(r.title || '').trim();
-        if (!cleanTitle || cleanTitle.toLowerCase() === 'tanpa judul') {
-            errs.push('Judul kosong');
+    if (changedField === 'category') d.manualOverrides = { ...(d.manualOverrides || {}), category: true };
+    if (changedField === 'version') d.manualOverrides = { ...(d.manualOverrides || {}), version: true };
+    if (changedField === 'img') {
+        revokeBulkThumbUrl(d.id);
+        if (d.imgBlob instanceof Blob) {
+            makeSmallThumbDataUrl(d.imgBlob).then(thumbUrl => {
+                if (thumbUrl && d.imgBlob) {
+                    d.imgThumbDataUrl = thumbUrl;
+                    patchBulkAccordionHeader(d.id);
+                    scheduleBulkDraftIDBSave();
+                }
+            });
         } else {
-            const tl = cleanTitle.toLowerCase();
-            if (existingTitles.has(tl) || seenBatchTitles.has(tl)) errs.push('Judul duplikat');
-            seenBatchTitles.add(tl);
+            d.imgThumbDataUrl = '';
         }
+    }
+    const ev = evaluateBulkFormStatus(d);
+    if (ev.ready) d.incompleteHighlight = false;
+    if (d.pubStatus === 'failed') {
+        d.pubStatus = 'idle';
+        d.pubError = '';
+    }
+}
 
-        if (!String(r.desc || '').trim()) errs.push('Deskripsi kosong');
-        if (!isHttpUrlStrict(r.previewUrl)) errs.push('URL preview wajib http/https');
-        else if (isTempHostUrl(r.previewUrl)) errs.push('URL preview memakai host sementara');
+function onSharedUploadFormMutated(changedField = 'text') {
+    if (bulkHydratingForm || sharedFormMode !== 'bulk') return;
+    syncActiveOpenBulkDraftFromDOM(changedField);
+    if (activeBulkOpenId) patchBulkAccordionHeader(activeBulkOpenId);
+    updateBulkStickyBarAndFab();
+    updateBulkDraftMetaUI();
+    scheduleBulkDraftIDBSave();
+}
 
-        if (isSrv) {
-            if (!String(r.ip || '').trim() || !/^[a-zA-Z0-9.-]+$/.test(String(r.ip).trim())) errs.push('IP Server tidak valid');
-            const pNum = parseInt(String(r.port || ''), 10);
-            if (!Number.isFinite(pNum) || pNum < 1 || pNum > 65535) errs.push('Port harus 1-65535');
-        } else {
-            if (!isHttpUrlStrict(r.downloadUrl)) {
-                errs.push('URL download wajib http/https');
-            } else {
-                if (isTempHostUrl(r.downloadUrl)) errs.push('URL download memakai host sementara');
-                const ul = r.downloadUrl.trim().toLowerCase();
-                if (existingUrls.has(ul) || seenBatchUrls.has(ul)) errs.push('URL download duplikat');
-                seenBatchUrls.add(ul);
-            }
-            const ext = normalizeFileExt(r.ext) || extractFileInfoFromUrlOrName(r.downloadUrl).fileExt;
-            if (!ext) errs.push('Ekstensi file belum diisi');
-            else r.ext = ext;
+function mountSharedUploadFormToSingle() {
+    const sharedEl = document.getElementById('shared-upload-form-fields');
+    const singleHost = document.getElementById('screen-add-form-host');
+    if (!sharedEl || !singleHost) return;
+    if (sharedFormMode === 'bulk') {
+        syncActiveOpenBulkDraftFromDOM();
+        saveAllBulkDraftsToIDBNow();
+    }
+    sharedFormMode = 'single';
+    document.getElementById('shared-form-bulk-owner-row')?.classList.add('hidden');
+    if (sharedEl.parentElement !== singleHost) {
+        singleHost.appendChild(sharedEl);
+    }
+    if (singleUploadStateBackup) {
+        hydrateSharedFormFields(singleUploadStateBackup, false);
+        singleUploadStateBackup = null;
+    }
+}
+
+function mountSharedUploadFormIntoBulkBody(draftId) {
+    const sharedEl = document.getElementById('shared-upload-form-fields');
+    const targetBody = document.getElementById(`bulk-acc-body-${draftId}`);
+    const draft = bulkDrafts.find(d => d.id === draftId);
+    if (!sharedEl || !targetBody || !draft) return;
+
+    if (sharedFormMode === 'single') {
+        singleUploadStateBackup = readCurrentSharedFormFields();
+    }
+    sharedFormMode = 'bulk';
+    targetBody.appendChild(sharedEl);
+    hydrateSharedFormFields(draft, true);
+}
+
+function unmountBulkUploadUI() {
+    document.getElementById('bulk-sticky-action-bar')?.classList.add('hidden');
+    document.getElementById('bulk-fab-add-btn')?.classList.add('hidden');
+    if (sharedFormMode === 'bulk') {
+        mountSharedUploadFormToSingle();
+    }
+    revokeAllBulkThumbUrls();
+}
+
+// --- INISIALISASI TAB UPLOAD MASSAL ---
+async function initBulkUploadTab() {
+    if (!isAdmin || !adminModeActive) return;
+    if (!bulkApplyDefaults.ownerUid && currentUser) {
+        bulkApplyDefaults.ownerUid = currentUser.uid;
+        bulkApplyDefaults.ownerName = currentUsername || 'Admin';
+    }
+    syncBulkApplyAllLabels();
+
+    if (!bulkIdbRestored) {
+        bulkIdbRestored = true;
+        const restored = await loadBulkDraftsFromIDB();
+        if (restored.length > 0) {
+            bulkDrafts = restored;
+            activeBulkOpenId = bulkDrafts[0].id;
+            window.showToast(t(`Memulihkan ${restored.length} draf tersimpan.`, `Restored ${restored.length} saved drafts.`), 'info');
         }
-
-        r.errors = errs;
-        r.valid = errs.length === 0;
-    });
-}
-
-window.setBulkUploadStep = (step) => {
-    bulkCurrentStep = step;
-    [1, 2, 3].forEach(n => {
-        document.getElementById(`bulk-step-${n}`)?.classList.toggle('hidden', n !== step);
-        document.getElementById(`bulk-step-btn-${n}`)?.classList.toggle('active', n === step);
-    });
-    if (step === 2) {
-        revalidateAllBulkRows();
-        renderBulkReviewList();
-    } else if (step === 3) {
-        revalidateAllBulkRows();
-        const validSelected = bulkRows.filter(r => r.selected && r.valid).length;
-        const sub = document.getElementById('bulk-publish-subtitle');
-        if (sub) sub.textContent = `${validSelected} baris valid terpilih siap diterbitkan (status: ${bulkPublishTarget === 'approved' ? 'Disetujui' : 'Pending'}).`;
-        renderBulkPublishLogList();
     }
-};
 
-window.setBulkReviewFilter = (flt, btnEl) => {
-    bulkReviewFilter = flt || 'all';
-    document.querySelectorAll('#bulk-filter-chips .chip').forEach(c => c.classList.remove('active'));
-    if (btnEl) btnEl.classList.add('active');
-    renderBulkReviewList();
-};
-
-window.bulkSelectAllValid = () => {
-    bulkRows.forEach(r => { r.selected = !!r.valid; });
-    renderBulkReviewList();
-};
-
-window.updateBulkRowField = (rowId, field, value) => {
-    const r = bulkRows.find(x => x.id === rowId);
-    if (!r) return;
-    r[field] = value;
-    revalidateAllBulkRows();
-    window.saveBulkDraft();
-    updateBulkReviewSummaryOnly();
-};
-
-window.toggleBulkRowSelect = (rowId, checked) => {
-    const r = bulkRows.find(x => x.id === rowId);
-    if (r) r.selected = !!checked;
-};
-
-window.removeBulkRow = (rowId) => {
-    bulkRows = bulkRows.filter(x => x.id !== rowId);
-    revalidateAllBulkRows();
-    window.saveBulkDraft();
-    updateBulkStep1Counter();
-    renderBulkReviewList();
-};
-
-function updateBulkReviewSummaryOnly() {
-    const validN = bulkRows.filter(r => r.valid).length;
-    const errN = bulkRows.length - validN;
-    const sumEl = document.getElementById('bulk-review-summary');
-    if (sumEl) sumEl.innerHTML = `Valid: <span style="color:var(--success);">${validN}</span> &bull; Bermasalah: <span style="color:var(--danger);">${errN}</span>`;
-}
-
-function renderBulkReviewList() {
-    updateBulkReviewSummaryOnly();
-    const cont = document.getElementById('bulk-review-list');
-    if (!cont) return;
-    const list = bulkRows.filter(r => {
-        if (bulkReviewFilter === 'valid') return r.valid;
-        if (bulkReviewFilter === 'invalid') return !r.valid;
-        return true;
-    });
-    if (list.length === 0) {
-        cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:14px;">Belum ada baris pada filter ini.</p>`;
-        return;
+    if (bulkDrafts.length === 0) {
+        const first = createEmptyBulkFormDraft();
+        bulkDrafts.push(first);
+        activeBulkOpenId = first.id;
+    } else if (!activeBulkOpenId || !bulkDrafts.some(d => d.id === activeBulkOpenId)) {
+        activeBulkOpenId = bulkDrafts[0].id;
     }
-    cont.innerHTML = list.map((r, idx) => {
-        const isSrv = r.category === 'Server';
-        const statusChip = r.valid
-            ? `<span class="bulk-status-chip valid">Valid</span>`
-            : `<span class="bulk-status-chip invalid">Bermasalah</span>`;
-        const errHtml = r.errors.length > 0
-            ? `<div class="bulk-err-list">${r.errors.map(e => `<span>&bull; ${escapeHtml(e)}</span>`).join('')}</div>`
-            : '';
-        return `<div class="bulk-row-card ${r.valid ? '' : 'is-invalid'}">
-            <div class="bulk-row-head">
-                <label class="bulk-row-check-wrap">
-                    <input type="checkbox" ${r.selected ? 'checked' : ''} onchange="window.toggleBulkRowSelect('${r.id}', this.checked)">
-                    <span>#${idx + 1} ${escapeHtml(r.category)} &bull; @${escapeHtml(r.ownerName || 'Admin')}</span>
-                </label>
-                ${statusChip}
-                <button type="button" class="btn btn-danger" style="width:auto; padding:3px 7px; font-size:10px; min-height:26px;" onclick="window.removeBulkRow('${r.id}')">Hapus</button>
-            </div>
-            <div class="bulk-row-fields">
-                <input type="text" class="bulk-mini-input bulk-full text-selectable" value="${escapeHtml(r.title)}" placeholder="Judul / Nama Item" onchange="window.updateBulkRowField('${r.id}','title',this.value); renderBulkReviewList();">
-                <button type="button" class="bulk-mini-input" style="text-align:left; font-weight:700;" onclick="window.openBulkSingleRowSheet('${r.id}','category',this)">${escapeHtml(r.category)}</button>
-                <button type="button" class="bulk-mini-input" style="text-align:left; font-weight:700;" onclick="window.openBulkSingleRowSheet('${r.id}','version',this)">${escapeHtml(r.version)}</button>
-                <input type="text" class="bulk-mini-input bulk-full text-selectable" value="${escapeHtml(r.desc)}" placeholder="Deskripsi" onchange="window.updateBulkRowField('${r.id}','desc',this.value); renderBulkReviewList();">
-                <input type="url" class="bulk-mini-input bulk-full text-selectable" value="${escapeHtml(r.previewUrl)}" placeholder="URL Preview / Banner (https://...)" onchange="window.updateBulkRowField('${r.id}','previewUrl',this.value); renderBulkReviewList();">
-                ${isSrv
-                    ? `<input type="text" class="bulk-mini-input text-selectable" value="${escapeHtml(r.ip)}" placeholder="IP Server" onchange="window.updateBulkRowField('${r.id}','ip',this.value); renderBulkReviewList();">
-                       <input type="number" class="bulk-mini-input text-selectable" value="${escapeHtml(r.port)}" placeholder="Port (19132)" onchange="window.updateBulkRowField('${r.id}','port',this.value); renderBulkReviewList();">`
-                    : `<input type="url" class="bulk-mini-input text-selectable" value="${escapeHtml(r.downloadUrl)}" placeholder="URL Download (https://...)" onchange="window.updateBulkRowField('${r.id}','downloadUrl',this.value); renderBulkReviewList();">
-                       <input type="text" class="bulk-mini-input text-selectable" value="${escapeHtml(r.ext)}" placeholder="Ekstensi (js/zip/mcpack)" onchange="window.updateBulkRowField('${r.id}','ext',this.value); renderBulkReviewList();">`}
-            </div>
-            ${errHtml}
-        </div>`;
-    }).join('');
+
+    renderBulkAccordionList();
+    updateBulkStickyBarAndFab();
+    updateBulkDraftMetaUI();
 }
 
-window.openBulkSingleRowSheet = (rowId, field, triggerEl) => {
+// --- BILAH "TERAPKAN KE SEMUA" (OPSIONAL, DAPAT DILIPAT) ---
+window.toggleBulkApplyAllBar = () => {
+    const card = document.getElementById('bulk-apply-all-card');
+    const btn = document.getElementById('bulk-apply-all-toggle');
+    if (!card) return;
+    const isOpen = card.classList.toggle('is-open');
+    if (btn) btn.setAttribute('aria-expanded', String(isOpen));
+};
+
+function syncBulkApplyAllLabels() {
+    const cEl = document.getElementById('bulk-apply-cat-text');
+    const vEl = document.getElementById('bulk-apply-ver-text');
+    const oEl = document.getElementById('bulk-apply-owner-text');
+    if (cEl) cEl.textContent = `${t('Kategori', 'Category')}: ${bulkApplyDefaults.category}`;
+    if (vEl) vEl.textContent = `${t('Versi', 'Version')}: ${bulkApplyDefaults.version}`;
+    if (oEl) oEl.textContent = `${t('Atas nama', 'On behalf')}: @${bulkApplyDefaults.ownerName || 'Admin'}`;
+}
+
+window.openBulkApplyAllSheet = (field, triggerEl) => {
     const opts = document.getElementById('sheet-options');
     if (!opts) return;
     if (field === 'category') {
         opts.innerHTML = categoryOptions.map(c =>
-            `<button type="button" class="sheet-option" onclick="window.updateBulkRowField('${rowId}','category','${c}'); window.closeBottomSheet(); renderBulkReviewList();">${catIcons[c]} <span>${c}</span></button>`
+            `<button type="button" class="sheet-option ${c === bulkApplyDefaults.category ? 'selected' : ''}" onclick="window.setBulkApplyDefault('category','${c}')">${catIcons[c]} <span>${c}</span></button>`
         ).join('');
-        openGenericBottomSheet('Pilih Kategori Baris', triggerEl);
+        openGenericBottomSheet(t('Pilih Kategori Bawaan', 'Select Default Category'), triggerEl);
     } else if (field === 'version') {
         opts.innerHTML = versionOptions.map(v =>
-            `<button type="button" class="sheet-option" onclick="window.updateBulkRowField('${rowId}','version','${v}'); window.closeBottomSheet(); renderBulkReviewList();"><span>${v}</span></button>`
+            `<button type="button" class="sheet-option ${v === bulkApplyDefaults.version ? 'selected' : ''}" onclick="window.setBulkApplyDefault('version','${v}')"><span>${v}</span></button>`
         ).join('');
-        openGenericBottomSheet('Pilih Versi Baris', triggerEl);
+        openGenericBottomSheet(t('Pilih Versi MCPE Bawaan', 'Select Default MCPE Version'), triggerEl);
     }
 };
 
-window.openBulkActionSheet = (actionType, triggerEl) => {
+window.setBulkApplyDefault = (field, val) => {
+    bulkApplyDefaults[field] = val;
+    syncBulkApplyAllLabels();
+    window.closeBottomSheet();
+};
+
+window.openBulkOwnerPickerSheet = (target, triggerEl) => {
+    bulkOwnerPickerTarget = target === 'form' ? 'form' : 'apply_all';
+    bulkOwnerSearchQuery = '';
+    renderBulkOwnerPickerSheetOptions();
+    openGenericBottomSheet(t('Terbitkan Atas Nama', 'Publish On Behalf Of'), triggerEl);
+};
+
+window.filterBulkOwnerPicker = (q) => {
+    bulkOwnerSearchQuery = String(q || '').trim().toLowerCase();
+    renderBulkOwnerPickerSheetOptions(true);
+};
+
+function renderBulkOwnerPickerSheetOptions(keepSearch = false) {
     const opts = document.getElementById('sheet-options');
     if (!opts) return;
-    if (actionType === 'category') {
-        opts.innerHTML = categoryOptions.map(c =>
-            `<button type="button" class="sheet-option" onclick="window.applyBulkSelectedField('category','${c}')">${catIcons[c]} <span>${c}</span></button>`
-        ).join('');
-        openGenericBottomSheet('Ubah Kategori Baris Terpilih', triggerEl);
-    } else if (actionType === 'version') {
-        opts.innerHTML = versionOptions.map(v =>
-            `<button type="button" class="sheet-option" onclick="window.applyBulkSelectedField('version','${v}')"><span>${v}</span></button>`
-        ).join('');
-        openGenericBottomSheet('Ubah Versi Baris Terpilih', triggerEl);
-    } else if (actionType === 'owner') {
-        const users = Object.entries(allProfilesMap || {})
-            .filter(([uid, p]) => !uid.startsWith('_perm') && p && p.username)
-            .slice(0, 60);
-        opts.innerHTML = users.map(([uid, p]) => {
-            const safeU = escapeHtml(p.username).replace(/'/g, "\'");
-            return `<button type="button" class="sheet-option" onclick="window.applyBulkSelectedOwner('${uid}','${safeU}')"><span>@${escapeHtml(p.username)}</span></button>`;
-        }).join('');
-        openGenericBottomSheet('Terbitkan Atas Nama', triggerEl);
+    const allUsers = Object.entries(allProfilesMap || {})
+        .filter(([uid, p]) => !uid.startsWith('_perm') && p && p.username)
+        .map(([uid, p]) => ({ uid, username: String(p.username) }));
+
+    if (currentUser && !allUsers.some(u => u.uid === currentUser.uid)) {
+        allUsers.unshift({ uid: currentUser.uid, username: currentUsername || 'Admin' });
+    }
+    const filtered = bulkOwnerSearchQuery
+        ? allUsers.filter(u => u.username.toLowerCase().includes(bulkOwnerSearchQuery) || u.uid.toLowerCase().includes(bulkOwnerSearchQuery))
+        : allUsers;
+
+    const listHtml = filtered.slice(0, 50).map(u => {
+        const safeName = escapeHtml(u.username).replace(/'/g, "\'");
+        const isSelf = currentUser && u.uid === currentUser.uid;
+        return `<button type="button" class="sheet-option" onclick="window.selectBulkOwnerOption('${u.uid}','${safeName}')"><span>@${escapeHtml(u.username)}${isSelf ? ' (Admin)' : ''}</span></button>`;
+    }).join('') || `<p style="text-align:center; color:var(--text-muted); font-size:12px; padding:12px;">${t('Pengguna tidak ditemukan.', 'No user found.')}</p>`;
+
+    if (keepSearch) {
+        const listBox = document.getElementById('bulk-owner-sheet-list');
+        if (listBox) { listBox.innerHTML = listHtml; return; }
+    }
+    opts.innerHTML = `
+      <div class="bulk-owner-search-wrap">
+        <input type="text" class="input-field text-selectable" style="margin-bottom:0; padding:10px;" placeholder="${t('Cari username atau UID...', 'Search username or UID...')}" value="${escapeHtml(bulkOwnerSearchQuery)}" oninput="window.filterBulkOwnerPicker(this.value)">
+      </div>
+      <div id="bulk-owner-sheet-list" style="display:flex; flex-direction:column;">${listHtml}</div>`;
+}
+
+window.selectBulkOwnerOption = (uid, username) => {
+    if (bulkOwnerPickerTarget === 'form' && activeBulkOpenId) {
+        const d = bulkDrafts.find(x => x.id === activeBulkOpenId);
+        if (d) {
+            d.ownerUid = uid;
+            d.ownerName = username;
+            d.manualOverrides = { ...(d.manualOverrides || {}), owner: true };
+            const btn = document.getElementById('shared-form-owner-btn');
+            if (btn) btn.textContent = '@' + username;
+            patchBulkAccordionHeader(d.id);
+            scheduleBulkDraftIDBSave();
+        }
+    } else {
+        bulkApplyDefaults.ownerUid = uid;
+        bulkApplyDefaults.ownerName = username;
+        syncBulkApplyAllLabels();
+    }
+    window.closeBottomSheet();
+};
+
+window.applyBulkDefaultsToForms = () => {
+    if (bulkRunning) return;
+    syncActiveOpenBulkDraftFromDOM();
+    let updatedCount = 0;
+    bulkDrafts.forEach(d => {
+        let touched = false;
+        if (!d.manualOverrides?.category) { d.category = bulkApplyDefaults.category; touched = true; }
+        if (!d.manualOverrides?.version) { d.version = bulkApplyDefaults.version; touched = true; }
+        if (!d.manualOverrides?.owner && bulkApplyDefaults.ownerUid) {
+            d.ownerUid = bulkApplyDefaults.ownerUid;
+            d.ownerName = bulkApplyDefaults.ownerName;
+            touched = true;
+        }
+        if (touched) { d.updatedAt = Date.now(); updatedCount++; }
+    });
+    renderBulkAccordionList();
+    updateBulkStickyBarAndFab();
+    scheduleBulkDraftIDBSave();
+    window.showToast(t(`Diterapkan ke ${updatedCount} form yang belum diubah manual.`, `Applied to ${updatedCount} unmodified forms.`), 'success');
+};
+
+// --- RENDER ACCORDION RINGAN (HANYA 1 FORM TERBUKA YANG DIRENDER PENUH) ---
+function buildBulkAccordionHeaderInnerHTML(d, idx) {
+    const ev = evaluateBulkFormStatus(d);
+    const isSrv = d.category === 'Server';
+    const rawTitle = (isSrv ? d.serverName : d.title || '').trim();
+    const displayTitle = rawTitle || t('Belum ada judul', 'Untitled');
+    const thumbSrc = getBulkDraftHeaderThumbSrc(d);
+
+    let statusChipHtml = '';
+    if (d.pubStatus === 'waiting') {
+        statusChipHtml = `<span class="bulk-acc-status-chip waiting">${t('Menunggu', 'Waiting')}</span>`;
+    } else if (d.pubStatus === 'sending') {
+        statusChipHtml = `<span class="bulk-acc-status-chip sending">${t('Mengirim...', 'Uploading...')}</span>`;
+    } else if (d.pubStatus === 'success') {
+        statusChipHtml = `<span class="bulk-acc-status-chip success">${t('Sukses', 'Done')}</span>`;
+    } else if (d.pubStatus === 'failed') {
+        statusChipHtml = `<span class="bulk-acc-status-chip failed">${t('Gagal', 'Failed')}</span>`;
+    } else if (ev.state === 'empty') {
+        statusChipHtml = `<span class="bulk-acc-status-chip empty">${t('Kosong', 'Empty')}</span>`;
+    } else if (ev.state === 'incomplete') {
+        statusChipHtml = `<span class="bulk-acc-status-chip incomplete">${t(`Belum Lengkap (${ev.missingCount})`, `Incomplete (${ev.missingCount})`)}</span>`;
+    } else {
+        statusChipHtml = `<span class="bulk-acc-status-chip ready">${t('Siap', 'Ready')}</span>`;
+    }
+
+    const errLineHtml = d.pubStatus === 'failed' && d.pubError
+        ? `<div class="bulk-acc-err-line">${escapeHtml(d.pubError)}</div>`
+        : (d.incompleteHighlight && ev.missing.length > 0
+            ? `<div class="bulk-acc-err-line">${t('Kurang: ', 'Missing: ')}${escapeHtml(ev.missing.join(', '))}</div>`
+            : '');
+
+    return `
+      <img src="${thumbSrc}" alt="" class="bulk-acc-thumb" loading="lazy" decoding="async" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER">
+      <div class="bulk-acc-info">
+        <div class="bulk-acc-top-line">
+          <span class="bulk-acc-num">Item ${idx + 1}</span>
+          <span class="bulk-acc-title">${escapeHtml(displayTitle)}</span>
+        </div>
+        <div class="bulk-acc-meta-line">
+          <span class="card-meta ${getCategoryBadgeClass(d.category)}" style="font-size:9.5px; padding:1px 6px; margin:0;">${escapeHtml(d.category)}</span>
+          ${statusChipHtml}
+          <span style="font-size:10px; color:var(--text-muted); font-weight:600;">@${escapeHtml(d.ownerName || 'Admin')}</span>
+        </div>
+        ${errLineHtml}
+      </div>
+      <button type="button" class="admin-kebab-btn" aria-label="Aksi Item ${idx + 1}" onclick="event.stopPropagation(); window.openBulkItemMenuSheet('${d.id}', this)" ${bulkRunning ? 'disabled' : ''}>
+        ${KEBAB_ICON_SVG}
+      </button>`;
+}
+
+function patchBulkAccordionHeader(draftId) {
+    const idx = bulkDrafts.findIndex(d => d.id === draftId);
+    if (idx === -1) return;
+    const d = bulkDrafts[idx];
+    const card = document.getElementById(`bulk-acc-card-${draftId}`);
+    const header = document.getElementById(`bulk-acc-header-${draftId}`);
+    if (header) header.innerHTML = buildBulkAccordionHeaderInnerHTML(d, idx);
+    if (card) {
+        card.classList.toggle('is-incomplete-error', !!d.incompleteHighlight);
+        card.classList.toggle('is-uploading', d.pubStatus === 'sending');
+        card.classList.toggle('is-failed', d.pubStatus === 'failed');
+    }
+}
+
+function renderBulkAccordionList() {
+    const listEl = document.getElementById('bulk-forms-accordion');
+    if (!listEl) return;
+
+    // Pindahkan dulu #shared-upload-form-fields ke host aman sebelum mengganti innerHTML agar tidak terhapus!
+    const sharedEl = document.getElementById('shared-upload-form-fields');
+    const singleHost = document.getElementById('screen-add-form-host');
+    if (sharedEl && singleHost && listEl.contains(sharedEl)) {
+        singleHost.appendChild(sharedEl);
+    }
+
+    listEl.innerHTML = bulkDrafts.map((d, idx) => {
+        const isOpen = d.id === activeBulkOpenId;
+        const cardCls = [
+            'bulk-acc-card',
+            isOpen ? 'is-open' : '',
+            d.incompleteHighlight ? 'is-incomplete-error' : '',
+            d.pubStatus === 'sending' ? 'is-uploading' : '',
+            d.pubStatus === 'failed' ? 'is-failed' : ''
+        ].filter(Boolean).join(' ');
+        const lockCls = (bulkRunning && (d.pubStatus === 'sending' || d.pubStatus === 'waiting')) ? ' is-locked' : '';
+        return `
+        <div id="bulk-acc-card-${d.id}" class="${cardCls}">
+          <div id="bulk-acc-header-${d.id}" class="bulk-acc-header" role="button" tabindex="0" aria-expanded="${isOpen}" onclick="window.toggleBulkAccordionItem('${d.id}')" onkeydown="if(event.key==='Enter'||event.key===' ')window.toggleBulkAccordionItem('${d.id}')">
+            ${buildBulkAccordionHeaderInnerHTML(d, idx)}
+          </div>
+          ${isOpen ? `<div id="bulk-acc-body-${d.id}" class="bulk-acc-body${lockCls}"></div>` : ''}
+        </div>`;
+    }).join('');
+
+    if (activeBulkOpenId && bulkDrafts.some(d => d.id === activeBulkOpenId)) {
+        mountSharedUploadFormIntoBulkBody(activeBulkOpenId);
+    }
+}
+
+window.toggleBulkAccordionItem = (draftId) => {
+    if (bulkRunning) {
+        const target = bulkDrafts.find(d => d.id === draftId);
+        if (target && (target.pubStatus === 'sending' || target.pubStatus === 'waiting')) {
+            window.showToast(t('Form yang sedang diunggah dikunci sementara.', 'Form being uploaded is temporarily locked.'), 'info');
+            return;
+        }
+    }
+    syncActiveOpenBulkDraftFromDOM();
+    activeBulkOpenId = (activeBulkOpenId === draftId) ? null : draftId;
+    renderBulkAccordionList();
+    updateBulkStickyBarAndFab();
+    if (activeBulkOpenId) {
+        requestAnimationFrame(() => {
+            document.getElementById(`bulk-acc-card-${activeBulkOpenId}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
     }
 };
 
-window.applyBulkSelectedField = (field, value) => {
-    bulkRows.forEach(r => { if (r.selected) r[field] = value; });
-    revalidateAllBulkRows();
-    window.saveBulkDraft();
-    window.closeBottomSheet();
-    renderBulkReviewList();
+// --- TAMBAH, DUPLIKAT, PINDAH, HAPUS FORM ---
+window.addBulkFormItem = () => {
+    if (bulkRunning) return;
+    if (bulkDrafts.length >= BULK_MAX_FORMS) {
+        window.showModalAlert(t(`Batas maksimal ${BULK_MAX_FORMS} form per sesi telah tercapai.`, `Maximum limit of ${BULK_MAX_FORMS} forms per session reached.`));
+        return;
+    }
+    syncActiveOpenBulkDraftFromDOM();
+    // Form sebelumnya yang sudah Siap otomatis diciutkan (dan hanya 1 terbuka -> form baru langsung terbuka & difokuskan)
+    const next = createEmptyBulkFormDraft();
+    bulkDrafts.push(next);
+    activeBulkOpenId = next.id;
+    renderBulkAccordionList();
+    updateBulkStickyBarAndFab();
+    updateBulkDraftMetaUI();
+    scheduleBulkDraftIDBSave();
+    requestAnimationFrame(() => {
+        const cardEl = document.getElementById(`bulk-acc-card-${next.id}`);
+        if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const focusEl = next.category === 'Server'
+            ? document.getElementById('add-server-name')
+            : document.getElementById('add-title');
+        if (focusEl) focusEl.focus({ preventScroll: true });
+    });
 };
 
-window.applyBulkSelectedOwner = (uid, username) => {
-    bulkTargetOwner = { uid, username };
-    const lbl = document.getElementById('bulk-owner-label');
-    if (lbl) lbl.textContent = username;
-    bulkRows.forEach(r => {
-        if (r.selected) {
-            r.ownerUid = uid;
-            r.ownerName = username;
-        }
-    });
-    window.saveBulkDraft();
-    window.closeBottomSheet();
-    renderBulkReviewList();
+window.openBulkItemMenuSheet = (draftId, triggerEl) => {
+    if (bulkRunning) return;
+    const idx = bulkDrafts.findIndex(d => d.id === draftId);
+    if (idx === -1) return;
+    const opts = document.getElementById('sheet-options');
+    if (!opts) return;
+    const canUp = idx > 0;
+    const canDown = idx < bulkDrafts.length - 1;
+    opts.innerHTML = `
+      <button type="button" class="sheet-option" onclick="window.duplicateBulkFormItem('${draftId}')">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span>${t('Duplikat (Kategori, Versi & Atas Nama)', 'Duplicate (Category, Version & Owner)')}</span>
+      </button>
+      <button type="button" class="sheet-option" ${canUp ? '' : 'disabled style="opacity:0.45;"'} onclick="window.moveBulkFormItem('${draftId}', -1)">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>
+        <span>${t('Pindah Naik', 'Move Up')}</span>
+      </button>
+      <button type="button" class="sheet-option" ${canDown ? '' : 'disabled style="opacity:0.45;"'} onclick="window.moveBulkFormItem('${draftId}', 1)">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+        <span>${t('Pindah Turun', 'Move Down')}</span>
+      </button>
+      <button type="button" class="sheet-option" style="color:var(--danger);" onclick="window.confirmDeleteBulkFormItem('${draftId}')">
+        <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="var(--danger)"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        <span>${t('Hapus Item', 'Delete Item')}</span>
+      </button>`;
+    openGenericBottomSheet(`Item ${idx + 1}`, triggerEl);
 };
+
+window.duplicateBulkFormItem = (draftId) => {
+    window.closeBottomSheet();
+    if (bulkRunning) return;
+    if (bulkDrafts.length >= BULK_MAX_FORMS) {
+        window.showModalAlert(t(`Batas maksimal ${BULK_MAX_FORMS} form per sesi telah tercapai.`, `Maximum limit of ${BULK_MAX_FORMS} forms per session reached.`));
+        return;
+    }
+    syncActiveOpenBulkDraftFromDOM();
+    const idx = bulkDrafts.findIndex(d => d.id === draftId);
+    if (idx === -1) return;
+    const src = bulkDrafts[idx];
+    const clone = createEmptyBulkFormDraft({
+        category: src.category,
+        version: src.version,
+        ownerUid: src.ownerUid,
+        ownerName: src.ownerName,
+        country: src.country,
+        manualOverrides: { ...(src.manualOverrides || {}) }
+    });
+    bulkDrafts.splice(idx + 1, 0, clone);
+    activeBulkOpenId = clone.id;
+    renderBulkAccordionList();
+    updateBulkStickyBarAndFab();
+    scheduleBulkDraftIDBSave();
+};
+
+window.moveBulkFormItem = (draftId, delta) => {
+    window.closeBottomSheet();
+    if (bulkRunning) return;
+    syncActiveOpenBulkDraftFromDOM();
+    const idx = bulkDrafts.findIndex(d => d.id === draftId);
+    const nextIdx = idx + delta;
+    if (idx === -1 || nextIdx < 0 || nextIdx >= bulkDrafts.length) return;
+    const [moved] = bulkDrafts.splice(idx, 1);
+    bulkDrafts.splice(nextIdx, 0, moved);
+    renderBulkAccordionList();
+    scheduleBulkDraftIDBSave();
+};
+
+window.confirmDeleteBulkFormItem = (draftId) => {
+    window.closeBottomSheet();
+    const idx = bulkDrafts.findIndex(d => d.id === draftId);
+    if (idx === -1) return;
+    window.showModalConfirm(t(`Hapus form Item ${idx + 1} dari draf?`, `Delete form Item ${idx + 1} from drafts?`), async () => {
+        syncActiveOpenBulkDraftFromDOM();
+        revokeBulkThumbUrl(draftId);
+        bulkDrafts = bulkDrafts.filter(d => d.id !== draftId);
+        await deleteSingleBulkDraftFromIDB(draftId);
+        if (bulkDrafts.length === 0) {
+            const fresh = createEmptyBulkFormDraft();
+            bulkDrafts.push(fresh);
+            activeBulkOpenId = fresh.id;
+        } else if (activeBulkOpenId === draftId) {
+            activeBulkOpenId = bulkDrafts[Math.max(0, idx - 1)].id;
+        }
+        renderBulkAccordionList();
+        updateBulkStickyBarAndFab();
+        updateBulkDraftMetaUI();
+        scheduleBulkDraftIDBSave();
+    });
+};
+
+window.confirmClearAllBulkDrafts = () => {
+    if (bulkRunning) return;
+    window.showModalConfirm(t('Hapus semua draf upload massal yang tersimpan di perangkat ini?', 'Delete all bulk upload drafts saved on this device?'), async () => {
+        revokeAllBulkThumbUrls();
+        await clearAllBulkDraftsFromIDB();
+        const fresh = createEmptyBulkFormDraft();
+        bulkDrafts = [fresh];
+        activeBulkOpenId = fresh.id;
+        bulkLastSavedAt = 0;
+        renderBulkAccordionList();
+        updateBulkStickyBarAndFab();
+        updateBulkDraftMetaUI();
+        window.showToast(t('Semua draf berhasil dihapus.', 'All drafts cleared.'), 'success');
+    });
+};
+
+// --- STICKY ACTION BAR & FLOATING "+" BUTTON ---
+function updateBulkStickyBarAndFab() {
+    const isVisibleBulk = activeScreenId === 'screen-admin' && activeAdminTab === 'konten' && activeAdminContentSubTab === 'bulk';
+    const stickyBar = document.getElementById('bulk-sticky-action-bar');
+    const fab = document.getElementById('bulk-fab-add-btn');
+    const sumEl = document.getElementById('bulk-sticky-summary');
+    const pubBtn = document.getElementById('btn-bulk-publish-all');
+
+    if (stickyBar) stickyBar.classList.toggle('hidden', !isVisibleBulk);
+    if (fab) fab.classList.toggle('hidden', !isVisibleBulk || bulkRunning || bulkDrafts.length < 3 || bulkDrafts.length >= BULK_MAX_FORMS);
+
+    let readyN = 0;
+    let incompleteN = 0;
+    bulkDrafts.forEach(d => {
+        const ev = evaluateBulkFormStatus(d);
+        if (ev.ready) readyN++;
+        else incompleteN++;
+    });
+
+    if (sumEl) {
+        sumEl.textContent = t(`${readyN} siap, ${incompleteN} belum lengkap`, `${readyN} ready, ${incompleteN} incomplete`);
+    }
+    if (pubBtn) {
+        pubBtn.disabled = bulkRunning || readyN === 0;
+    }
+}
 
 window.setBulkPublishTarget = (target) => {
     bulkPublishTarget = target === 'pending' ? 'pending' : 'approved';
     document.getElementById('bulk-status-approved')?.classList.toggle('active', bulkPublishTarget === 'approved');
     document.getElementById('bulk-status-pending')?.classList.toggle('active', bulkPublishTarget === 'pending');
-    window.setBulkUploadStep(3);
 };
 
-function renderBulkPublishLogList() {
-    const cont = document.getElementById('bulk-publish-log-list');
-    if (!cont) return;
-    const targets = bulkRows.filter(r => r.selected && r.valid);
-    if (targets.length === 0) {
-        cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:12px;">Tidak ada baris valid yang terpilih.</p>`;
+// --- KONFIRMASI & ANTREAN UPLOAD MASSAL ---
+window.requestBulkPublishAll = () => {
+    if (!isAdmin || !adminModeActive || bulkRunning) return;
+    syncActiveOpenBulkDraftFromDOM();
+
+    const readyItems = [];
+    const incompleteItems = [];
+    bulkDrafts.forEach(d => {
+        const ev = evaluateBulkFormStatus(d);
+        if (ev.ready) {
+            d.incompleteHighlight = false;
+            readyItems.push(d);
+        } else {
+            incompleteItems.push(d);
+        }
+    });
+
+    if (readyItems.length === 0) {
+        window.showToast(t('Minimal 1 form harus siap sebelum diterbitkan.', 'At least 1 form must be ready before publishing.'), 'error');
         return;
     }
-    const statusMap = {
-        waiting: ['Menunggu', ''],
-        sending: ['Mengirim...', 'sending'],
-        success: ['Sukses', 'success'],
-        failed: ['Gagal', 'failed']
-    };
-    cont.innerHTML = targets.map(r => {
-        const [lbl, cls] = statusMap[r.pubStatus] || statusMap.waiting;
-        return `<div class="admin-badge-sheet-row">
-            <div class="admin-badge-row-text">
-                <div class="admin-badge-row-name">${escapeHtml(r.title)} (${escapeHtml(r.category)})</div>
-                <div class="admin-badge-row-status">@${escapeHtml(r.ownerName || 'Admin')}${r.pubError ? ' • ' + escapeHtml(r.pubError) : ''}</div>
-            </div>
-            <span class="bulk-status-chip ${cls}">${lbl}</span>
-        </div>`;
-    }).join('');
-}
+
+    if (incompleteItems.length > 0) {
+        incompleteItems.forEach(d => { d.incompleteHighlight = true; });
+        const firstBad = incompleteItems[0];
+        activeBulkOpenId = firstBad.id;
+        renderBulkAccordionList();
+        requestAnimationFrame(() => {
+            document.getElementById(`bulk-acc-card-${firstBad.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+        const msgEl = document.getElementById('dialog-bulk-incomplete-msg');
+        if (msgEl) {
+            msgEl.textContent = t(
+                `Terdapat ${readyItems.length} item siap dan ${incompleteItems.length} form yang masih belum lengkap. Lanjutkan menerbitkan item yang siap saja, atau perbaiki dulu?`,
+                `There are ${readyItems.length} ready items and ${incompleteItems.length} incomplete forms. Continue publishing only the ready items, or fix them first?`
+            );
+        }
+        window.openDialog('dialog-bulk-incomplete');
+        return;
+    }
+
+    window.showModalConfirm(
+        t(`Terbitkan ${readyItems.length} item sekarang?`, `Publish ${readyItems.length} items now?`),
+        () => runBulkMultiFormQueue(readyItems)
+    );
+};
+
+window.confirmBulkPublishReadyOnly = () => {
+    window.closeDialog('dialog-bulk-incomplete');
+    const readyItems = bulkDrafts.filter(d => evaluateBulkFormStatus(d).ready);
+    if (readyItems.length === 0) return;
+    window.showModalConfirm(
+        t(`Terbitkan ${readyItems.length} item yang siap sekarang?`, `Publish ${readyItems.length} ready items now?`),
+        () => runBulkMultiFormQueue(readyItems)
+    );
+};
 
 window.toggleBulkPause = () => {
     bulkPaused = !bulkPaused;
     const btn = document.getElementById('btn-bulk-pause');
-    if (btn) btn.textContent = bulkPaused ? 'Lanjut' : 'Jeda';
+    if (btn) btn.textContent = bulkPaused ? t('Lanjut', 'Resume') : t('Jeda', 'Pause');
 };
 
 window.cancelBulkPublish = () => {
     bulkCancelled = true;
     bulkPaused = false;
+    if (bulkActiveAbortCtrl) {
+        try { bulkActiveAbortCtrl.abort(); } catch {}
+    }
 };
 
-async function runBulkPublishQueue(rowsToRun, existingBatchId = null) {
-    if (!isAdmin || !adminModeActive || !currentUser || bulkRunning) return;
-    if (rowsToRun.length === 0) {
-        window.showToast('Tidak ada baris valid untuk diterbitkan.', 'error');
-        return;
+async function uploadSingleBulkFormDraft(d, batchId, targetNode, abortSignal) {
+    const isSrv = d.category === 'Server';
+    const ownerUid = d.ownerUid || currentUser.uid;
+    const ownerName = d.ownerName || currentUsername || 'Admin';
+
+    // 1. Proses Preview Image memakai alur upload yang sama dengan upload biasa (kompres 1280px q 0.8 + thumbnail 360px untuk daftar)
+    let finalImgUrl = (d.imgUrl || '').trim();
+    let heavyFullImgData = null;
+    if (d.imgBlob instanceof Blob) {
+        finalImgUrl = await uploadBinaryToFirebaseStorage(
+            d.imgBlob,
+            'previews',
+            d.imgName || 'preview.jpg',
+            null,
+            abortSignal
+        );
+        if (typeof finalImgUrl === 'string' && finalImgUrl.startsWith('data:image/') && finalImgUrl.length > 45000 && d.imgBlob.type !== 'image/gif') {
+            heavyFullImgData = finalImgUrl;
+            const thumbBlob = await compressImageForFreeTier(d.imgBlob, 360, 0.68);
+            finalImgUrl = await blobToDataUrlAsync(thumbBlob);
+        }
     }
+
+    // 2. Proses File Download (jika non-Server) memakai alur upload yang sama (retry otomatis 3x, baca dari memori Blob)
+    let finalFileUrl = isSrv ? '#' : (d.fileUrl || '').trim();
+    if (!isSrv && d.fileBlob instanceof Blob) {
+        finalFileUrl = await uploadBinaryToFirebaseStorage(
+            d.fileBlob,
+            'items',
+            d.fileName || 'item.bin',
+            null,
+            abortSignal
+        );
+    }
+
+    if (abortSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+
+    const cleanTitle = sanitizePlainText(isSrv ? d.serverName : d.title, 120);
+    const cleanDesc = sanitizePlainText(d.desc, 1500);
+    const newRef = push(ref(db, targetNode));
+    const itemId = newRef.key;
+
+    const itemData = {
+        title: cleanTitle,
+        category: d.category,
+        version: d.version || '0.15.10',
+        desc_id: cleanDesc,
+        url_img: finalImgUrl,
+        url_file: finalFileUrl,
+        uid: ownerUid,
+        username: ownerName,
+        createdAt: serverTimestamp(),
+        status: bulkPublishTarget === 'pending' ? 'pending' : 'approved',
+        batchId: batchId,
+        createdByAdmin: true,
+        linkStatus: 'active',
+        linkFailCount: 0,
+        stars: 0,
+        downloadCount: 0
+    };
+
+    if (isSrv) {
+        itemData.server_ip = (d.serverIp || '').trim();
+        itemData.server_port = String(d.serverPort || '19132').trim();
+        itemData.country = flagIcons[d.country] ? d.country : 'Indonesia';
+        const shortDesc = sanitizePlainText(d.serverShortDesc || '', 100);
+        if (shortDesc) itemData.desc_short = shortDesc;
+    } else {
+        const info = extractFileInfoFromUrlOrName(d.fileName || finalFileUrl);
+        const ext = normalizeFileExt(d.fileExt) || info.fileExt || 'zip';
+        itemData.fileExt = ext;
+        itemData.fileName = (d.fileName || info.fileName || `${cleanTitle.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80)}.${ext}`).slice(0, 140);
+    }
+
+    const writePatch = {};
+    const hasInlineFile = !isSrv && typeof itemData.url_file === 'string' && itemData.url_file.startsWith('data:');
+    if (hasInlineFile || heavyFullImgData) {
+        const filesNode = {
+            uid: ownerUid,
+            fileName: itemData.fileName || '',
+            fileExt: itemData.fileExt || '',
+            updatedAt: Date.now()
+        };
+        if (hasInlineFile) {
+            filesNode.fileData = itemData.url_file;
+            itemData.url_file = `file://items_files/${itemId}`;
+        }
+        if (heavyFullImgData) {
+            filesNode.imgData = heavyFullImgData;
+            itemData.hasFullImg = true;
+        }
+        writePatch[`items_files/${itemId}`] = filesNode;
+    }
+    writePatch[`${targetNode}/${itemId}`] = itemData;
+
+    await adminWrite(`Upload Massal (${cleanTitle})`, writePatch);
+    return { itemId, ownerUid };
+}
+
+async function runBulkMultiFormQueue(targets) {
+    if (!isAdmin || !adminModeActive || !currentUser || bulkRunning || targets.length === 0) return;
     bulkRunning = true;
     bulkPaused = false;
     bulkCancelled = false;
 
-    const batchId = existingBatchId || `bulk_${Date.now()}_${Math.floor(Math.random() * 9000 + 1000)}`;
+    const batchId = `bulk_${Date.now()}_${Math.floor(Math.random() * 9000 + 1000)}`;
     const targetNode = bulkPublishTarget === 'pending' ? 'items_pending' : 'items_public';
 
-    const startBtn = document.getElementById('btn-bulk-start');
-    const pauseBtn = document.getElementById('btn-bulk-pause');
-    const cancelBtn = document.getElementById('btn-bulk-cancel');
-    const retryBtn = document.getElementById('btn-bulk-retry-failed');
-    const progBox = document.getElementById('bulk-progress-box');
+    targets.forEach(d => { d.pubStatus = 'waiting'; d.pubError = ''; });
+    renderBulkAccordionList();
+    updateBulkStickyBarAndFab();
+
+    const progPanel = document.getElementById('bulk-progress-panel');
     const progTxt = document.getElementById('bulk-progress-text');
     const progPct = document.getElementById('bulk-progress-pct');
     const progFill = document.getElementById('bulk-progress-fill');
+    const pauseBtn = document.getElementById('btn-bulk-pause');
+    const cancelBtn = document.getElementById('btn-bulk-cancel');
+    const retryBtn = document.getElementById('btn-bulk-retry-failed');
 
-    if (startBtn) startBtn.disabled = true;
-    if (pauseBtn) { pauseBtn.classList.remove('hidden'); pauseBtn.textContent = 'Jeda'; }
+    if (progPanel) progPanel.classList.remove('hidden');
+    if (pauseBtn) { pauseBtn.classList.remove('hidden'); pauseBtn.textContent = t('Jeda', 'Pause'); }
     if (cancelBtn) cancelBtn.classList.remove('hidden');
     if (retryBtn) retryBtn.classList.add('hidden');
-    if (progBox) progBox.classList.remove('hidden');
 
+    const total = targets.length;
+    const succeededDraftIds = [];
     const createdItemIds = [];
     const uploaderSuccessCounts = {};
-    let doneCount = 0;
+    let processed = 0;
+    let failedCount = 0;
 
-    for (const row of rowsToRun) {
+    for (const d of targets) {
         while (bulkPaused && !bulkCancelled) {
             await new Promise(r => setTimeout(r, 200));
         }
-        if (bulkCancelled) break;
-
-        row.pubStatus = 'sending';
-        row.pubError = '';
-        renderBulkPublishLogList();
-
-        const isSrv = row.category === 'Server';
-        const ownerUid = row.ownerUid || currentUser.uid;
-        const ownerName = row.ownerName || currentUsername || 'Admin';
-        const newRef = push(ref(db, targetNode));
-        const itemData = {
-            title: sanitizePlainText(row.title, 120),
-            category: row.category,
-            version: row.version || '0.15.10',
-            desc_id: sanitizePlainText(row.desc, 1500),
-            url_img: row.previewUrl.trim(),
-            url_file: isSrv ? '#' : row.downloadUrl.trim(),
-            uid: ownerUid,
-            username: ownerName,
-            createdAt: serverTimestamp(),
-            status: bulkPublishTarget === 'pending' ? 'pending' : 'approved',
-            batchId: batchId,
-            linkStatus: 'active',
-            linkFailCount: 0,
-            stars: 0,
-            downloadCount: 0
-        };
-        if (isSrv) {
-            itemData.server_ip = row.ip.trim();
-            itemData.server_port = String(row.port || '19132').trim();
-            itemData.country = flagIcons[row.country] ? row.country : 'Indonesia';
-        } else {
-            const ext = normalizeFileExt(row.ext) || 'zip';
-            itemData.fileExt = ext;
-            itemData.fileName = `${itemData.title.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80)}.${ext}`;
+        if (bulkCancelled) {
+            d.pubStatus = 'idle';
+            patchBulkAccordionHeader(d.id);
+            continue;
         }
 
+        d.pubStatus = 'sending';
+        d.pubError = '';
+        patchBulkAccordionHeader(d.id);
+        if (progTxt) progTxt.textContent = t(`Mengunggah ${processed + 1} dari ${total}...`, `Uploading ${processed + 1} of ${total}...`);
+
+        bulkActiveAbortCtrl = new AbortController();
         try {
-            await adminWrite(`Upload Massal (${row.title})`, { [`${targetNode}/${newRef.key}`]: itemData });
-            row.pubStatus = 'success';
-            row.createdItemId = newRef.key;
-            createdItemIds.push(newRef.key);
-            uploaderSuccessCounts[ownerUid] = (uploaderSuccessCounts[ownerUid] || 0) + 1;
+            const res = await uploadSingleBulkFormDraft(d, batchId, targetNode, bulkActiveAbortCtrl.signal);
+            d.pubStatus = 'success';
+            createdItemIds.push(res.itemId);
+            succeededDraftIds.push(d.id);
+            uploaderSuccessCounts[res.ownerUid] = (uploaderSuccessCounts[res.ownerUid] || 0) + 1;
+            patchBulkAccordionHeader(d.id);
+            // Hapus langsung dari draf IndexedDB agar keberhasilan parsial terjaga
+            await deleteSingleBulkDraftFromIDB(d.id);
+            revokeBulkThumbUrl(d.id);
         } catch (err) {
-            row.pubStatus = 'failed';
-            row.pubError = err?.message || 'Gagal menulis item';
+            failedCount++;
+            d.pubStatus = 'failed';
+            d.pubError = getFriendlyUploadError(err);
+            patchBulkAccordionHeader(d.id);
+        } finally {
+            bulkActiveAbortCtrl = null;
         }
 
-        doneCount++;
-        const pct = Math.round((doneCount / rowsToRun.length) * 100);
-        if (progTxt) progTxt.textContent = `Memproses ${doneCount}/${rowsToRun.length}...`;
+        processed++;
+        const pct = Math.round((processed / total) * 100);
         if (progPct) progPct.textContent = `${pct}%`;
         if (progFill) progFill.style.width = `${pct}%`;
-        renderBulkPublishLogList();
-        await new Promise(r => setTimeout(r, 140));
+        await new Promise(r => setTimeout(r, 180));
     }
 
-    // Tambah approvedCount & itemCount uploader tujuan bila target Disetujui (Publik)
+    // Update approvedCount & itemCount uploader tujuan bila status Langsung publik
     if (bulkPublishTarget === 'approved' && Object.keys(uploaderSuccessCounts).length > 0) {
         const profPatch = {};
         for (const [uid, inc] of Object.entries(uploaderSuccessCounts)) {
@@ -12473,58 +13177,78 @@ async function runBulkPublishQueue(rowsToRun, existingBatchId = null) {
         }
     }
 
-    // Catat batch ke auditLogs untuk riwayat & rollback
+    // Catat 1 entri auditLogs per batch
     if (createdItemIds.length > 0) {
         const logKey = push(ref(db, 'auditLogs')).key;
         await adminWrite('Catat Audit Batch Upload Massal', {
             [`auditLogs/${logKey}`]: {
                 adminUid: currentUser.uid,
                 adminName: currentUsername || 'Admin',
-                targetUid: bulkTargetOwner.uid || currentUser.uid,
+                targetUid: bulkApplyDefaults.ownerUid || currentUser.uid,
                 action: 'bulk_upload',
                 batchId,
                 targetNode,
+                successCount: createdItemIds.length,
+                failedCount,
                 itemIds: createdItemIds,
                 uploaderCounts: uploaderSuccessCounts,
                 rolledBack: false,
-                details: `${createdItemIds.length} item (${targetNode})`,
+                details: `${createdItemIds.length} sukses, ${failedCount} gagal (${targetNode})`,
                 at: serverTimestamp()
             }
         }).catch(() => {});
     }
 
+    // Hapus form yang sukses dari daftar draf aktif; form yang gagal tetap ada sebagai draf!
+    if (succeededDraftIds.length > 0) {
+        const doneSet = new Set(succeededDraftIds);
+        bulkDrafts = bulkDrafts.filter(d => !doneSet.has(d.id));
+    }
+    if (bulkDrafts.length === 0) {
+        const fresh = createEmptyBulkFormDraft();
+        bulkDrafts = [fresh];
+        activeBulkOpenId = fresh.id;
+    } else if (!bulkDrafts.some(d => d.id === activeBulkOpenId)) {
+        activeBulkOpenId = bulkDrafts[0].id;
+    }
+
     bulkRunning = false;
-    if (startBtn) startBtn.disabled = false;
     if (pauseBtn) pauseBtn.classList.add('hidden');
     if (cancelBtn) cancelBtn.classList.add('hidden');
 
-    const failedRows = bulkRows.filter(r => r.selected && r.valid && r.pubStatus === 'failed');
-    if (retryBtn) retryBtn.classList.toggle('hidden', failedRows.length === 0);
+    const remainingFailed = bulkDrafts.filter(d => d.pubStatus === 'failed');
+    if (retryBtn) retryBtn.classList.toggle('hidden', remainingFailed.length === 0);
+    if (progPanel && remainingFailed.length === 0) {
+        setTimeout(() => { if (!bulkRunning) progPanel.classList.add('hidden'); }, 1500);
+    }
+
+    await saveAllBulkDraftsToIDBNow();
+    renderBulkAccordionList();
+    updateBulkStickyBarAndFab();
 
     window.showToast(
         bulkCancelled
-            ? `Batch dijeda/dibatalkan (${createdItemIds.length} item berhasil disimpan).`
-            : `Upload massal selesai: ${createdItemIds.length} sukses, ${failedRows.length} gagal.`,
-        failedRows.length > 0 ? 'error' : 'success'
+            ? t(`Upload massal dihentikan (${createdItemIds.length} sukses disimpan).`, `Bulk upload stopped (${createdItemIds.length} published).`)
+            : t(`Selesai: ${createdItemIds.length} sukses, ${remainingFailed.length} gagal.`, `Done: ${createdItemIds.length} succeeded, ${remainingFailed.length} failed.`),
+        remainingFailed.length > 0 ? 'error' : 'success'
     );
 }
 
-window.startBulkPublish = () => {
-    revalidateAllBulkRows();
-    const targets = bulkRows.filter(r => r.selected && r.valid && r.pubStatus !== 'success');
-    runBulkPublishQueue(targets);
-};
-
 window.retryBulkFailed = () => {
-    const failed = bulkRows.filter(r => r.selected && r.valid && r.pubStatus === 'failed');
-    runBulkPublishQueue(failed);
+    const failed = bulkDrafts.filter(d => d.pubStatus === 'failed' && evaluateBulkFormStatus(d).ready);
+    if (failed.length === 0) {
+        window.showToast(t('Tidak ada item gagal yang siap dicoba ulang.', 'No failed ready items to retry.'), 'info');
+        return;
+    }
+    runBulkMultiFormQueue(failed);
 };
 
+// --- RIWAYAT UPLOAD MASSAL & BATALKAN BATCH (ROLLBACK) ---
 window.loadBulkUploadHistory = async () => {
     if (!isAdmin || !adminModeActive) return;
     const cont = document.getElementById('admin-bulk-history-list');
     if (!cont) return;
-    cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:12px;">Memuat riwayat batch...</p>`;
+    cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:12px;">${t('Memuat riwayat batch...', 'Loading batch history...')}</p>`;
     try {
         const snap = await get(query(ref(db, 'auditLogs'), orderByChild('action'), equalTo('bulk_upload')));
         const batches = [];
@@ -12536,15 +13260,15 @@ window.loadBulkUploadHistory = async () => {
         }
         batches.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
         if (batches.length === 0) {
-            cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:14px;">Belum ada riwayat upload massal.</p>`;
+            cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:14px;">${t('Belum ada riwayat upload massal.', 'No bulk upload history yet.')}</p>`;
             return;
         }
         cont.innerHTML = batches.map(b => {
-            const count = Array.isArray(b.itemIds) ? b.itemIds.length : 0;
+            const count = Array.isArray(b.itemIds) ? b.itemIds.length : (Number(b.successCount) || 0);
             const isRolled = !!b.rolledBack;
             const actionBtn = isRolled
-                ? `<span class="card-meta" style="margin:0;">Dibatalkan</span>`
-                : `<button type="button" class="btn btn-danger" style="width:auto; padding:6px 10px; font-size:11px; min-height:36px;" onclick="window.rollbackBulkBatch('${b.logId}', '${escapeHtml(b.batchId)}')">Batalkan Batch</button>`;
+                ? `<span class="card-meta" style="margin:0;">${t('Dibatalkan', 'Rolled back')}</span>`
+                : `<button type="button" class="btn btn-danger" style="width:auto; padding:6px 10px; font-size:11px; min-height:36px;" onclick="window.rollbackBulkBatch('${b.logId}', '${escapeHtml(b.batchId)}')">${t('Batalkan Batch', 'Rollback Batch')}</button>`;
             return `<div class="admin-user-row">
                 <div class="admin-user-row-info">
                     <div class="admin-user-row-top">
@@ -12552,62 +13276,65 @@ window.loadBulkUploadHistory = async () => {
                     </div>
                     <div class="admin-user-row-meta">
                         <span>${escapeHtml(b.details || `${count} item`)}</span>
-                        <span>Oleh: ${escapeHtml(b.adminName || 'Admin')}</span>
+                        <span>${t('Oleh: ', 'By: ')}${escapeHtml(b.adminName || 'Admin')}</span>
                         <span>${formatDate(b.at)}</span>
                     </div>
                 </div>
                 ${actionBtn}
             </div>`;
         }).join('');
-    } catch (err) {
-        cont.innerHTML = `<p style="text-align:center; color:var(--danger); font-size:12px;">Gagal memuat riwayat batch.</p>`;
+    } catch {
+        cont.innerHTML = `<p style="text-align:center; color:var(--danger); font-size:12px;">${t('Gagal memuat riwayat batch.', 'Failed loading batch history.')}</p>`;
     }
 };
 
 window.rollbackBulkBatch = (logId, batchId) => {
     if (!isAdmin || !adminModeActive) return;
-    window.showModalConfirm(`Batalkan dan hapus semua item dalam batch "${batchId}" serta koreksi approvedCount?`, async () => {
-        TopLoader.start();
-        try {
-            const logSnap = await get(ref(db, `auditLogs/${logId}`));
-            if (!logSnap.exists()) return;
-            const b = logSnap.val();
-            if (b.rolledBack) {
-                window.showToast('Batch ini sudah pernah dibatalkan.', 'info');
-                return;
-            }
-            const node = b.targetNode === 'items_pending' ? 'items_pending' : 'items_public';
-            const ids = Array.isArray(b.itemIds) ? b.itemIds : [];
-            const delPatch = {};
-            ids.forEach(iid => {
-                delPatch[`${node}/${iid}`] = null;
-                delPatch[`items_files/${iid}`] = null;
-            });
-            delPatch[`auditLogs/${logId}/rolledBack`] = true;
-
-            if (node === 'items_public' && b.uploaderCounts && typeof b.uploaderCounts === 'object') {
-                for (const [uid, dec] of Object.entries(b.uploaderCounts)) {
-                    try {
-                        const pSnap = await get(ref(db, `profiles/${uid}`));
-                        if (pSnap.exists()) {
-                            const pv = pSnap.val() || {};
-                            delPatch[`profiles/${uid}/approvedCount`] = Math.max(0, (Number(pv.approvedCount) || 0) - (Number(dec) || 0));
-                            delPatch[`profiles/${uid}/itemCount`] = Math.max(0, (Number(pv.itemCount) || 0) - (Number(dec) || 0));
-                        }
-                    } catch {}
+    window.showModalConfirm(
+        t(`Batalkan dan hapus semua item dalam batch "${batchId}" serta koreksi approvedCount?`, `Rollback and delete all items in batch "${batchId}" and correct approvedCount?`),
+        async () => {
+            TopLoader.start();
+            try {
+                const logSnap = await get(ref(db, `auditLogs/${logId}`));
+                if (!logSnap.exists()) return;
+                const b = logSnap.val();
+                if (b.rolledBack) {
+                    window.showToast(t('Batch ini sudah pernah dibatalkan.', 'Batch was already rolled back.'), 'info');
+                    return;
                 }
-            }
+                const node = b.targetNode === 'items_pending' ? 'items_pending' : 'items_public';
+                const ids = Array.isArray(b.itemIds) ? b.itemIds : [];
+                const delPatch = {};
+                ids.forEach(iid => {
+                    delPatch[`${node}/${iid}`] = null;
+                    delPatch[`items_files/${iid}`] = null;
+                });
+                delPatch[`auditLogs/${logId}/rolledBack`] = true;
 
-            await adminWrite(`Batalkan Batch ${batchId}`, delPatch);
-            await writeAuditLog('bulk_rollback', batchId, `Hapus ${ids.length} item dari ${node}`);
-            window.showToast(`Batch ${batchId} berhasil dibatalkan (${ids.length} item dihapus).`, 'success');
-            window.loadBulkUploadHistory();
-        } catch (err) {
-            window.showModalAlert(err?.isAdminWriteError ? err.message : 'Gagal membatalkan batch.');
-        } finally {
-            TopLoader.done();
+                if (node === 'items_public' && b.uploaderCounts && typeof b.uploaderCounts === 'object') {
+                    for (const [uid, dec] of Object.entries(b.uploaderCounts)) {
+                        try {
+                            const pSnap = await get(ref(db, `profiles/${uid}`));
+                            if (pSnap.exists()) {
+                                const pv = pSnap.val() || {};
+                                delPatch[`profiles/${uid}/approvedCount`] = Math.max(0, (Number(pv.approvedCount) || 0) - (Number(dec) || 0));
+                                delPatch[`profiles/${uid}/itemCount`] = Math.max(0, (Number(pv.itemCount) || 0) - (Number(dec) || 0));
+                            }
+                        } catch {}
+                    }
+                }
+
+                await adminWrite(`Batalkan Batch ${batchId}`, delPatch);
+                await writeAuditLog('bulk_rollback', batchId, `Hapus ${ids.length} item dari ${node}`);
+                window.showToast(t(`Batch ${batchId} berhasil dibatalkan (${ids.length} item dihapus).`, `Batch ${batchId} rolled back (${ids.length} items removed).`), 'success');
+                window.loadBulkUploadHistory();
+            } catch (err) {
+                window.showModalAlert(err?.isAdminWriteError ? err.message : t('Gagal membatalkan batch.', 'Failed to rollback batch.'));
+            } finally {
+                TopLoader.done();
+            }
         }
-    });
+    );
 };
 
 // Jalankan inisialisasi auth & UI setelah seluruh modul selesai dideklarasikan (bebas TDZ)
