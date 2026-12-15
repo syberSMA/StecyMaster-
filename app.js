@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, sendPasswordResetEmail, sendEmailVerification, GoogleAuthProvider, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { getDatabase, ref, onValue, onChildAdded, onChildChanged, onChildRemoved, off, set, get, update, remove, push, runTransaction, serverTimestamp, query, orderByChild, limitToLast } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+import { getDatabase, ref, onValue, onChildAdded, onChildChanged, onChildRemoved, off, set, get, update, remove, push, runTransaction, serverTimestamp, query, orderByChild, limitToLast, endBefore, equalTo } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
 import { staticItems } from "./data-static.js";
 import {
   TEMP_HOST_BLOCKLIST,
@@ -1100,7 +1100,7 @@ const uiTranslations = {
         "edit_item": "Edit Item", "edit_category_lbl": "Kategori:", "edit_title_lbl": "Judul / Nama Item:", "edit_desc_lbl": "Deskripsi Item:",
         "edit_server_ip_lbl": "IP Server*:", "edit_server_port_lbl": "Port*:", "edit_server_short_lbl": "Deskripsi Singkat Server (Maks 100 kar):",
         "edit_img_url": "URL Gambar Preview:", "edit_file_url": "URL File Download:", "edit_file_name_lbl": "Nama File Asli:", "edit_file_ext_lbl": "Ekstensi:",
-        "save_update": "Simpan Perubahan", "btn_pick_file": "Pilih File", "btn_replace": "Ganti", "btn_remove": "Hapus", "btn_close": "Tutup", "btn_open_picker": "Buka Pemilih File",
+        "save_update": "Simpan Perubahan", "btn_pick_file": "Pilih File", "btn_replace": "Ganti", "btn_remove": "Hapus", "btn_close": "Tutup", "btn_open_picker": "Buka Pemilih File", "btn_repick": "Pilih Ulang", "btn_use_url": "Gunakan Link URL",
         "loading_sys": "Memuat sistem...", "error_title": "Terjadi Kesalahan", "error_msg": "Gagal memuat akun, coba lagi.", "try_again": "Coba Lagi",
         "select_option": "Pilih Opsi", "by": "Oleh:", "description": "Deskripsi", "comments": "Komentar", "comment_placeholder": "Tulis komentar...", "send_comment": "Kirim",
         "login_comment_prompt": "Silakan masuk untuk memberikan komentar.", "loading_comments": "Memuat...", "nav_admin": "Panel Admin", "mode_admin": "Mode Admin",
@@ -1123,7 +1123,7 @@ const uiTranslations = {
         "edit_item": "Edit Item", "edit_category_lbl": "Category:", "edit_title_lbl": "Item Title / Name:", "edit_desc_lbl": "Item Description:",
         "edit_server_ip_lbl": "Server IP*:", "edit_server_port_lbl": "Port*:", "edit_server_short_lbl": "Short Server Description (Max 100 chars):",
         "edit_img_url": "Preview Image URL:", "edit_file_url": "Download File URL:", "edit_file_name_lbl": "Original File Name:", "edit_file_ext_lbl": "Extension:",
-        "save_update": "Save Changes", "btn_pick_file": "Choose File", "btn_replace": "Replace", "btn_remove": "Remove", "btn_close": "Close", "btn_open_picker": "Open File Picker",
+        "save_update": "Save Changes", "btn_pick_file": "Choose File", "btn_replace": "Replace", "btn_remove": "Remove", "btn_close": "Close", "btn_open_picker": "Open File Picker", "btn_repick": "Re-select", "btn_use_url": "Use Download Link",
         "loading_sys": "Loading system...", "error_title": "An Error Occurred", "error_msg": "Failed to load account, try again.", "try_again": "Try Again",
         "select_option": "Select Option", "by": "By:", "description": "Description", "comments": "Comments", "comment_placeholder": "Write a comment...", "send_comment": "Send",
         "login_comment_prompt": "Please login to comment.", "loading_comments": "Loading...", "nav_admin": "Admin Panel", "mode_admin": "Admin Mode",
@@ -1140,6 +1140,8 @@ const uiTranslations = {
         "review_queue": "Review Queue", "no_queue": "No queue.", "btn_download": "Download", "wa_channel": "WhatsApp Channel", "lang_title": "Language", "theme_title": "Color Mode", "copy_ip": "Copy IP", "updating": "Updating...", "lbl_file_ext": "Original File Extension*"
     }
 };
+
+function t(idText, enText) { return currentLang === 'en' ? enText : idText; }
 
 window.applyTranslation = () => {
     const dict = uiTranslations[currentLang];
@@ -2277,18 +2279,24 @@ window.handleDownload = async (url, itemId, event) => {
         || (typeof window !== 'undefined' && window.event && window.event.currentTarget)
         || document.getElementById('detail-download-btn');
 
-    if (isBlobRefUrl(url)) {
-        const blobItemId = url.trim().replace('blob://item_blobs/', '');
+    if (isStoredFileRefUrl(url)) {
+        const isNewStore = isItemsFilesRefUrl(url);
+        const refId = url.trim().replace('file://items_files/', '').replace('blob://item_blobs/', '');
+        const primaryPath = isNewStore ? `items_files/${refId}/fileData` : `item_blobs/${refId}/fileData`;
+        const fallbackPath = isNewStore ? `item_blobs/${refId}/fileData` : `items_files/${refId}/fileData`;
         TopLoader.start();
         try {
-            const bSnap = await get(ref(db, `item_blobs/${blobItemId}/fileData`));
+            let bSnap = await get(ref(db, primaryPath));
             if (!bSnap.exists() || !bSnap.val()) {
-                window.showModalAlert(currentLang === 'id' ? 'Data file tidak ditemukan.' : 'File data not found.');
+                bSnap = await get(ref(db, fallbackPath));
+            }
+            if (!bSnap.exists() || !bSnap.val()) {
+                window.showModalAlert(t('Data file tidak ditemukan.', 'File data not found.'));
                 return;
             }
             url = String(bSnap.val());
         } catch (bErr) {
-            window.showModalAlert(currentLang === 'id' ? 'Gagal memuat file dari database.' : 'Failed to load file from database.');
+            window.showModalAlert(t('Gagal memuat file dari database.', 'Failed to load file from database.'));
             return;
         } finally {
             TopLoader.done();
@@ -2426,7 +2434,9 @@ window.switchScreen = (id) => {
     if (id !== 'screen-home') {
         stopBannerAutoSlide();
     }
+    syncServerPollingLifecycle();
     if (id !== 'screen-detail-container') {
+        if (detailItemLiveRef) { try { off(detailItemLiveRef); } catch {} detailItemLiveRef = null; }
         document.getElementById('screen-detail-container')?.classList.remove('active');
         if (currentCommentRef) { try { off(currentCommentRef); } catch {} currentCommentRef = null; }
         currentDetailItemId = null;
@@ -2916,6 +2926,123 @@ window.saveBadgePerksConfig = async () => {
         setButtonLoading(btn, false);
     }
 };
+let uploadLimitsConfig = {
+    maxFileMB: 5,
+    maxImageMB: 5,
+    maxServerBannerMB: 8
+};
+
+window.saveUploadLimitsConfig = async () => {
+    if (!isAdmin || !adminModeActive) return;
+    const maxFileMB = parseInt(document.getElementById('limit-max-file-mb')?.value || '5', 10);
+    const maxImageMB = parseInt(document.getElementById('limit-max-img-mb')?.value || '5', 10);
+    if (!Number.isFinite(maxFileMB) || maxFileMB < 1 || maxFileMB > 20 || !Number.isFinite(maxImageMB) || maxImageMB < 1 || maxImageMB > 20) {
+        window.showModalAlert(t('Batas ukuran file drop harus antara 1 sampai 20 MB.', 'Drop file size limits must be between 1 and 20 MB.'));
+        return;
+    }
+    const next = { maxFileMB, maxImageMB, maxServerBannerMB: uploadLimitsConfig.maxServerBannerMB || 8 };
+    const btn = document.getElementById('btn-save-upload-limits');
+    setButtonLoading(btn, true, t('Menyimpan...', 'Saving...'));
+    try {
+        await adminWrite('Simpan Batas Upload (config/uploadLimits)', { 'config/uploadLimits': next });
+        uploadLimitsConfig = next;
+        window.showToast(t('Batas ukuran drop file disimpan!', 'Upload drop limits saved!'), 'success');
+    } catch (err) {
+        window.showModalAlert(err?.isAdminWriteError ? err.message : t('Gagal menyimpan batas upload.', 'Failed to save upload limits.'));
+    } finally {
+        setButtonLoading(btn, false);
+    }
+};
+
+const inFlightProfileFetches = new Set();
+let ownProfileListenerRef = null;
+let ownProfileListenerUid = null;
+let adminProfilesListenerRef = null;
+let adminProfilesListenerBound = false;
+
+function ensureCreatorProfileLoaded(uid) {
+    const cleanUid = String(uid || '').trim();
+    if (!cleanUid || cleanUid === 'system' || cleanUid === 'deleted_user') return;
+    if (allProfilesMap[cleanUid] || inFlightProfileFetches.has(cleanUid)) return;
+    inFlightProfileFetches.add(cleanUid);
+    get(ref(db, `profiles/${cleanUid}`)).then((snap) => {
+        if (snap.exists() && snap.val()) {
+            const p = snap.val();
+            allProfilesMap[cleanUid] = p;
+            globalProfilesCache[cleanUid] = p;
+            enqueueRealtimeDomOp(`creator_${cleanUid}`, () => patchVisibleCreatorChips(cleanUid));
+        }
+    }).catch(() => {}).finally(() => {
+        inFlightProfileFetches.delete(cleanUid);
+    });
+}
+
+function patchVisibleCreatorChips(uid) {
+    const sel = `.creator-chip[data-creator-uid="${CSS.escape(String(uid))}"]`;
+    const nodes = document.querySelectorAll(sel);
+    if (nodes.length === 0) return;
+    const info = resolveCreatorInfo(uid, '');
+    nodes.forEach(chip => {
+        const img = chip.querySelector('.creator-chip-avatar');
+        const nm = chip.querySelector('.creator-chip-name');
+        let bdg = chip.querySelector('.creator-chip-badges');
+        if (img && info.avatar) img.src = info.avatar;
+        if (nm && info.name) nm.textContent = info.name;
+        if (info.badgesHtml) {
+            if (!bdg) {
+                bdg = document.createElement('span');
+                bdg.className = 'creator-chip-badges';
+                chip.appendChild(bdg);
+            }
+            bdg.innerHTML = info.badgesHtml;
+        }
+    });
+}
+
+function bindOwnProfileRealtimeListener(uid) {
+    if (!uid) return;
+    if (ownProfileListenerUid === uid && ownProfileListenerRef) return;
+    if (ownProfileListenerRef) {
+        try { off(ownProfileListenerRef); } catch {}
+    }
+    ownProfileListenerUid = uid;
+    ownProfileListenerRef = ref(db, `profiles/${uid}`);
+    onValue(ownProfileListenerRef, (snap) => {
+        if (snap.exists() && snap.val()) {
+            allProfilesMap[uid] = snap.val();
+            globalProfilesCache[uid] = snap.val();
+            updateCurrentUserProfileDisplay(snap.val());
+        }
+    }, (err) => console.warn('[ownProfile]', err));
+}
+
+function detachOwnProfileListener() {
+    if (ownProfileListenerRef) {
+        try { off(ownProfileListenerRef); } catch {}
+        ownProfileListenerRef = null;
+    }
+    ownProfileListenerUid = null;
+}
+
+function loadAdminProfilesOnDemand() {
+    if (!isAdmin || !adminModeActive || adminProfilesListenerBound) return;
+    adminProfilesListenerBound = true;
+    adminProfilesListenerRef = ref(db, 'profiles');
+    onValue(adminProfilesListenerRef, (pSnap) => {
+        allProfilesMap = pSnap.exists() ? pSnap.val() : {};
+        globalProfilesCache = { ...allProfilesMap };
+        updateAdminStatsUI();
+        renderAdminUsersList();
+        if (document.getElementById('admin-badge-sheet-overlay')?.classList.contains('active')) {
+            const tUid = document.getElementById('admin-badge-target-uid')?.value;
+            if (tUid) renderAdminBadgesSheetBody(tUid);
+        }
+    }, (err) => {
+        adminProfilesListenerBound = false;
+        console.warn('[adminProfiles]', err);
+    });
+}
+
 let adminUserSearchQuery = '';
 let adminUserSortMode = 'newest';
 let adminUserFilterMode = 'all';
@@ -3205,10 +3332,15 @@ function resolveCreatorInfo(uid, fallbackName) {
 
 // Komponen bersama 1: CreatorChip ringkas untuk card list (Mod, Texture, Map, Launcher, Plugin, MCPE/Craftman)
 function renderCreatorChip(uid, fallbackName) {
+    const cleanUid = String(uid || '').trim();
+    if (cleanUid && cleanUid !== 'system' && cleanUid !== 'deleted_user' && !allProfilesMap[cleanUid]) {
+        ensureCreatorProfileLoaded(cleanUid);
+    }
     const info = resolveCreatorInfo(uid, fallbackName);
-    return `<div class="creator-chip">
+    const displayName = (cleanUid && !allProfilesMap[cleanUid] && fallbackName) ? fallbackName : info.name;
+    return `<div class="creator-chip" data-creator-uid="${escapeHtml(cleanUid)}">
         <img src="${info.avatar}" alt="" class="creator-chip-avatar" loading="lazy" decoding="async" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER">
-        <span class="creator-chip-name">${escapeHtml(info.name)}</span>
+        <span class="creator-chip-name">${escapeHtml(displayName)}</span>
         ${info.badgesHtml ? `<span class="creator-chip-badges">${info.badgesHtml}</span>` : ''}
     </div>`;
 }
@@ -5070,6 +5202,7 @@ window.customLogout = () => {
     window.closeAllDrawers();
     window.showModalConfirm(currentLang === 'id' ? "Keluar dari Akun?" : "Logout from Account?", () => {
         clearLastUserSnapshot();
+        detachOwnProfileListener();
         detachNotificationListener();
         detachAdminListeners();
         signOut(auth).then(() => {
@@ -5261,30 +5394,38 @@ async function loadUserProfileWithRetry(user, attempt = 0) {
     if (!user || !currentUser || currentUser.uid !== user.uid) return;
     clearTimeout(profileRetryTimer);
     try {
-        // 1. Cek apakah akun sedang diblokir (banned)
-        try {
-            const banSnap = await get(ref(db, `banned/${user.uid}`));
-            if (banSnap.exists()) {
-                const bVal = banSnap.val() || {};
-                const until = Number(bVal.until) || 0;
-                if (until === 0 || until > Date.now()) {
-                    const rEl = document.getElementById('banned-reason-text');
-                    const uEl = document.getElementById('banned-until-text');
-                    if (rEl) rEl.textContent = 'Alasan: ' + (bVal.reason || 'Melanggar aturan komunitas.');
-                    if (uEl) uEl.textContent = until === 0 ? 'Durasi: Permanen' : ('Berakhir pada: ' + formatDate(until));
-                    clearLastUserSnapshot();
-                    await signOut(auth);
-                    resolveAuthReadyOnce(null);
-                    window.switchScreen('screen-banned');
-                    hideSplashScreen();
-                    return;
-                }
-            }
-        } catch {}
+        // Baca banned, profiles/{uid}, dan admins/{uid} secara PARALEL untuk boot sesi super cepat
+        const [banRes, profRes, admRes] = await Promise.allSettled([
+            get(ref(db, `banned/${user.uid}`)),
+            get(ref(db, `profiles/${user.uid}`)),
+            get(ref(db, `admins/${user.uid}`))
+        ]);
 
+        if (banRes.status === 'fulfilled' && banRes.value.exists()) {
+            const bVal = banRes.value.val() || {};
+            const until = Number(bVal.until) || 0;
+            if (until === 0 || until > Date.now()) {
+                const rEl = document.getElementById('banned-reason-text');
+                const uEl = document.getElementById('banned-until-text');
+                if (rEl) rEl.textContent = t('Alasan: ', 'Reason: ') + (bVal.reason || t('Melanggar aturan komunitas.', 'Community guideline violation.'));
+                if (uEl) uEl.textContent = until === 0 ? t('Durasi: Permanen', 'Duration: Permanent') : (t('Berakhir pada: ', 'Ends at: ') + formatDate(until));
+                clearLastUserSnapshot();
+                await signOut(auth);
+                resolveAuthReadyOnce(null);
+                window.switchScreen('screen-banned');
+                hideSplashScreen();
+                return;
+            }
+        }
+        if (admRes.status === 'fulfilled') {
+            isAdmin = admRes.value.exists() && admRes.value.val() === true;
+            if (isAdmin) allAdminsMap[user.uid] = true;
+        }
+        if (profRes.status === 'rejected') throw profRes.reason;
+        const pSnap = profRes.value;
         const googleIntent = sessionStorage.getItem('stecy_google_intent') || '';
         const isGoogleUser = Array.isArray(user.providerData) && user.providerData.some(p => p.providerId === 'google.com');
-        const pSnap = await get(ref(db, `profiles/${user.uid}`));
+        bindOwnProfileRealtimeListener(user.uid);
 
         if (pSnap.exists() && pSnap.val().username) {
             sessionStorage.removeItem('stecy_google_intent');
@@ -5983,6 +6124,12 @@ window.setCategoryFilter = (category, btnElement) => {
     const cont = document.getElementById('public-items-container');
     if (cont && globalAllItems.length === 0) renderCatalogSkeletons();
     renderItemsToUI(true);
+    if (String(category || '').toLowerCase() === 'artikel') {
+        loadArticlesAndCoversOnce();
+    } else {
+        fetchCategoryItemsOnDemand(category);
+    }
+    syncServerPollingLifecycle();
     requestAnimationFrame(() => {
         TopLoader.done();
     });
@@ -6028,12 +6175,18 @@ const OFFICIAL_ITEM_CATEGORIES_LOWER = new Set([
 function isBlobRefUrl(rawUrl) {
     return typeof rawUrl === 'string' && /^blob:\/\/item_blobs\/[a-zA-Z0-9_-]+$/.test(rawUrl.trim());
 }
+function isItemsFilesRefUrl(rawUrl) {
+    return typeof rawUrl === 'string' && /^file:\/\/items_files\/[a-zA-Z0-9_-]+$/.test(rawUrl.trim());
+}
+function isStoredFileRefUrl(rawUrl) {
+    return isBlobRefUrl(rawUrl) || isItemsFilesRefUrl(rawUrl);
+}
 
 function isValidDownloadUrl(rawUrl) {
     if (typeof rawUrl !== 'string') return false;
     const s = rawUrl.trim();
     if (!s || s === '#' || s.toLowerCase() === 'undefined' || s.toLowerCase() === 'null') return false;
-    if (isBlobRefUrl(s)) return true;
+    if (isStoredFileRefUrl(s)) return true;
     if (s.startsWith('data:') && s.includes(';base64,') && s.length > 32) return true;
     try {
         const u = new URL(s);
@@ -6150,7 +6303,7 @@ function hydrateCatalogFromCache() {
 
 function saveCatalogCache(items) {
     try {
-        const compact = (items || []).slice(0, 60).map(it => ({
+        const compact = (items || []).slice(0, 25).map(it => ({
             id: it.id,
             source: it.source || 'firebase',
             title: it.title,
@@ -6158,8 +6311,8 @@ function saveCatalogCache(items) {
             version: it.version || '',
             desc_id: it.desc_id || '',
             desc_short: it.desc_short || '',
-            url_img: (typeof it.url_img === 'string' && it.url_img.length < 300) ? it.url_img : '',
-            url_file: (typeof it.url_file === 'string' && !it.url_file.startsWith('data:') && it.url_file.length < 400) ? it.url_file : (isBlobRefUrl(it.url_file) ? it.url_file : ''),
+            url_img: (typeof it.url_img === 'string' && it.url_img.length < 32000) ? it.url_img : '',
+            url_file: (typeof it.url_file === 'string' && !it.url_file.startsWith('data:') && it.url_file.length < 400) ? it.url_file : (isStoredFileRefUrl(it.url_file) ? it.url_file : ''),
             server_ip: it.server_ip || '',
             server_port: it.server_port || '',
             country: it.country || '',
@@ -6221,21 +6374,26 @@ function rebuildAllItems(persistCache = true) {
 }
 
 let profilesListenerBound = false;
-function startProfilesRealtimeListener() {
+async function startProfilesRealtimeListener() {
   if (profilesListenerBound) return;
   profilesListenerBound = true;
-  onValue(ref(db, 'admins'), (aSnap) => {
-    allAdminsMap = aSnap.exists() ? aSnap.val() : {};
+  // Muat admins + config secara PARALEL sekali via get() (bukan listener permanen penuh)
+  const [admRes, tiersRes, perksRes, limitsRes] = await Promise.allSettled([
+    get(ref(db, 'admins')),
+    get(ref(db, 'config/badgeTiers')),
+    get(ref(db, 'config/badgePerks')),
+    get(ref(db, 'config/uploadLimits'))
+  ]);
+
+  if (admRes.status === 'fulfilled' && admRes.value.exists()) {
+    allAdminsMap = admRes.value.val() || {};
     if (currentUser) {
       isAdmin = isUidAdmin(currentUser.uid);
       updateHeaderAuthUI();
-      if (allProfilesMap[currentUser.uid]) updateCurrentUserProfileDisplay(allProfilesMap[currentUser.uid]);
     }
-    updateAdminStatsUI();
-    if (isAdmin && adminModeActive) renderAdminUsersList();
-  }, (err) => console.warn('[admins]', err));
-  onValue(ref(db, 'config/badgeTiers'), (cSnap) => {
-    const val = cSnap.exists() ? cSnap.val() : null;
+  }
+  if (tiersRes.status === 'fulfilled' && tiersRes.value.exists()) {
+    const val = tiersRes.value.val();
     if (val && typeof val === 'object') {
       badgeTierConfig = {
         tier1: Number(val.tier1) || 11,
@@ -6243,12 +6401,9 @@ function startProfilesRealtimeListener() {
         tier3: Number(val.tier3) || 30
       };
     }
-    if (currentUser && allProfilesMap[currentUser.uid]) {
-      renderCreatorJourneyAndCollection(allProfilesMap[currentUser.uid]);
-    }
-  }, (err) => console.warn('[config/badgeTiers]', err));
-  onValue(ref(db, 'config/badgePerks'), (pkSnap) => {
-    const val = pkSnap.exists() ? pkSnap.val() : null;
+  }
+  if (perksRes.status === 'fulfilled' && perksRes.value.exists()) {
+    const val = perksRes.value.val();
     if (val && typeof val === 'object') {
       badgePerksConfig = {
         baseCommentLimit: Number(val.baseCommentLimit) || 160,
@@ -6261,50 +6416,35 @@ function startProfilesRealtimeListener() {
         tier3MaxPinned: Number(val.tier3MaxPinned) || 3
       };
     }
-    const syncField = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = String(v); };
-    syncField('perk-base-comment', badgePerksConfig.baseCommentLimit);
-    syncField('perk-t1-comment', badgePerksConfig.tier1CommentLimit);
-    syncField('perk-base-uname', badgePerksConfig.baseUsernameChangesPerMonth);
-    syncField('perk-t1-uname', badgePerksConfig.tier1UsernameChangesPerMonth);
-    syncField('perk-base-upload', badgePerksConfig.baseDailyUploadLimit);
-    syncField('perk-t2-upload', badgePerksConfig.tier2DailyUploadLimit);
-    syncField('perk-t2-pin', badgePerksConfig.tier2MaxPinned);
-    syncField('perk-t3-pin', badgePerksConfig.tier3MaxPinned);
-    updateCommentInputMaxLength();
-    updateUsernameSettingsLabelForRole();
-    if (currentUser && allProfilesMap[currentUser.uid]) {
-      renderProfilePinnedSection(allProfilesMap[currentUser.uid]);
+  }
+  if (limitsRes.status === 'fulfilled' && limitsRes.value.exists()) {
+    const val = limitsRes.value.val();
+    if (val && typeof val === 'object') {
+      uploadLimitsConfig = {
+        maxFileMB: Math.min(20, Math.max(1, Number(val.maxFileMB) || 5)),
+        maxImageMB: Math.min(20, Math.max(1, Number(val.maxImageMB) || 5)),
+        maxServerBannerMB: Math.min(20, Math.max(1, Number(val.maxServerBannerMB) || 8))
+      };
     }
-  }, (err) => console.warn('[config/badgePerks]', err));
-  onValue(ref(db, 'profiles'), (pSnap) => {
-    allProfilesMap = pSnap.exists() ? pSnap.val() : {};
-    globalProfilesCache = { ...allProfilesMap };
-    updateAdminStatsUI();
-    if (globalAllItems.length > 0 && activeScreenId === 'screen-home' && (currentCategoryFilter || '').toLowerCase() !== 'server' && (currentCategoryFilter || '').toLowerCase() !== 'artikel') {
-      renderItemsToUI(true);
-    }
-    if (isAdmin && adminModeActive) {
-      renderAdminUsersList();
-      if (document.getElementById('admin-badge-sheet-overlay')?.classList.contains('active')) {
-        const tUid = document.getElementById('admin-badge-target-uid')?.value;
-        if (tUid) renderAdminBadgesSheetBody(tUid);
-      }
-    }
-    if (currentUser && allProfilesMap[currentUser.uid]) {
-      updateCurrentUserProfileDisplay(allProfilesMap[currentUser.uid]);
-    }
-    if (currentDetailItemId) {
-      const detailOpen = document.getElementById('screen-detail-container')?.classList.contains('active');
-      if (detailOpen) {
-        const it = globalAllItems.find(i => i.id === currentDetailItemId);
-        if (it && (it.category || '').toLowerCase() !== 'server') {
-          const creatorSlot = document.getElementById('detail-creator-card-slot');
-          if (creatorSlot) creatorSlot.innerHTML = renderCreatorCard(it.uid, it.username, it.createdAt);
-        }
-        loadComments(currentDetailItemId);
-      }
-    }
-  });
+  }
+
+  const syncField = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = String(v); };
+  syncField('perk-base-comment', badgePerksConfig.baseCommentLimit);
+  syncField('perk-t1-comment', badgePerksConfig.tier1CommentLimit);
+  syncField('perk-base-uname', badgePerksConfig.baseUsernameChangesPerMonth);
+  syncField('perk-t1-uname', badgePerksConfig.tier1UsernameChangesPerMonth);
+  syncField('perk-base-upload', badgePerksConfig.baseDailyUploadLimit);
+  syncField('perk-t2-upload', badgePerksConfig.tier2DailyUploadLimit);
+  syncField('perk-t2-pin', badgePerksConfig.tier2MaxPinned);
+  syncField('perk-t3-pin', badgePerksConfig.tier3MaxPinned);
+  syncField('limit-max-file-mb', uploadLimitsConfig.maxFileMB);
+  syncField('limit-max-img-mb', uploadLimitsConfig.maxImageMB);
+  updateCommentInputMaxLength();
+  updateUsernameSettingsLabelForRole();
+  if (currentUser && allProfilesMap[currentUser.uid]) {
+    renderCreatorJourneyAndCollection(allProfilesMap[currentUser.uid]);
+    renderProfilePinnedSection(allProfilesMap[currentUser.uid]);
+  }
 }
 
 let coreRealtimeListenersBound = false;
@@ -6626,10 +6766,130 @@ function detachPublicItemsListeners() {
     publicItemsUnsubscribers = [];
 }
 
+let oldestLoadedCreatedAt = null;
+let hasMoreServerItems = true;
+let isFetchingNextCatalogPage = false;
+const loadedCategoryQueries = new Set();
+let articlesLoadedOnce = false;
+let detailItemLiveRef = null;
+
+function trackOldestCursor(item) {
+    const ts = Number(item?.createdAt) || 0;
+    if (ts > 0 && (oldestLoadedCreatedAt === null || ts < oldestLoadedCreatedAt)) {
+        oldestLoadedCreatedAt = ts;
+    }
+}
+
+async function fetchCategoryItemsOnDemand(category) {
+    const cat = String(category || '').trim();
+    if (!cat || cat.toLowerCase() === 'semua' || cat.toLowerCase() === 'artikel') return;
+    if (loadedCategoryQueries.has(cat)) return;
+    loadedCategoryQueries.add(cat);
+    TopLoader.start();
+    try {
+        const snap = await get(query(ref(db, 'items_public'), orderByChild('category'), equalTo(cat)));
+        if (snap.exists()) {
+            let added = 0;
+            snap.forEach(c => {
+                const item = normalizeDynamicItem(c.key, c.val());
+                if (item && !dynamicItemsMap.has(item.id)) {
+                    dynamicItemsMap.set(item.id, item);
+                    added++;
+                }
+            });
+            if (added > 0) {
+                latestDynamicItems = Array.from(dynamicItemsMap.values());
+                rebuildAllItems(false);
+            }
+        }
+    } catch (err) {
+        console.warn('[categoryQuery]', cat, err);
+    } finally {
+        TopLoader.done();
+    }
+}
+
+async function fetchNextCatalogPageFromServer() {
+    if (isFetchingNextCatalogPage || !hasMoreServerItems || oldestLoadedCreatedAt === null) return 0;
+    isFetchingNextCatalogPage = true;
+    try {
+        const pageQ = query(
+            ref(db, 'items_public'),
+            orderByChild('createdAt'),
+            endBefore(oldestLoadedCreatedAt),
+            limitToLast(ITEMS_PER_PAGE)
+        );
+        const snap = await get(pageQ);
+        let fetchedCount = 0;
+        let newlyAdded = 0;
+        if (snap.exists()) {
+            snap.forEach(c => {
+                fetchedCount++;
+                const item = normalizeDynamicItem(c.key, c.val());
+                if (item) {
+                    trackOldestCursor(item);
+                    if (!dynamicItemsMap.has(item.id)) {
+                        dynamicItemsMap.set(item.id, item);
+                        newlyAdded++;
+                    }
+                }
+            });
+        }
+        if (fetchedCount < ITEMS_PER_PAGE) {
+            hasMoreServerItems = false;
+        }
+        if (newlyAdded > 0) {
+            syncGlobalArraysFromDynamicMap(false);
+        }
+        return newlyAdded;
+    } catch (err) {
+        console.warn('[fetchNextCatalogPage]', err);
+        return 0;
+    } finally {
+        isFetchingNextCatalogPage = false;
+    }
+}
+
+async function loadArticlesAndCoversOnce() {
+    if (articlesLoadedOnce) return;
+    articlesLoadedOnce = true;
+    const [artRes, covRes] = await Promise.allSettled([
+        get(query(ref(db, 'articles'), orderByChild('createdAt'), limitToLast(20))),
+        get(ref(db, 'article_covers'))
+    ]);
+    if (artRes.status === 'fulfilled' && artRes.value.exists()) {
+        const list = [];
+        artRes.value.forEach(child => {
+            const val = child.val() || {};
+            list.push({
+                id: child.key,
+                isDynamic: true,
+                badge: 'Artikel',
+                title: val.title || 'Tanpa Judul',
+                description: val.description || '',
+                coverImageUrl: val.coverImageUrl || '',
+                source: val.source || '',
+                authorUid: val.authorUid || '',
+                authorName: val.authorName || 'Admin',
+                createdAt: val.createdAt || 0
+            });
+        });
+        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        dynamicArticlesList = list;
+    }
+    if (covRes.status === 'fulfilled' && covRes.value.exists()) {
+        customArticleCovers = { ...customArticleCovers, ...covRes.value.val() };
+        try { localStorage.setItem('stecy_article_covers', JSON.stringify(customArticleCovers)); } catch {}
+    }
+    if ((currentCategoryFilter || '').toLowerCase() === 'artikel') renderItemsToUI(true);
+    requestAnimationFrame(renderHomeNewsBanner);
+}
+
 function attachPublicItemsListeners() {
     if (publicItemsUnsubscribers.length > 0) return;
 
-    const pubRef = ref(db, 'items_public');
+    // Query berbatas limitToLast(20) sesuai prioritas efisiensi RTDB (tidak lagi mengunduh seluruh node!)
+    const recentPubQuery = query(ref(db, 'items_public'), orderByChild('createdAt'), limitToLast(ITEMS_PER_PAGE));
     TopLoader.start();
     setCatalogSyncIndicator(true);
 
@@ -6649,19 +6909,50 @@ function attachPublicItemsListeners() {
         }, delay);
     };
 
-    // 1. Satu listener global hidup selama aplikasi terbuka: child_added, child_changed, child_removed
-    const uAdded = onChildAdded(pubRef, (snap) => {
+    // 1. Muat halaman pertama sekali dengan get() -> cepat & hemat kuota
+    get(recentPubQuery).then((snap) => {
+        let count = 0;
+        const freshMap = new Map();
+        if (snap.exists()) {
+            snap.forEach(c => {
+                count++;
+                const item = normalizeDynamicItem(c.key, c.val());
+                if (item) {
+                    trackOldestCursor(item);
+                    freshMap.set(item.id, item);
+                }
+            });
+        }
+        // Gabungkan item baru dengan item paginasi sebelumnya yang valid, bersihkan cache lama yang stale
+        if (freshMap.size > 0) {
+            dynamicItemsMap = freshMap;
+        }
+        hasMoreServerItems = count >= ITEMS_PER_PAGE;
+        publicItemsInitialLoaded = true;
+        scheduleInitialBatchRebuild(true);
+    }).catch((err) => {
+        console.warn('[items_public initial page]', err);
+    }).finally(() => {
+        setCatalogSyncIndicator(false);
+        TopLoader.done();
+    });
+
+    // 2. Satu set listener terfokus (child_added / child_changed / child_removed) pada 20 item terbaru
+    const uAdded = onChildAdded(recentPubQuery, (snap) => {
         publicItemsRetryStep = 0;
         const item = normalizeDynamicItem(snap.key, snap.val());
-        if (item) upsertDynamicItemLive(item, true);
+        if (item) {
+            trackOldestCursor(item);
+            upsertDynamicItemLive(item, publicItemsInitialLoaded);
+        }
     }, (err) => onListenerError('child_added', err));
 
-    const uChanged = onChildChanged(pubRef, (snap) => {
+    const uChanged = onChildChanged(recentPubQuery, (snap) => {
         const item = normalizeDynamicItem(snap.key, snap.val());
         if (item) upsertDynamicItemLive(item, false);
     }, (err) => onListenerError('child_changed', err));
 
-    const uRemoved = onChildRemoved(pubRef, (snap) => {
+    const uRemoved = onChildRemoved(recentPubQuery, (snap) => {
         if (snap.key && dynamicItemsMap.has(snap.key)) {
             dynamicItemsMap.delete(snap.key);
             if (!publicItemsInitialLoaded) scheduleInitialBatchRebuild(false);
@@ -6670,33 +6961,8 @@ function attachPublicItemsListeners() {
     }, (err) => onListenerError('child_removed', err));
 
     publicItemsUnsubscribers = [uAdded, uChanged, uRemoved];
-
-    // 2. Sinkronisasi awal untuk membersihkan sisa cache lokal yang sudah dihapus di server (tanpa menimpa item baru)
-    get(pubRef).then((snap) => {
-        const liveIds = new Set();
-        if (snap.exists()) {
-            snap.forEach(c => {
-                const item = normalizeDynamicItem(c.key, c.val());
-                if (item) {
-                    liveIds.add(item.id);
-                    dynamicItemsMap.set(item.id, item);
-                }
-            });
-        }
-        Array.from(dynamicItemsMap.keys()).forEach(id => {
-            if (!liveIds.has(id)) dynamicItemsMap.delete(id);
-        });
-        publicItemsInitialLoaded = true;
-        scheduleInitialBatchRebuild(true);
-    }).catch((err) => {
-        console.warn('[items_public initial sync]', err);
-    }).finally(() => {
-        setCatalogSyncIndicator(false);
-        TopLoader.done();
-    });
 }
 
-// Sinkronisasi cadangan diam-diam (tanpa tombol): cek item terbaru saat tab aktif, koneksi pulih, atau tiap 60 detik
 async function checkLatestPublicItemSync(showIndicator = false) {
     if (!authResolved) return;
     if (publicItemsUnsubscribers.length === 0) {
@@ -6715,6 +6981,7 @@ async function checkLatestPublicItemSync(showIndicator = false) {
                     upsertDynamicItemLive(item, true);
                 } else if (
                     prev.stars !== item.stars ||
+                    prev.downloadCount !== item.downloadCount ||
                     prev.title !== item.title ||
                     prev.url_file !== item.url_file ||
                     prev.url_img !== item.url_img ||
@@ -6850,7 +7117,6 @@ function renderHomeNewsBanner() {
 function fetchAllItemsAndRender() {
     startProfilesRealtimeListener();
     if (coreRealtimeListenersBound) {
-        // Jangan pasang listener ganda; pastikan listener aktif & perbarui tampilan peran/bintang
         if (publicItemsUnsubscribers.length === 0) attachPublicItemsListeners();
         renderItemsToUI(true);
         requestAnimationFrame(renderHomeNewsBanner);
@@ -6862,63 +7128,31 @@ function fetchAllItemsAndRender() {
         renderCatalogSkeletons();
     } else {
         latestDynamicItems.forEach(it => {
-            if (it && it.id && !dynamicItemsMap.has(it.id)) dynamicItemsMap.set(it.id, it);
+            if (it && it.id && !dynamicItemsMap.has(it.id)) {
+                dynamicItemsMap.set(it.id, it);
+                trackOldestCursor(it);
+            }
         });
     }
 
-    // 1. Listener artikel (query berindeks createdAt, limitToLast 20 agar banner dapat 5 terbaru)
-    const artQuery = query(ref(db, 'articles'), orderByChild('createdAt'), limitToLast(20));
-    articlesUnsub = onValue(artQuery, (artSnap) => {
-        const list = [];
-        if (artSnap.exists()) {
-            artSnap.forEach(child => {
-                const val = child.val() || {};
-                list.push({
-                    id: child.key,
-                    isDynamic: true,
-                    badge: 'Artikel',
-                    title: val.title || 'Tanpa Judul',
-                    description: val.description || '',
-                    coverImageUrl: val.coverImageUrl || '',
-                    source: val.source || '',
-                    authorUid: val.authorUid || '',
-                    authorName: val.authorName || 'Admin',
-                    createdAt: val.createdAt || 0
-                });
-            });
-        }
-        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        dynamicArticlesList = list;
-        if ((currentCategoryFilter || '').toLowerCase() === 'artikel') {
-            renderItemsToUI();
-        }
-        requestAnimationFrame(renderHomeNewsBanner);
-    }, (err) => console.warn('[articles]', err));
-
-    articleCoversUnsub = onValue(ref(db, 'article_covers'), (aSnap) => {
-        if (aSnap.exists()) {
-            customArticleCovers = { ...customArticleCovers, ...aSnap.val() };
-            localStorage.setItem('stecy_article_covers', JSON.stringify(customArticleCovers));
-            if ((currentCategoryFilter || '').toLowerCase() === 'artikel') renderItemsToUI();
-            requestAnimationFrame(renderHomeNewsBanner);
-        }
-    });
-
-    votesStaticUnsub = onValue(ref(db, 'votes_static'), (vSnap) => {
-        latestStaticVotes = vSnap.exists() ? vSnap.val() : {};
-        rebuildAllItems(false);
-    });
-
-    // 2. Pasang satu listener global items_public (child_added / child_changed / child_removed)
+    // 1. Pasang listener daftar utama berbatas limitToLast(20)
     attachPublicItemsListeners();
 
-    // 3. Cadangan sinkronisasi diam-diam tiap 60 detik saat Beranda terbuka
-    clearInterval(homeBackupSyncTimer);
-    homeBackupSyncTimer = setInterval(() => {
-        if (activeScreenId === 'screen-home' && !document.hidden) {
-            checkLatestPublicItemSync(false);
-        }
-    }, 60000);
+    // 2. Tunda data sekunder (artikel & votes_static) via get() agar render daftar pertama super cepat
+    const deferNonCritical = () => {
+        loadArticlesAndCoversOnce();
+        get(ref(db, 'votes_static')).then((vSnap) => {
+            if (vSnap.exists()) {
+                latestStaticVotes = vSnap.val() || {};
+                rebuildAllItems(false);
+            }
+        }).catch(() => {});
+    };
+    if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(deferNonCritical, { timeout: 1200 });
+    } else {
+        setTimeout(deferNonCritical, 250);
+    }
 
     requestAnimationFrame(renderHomeNewsBanner);
 }
@@ -7060,18 +7294,31 @@ function executeServerPing(id, target) {
     });
 }
 
-setInterval(() => {
-  const homeEl = document.getElementById('screen-home');
-  if (homeEl && !homeEl.classList.contains('hidden')) {
-      if ((currentCategoryFilter || '').toLowerCase() === 'server') {
-          document.querySelectorAll('.badge-status').forEach(el => {
-              const t = el.getAttribute('data-target');
-              const id = el.id.replace('status-', '');
-              if (t) fetchServerStatus(id, t, true);
-          });
-      }
+let serverPollTimer = null;
+function syncServerPollingLifecycle() {
+  const shouldPoll = !document.hidden && activeScreenId === 'screen-home' && (currentCategoryFilter || '').toLowerCase() === 'server';
+  if (!shouldPoll) {
+    if (serverPollTimer) {
+      clearInterval(serverPollTimer);
+      serverPollTimer = null;
+    }
+    return;
   }
-}, 30000);
+  if (!serverPollTimer) {
+    serverPollTimer = setInterval(() => {
+      if (document.hidden || activeScreenId !== 'screen-home' || (currentCategoryFilter || '').toLowerCase() !== 'server') {
+        syncServerPollingLifecycle();
+        return;
+      }
+      document.querySelectorAll('.badge-status').forEach(el => {
+        const tgt = el.getAttribute('data-target');
+        const id = el.id.replace('status-', '');
+        if (tgt) fetchServerStatus(id, tgt, true);
+      });
+    }, 30000);
+  }
+}
+document.addEventListener('visibilitychange', syncServerPollingLifecycle);
 
 // UNIFIED STAR VOTE SYSTEM (ALL ITEMS + SERVER, REAL-TIME + POINTS + ANTI-SPAM)
 window.toggleVote = async (itemId) => {
@@ -7149,6 +7396,28 @@ window.openDetail = async (itemId) => {
         imgEl.classList.remove('loaded');
         imgEl.parentElement?.classList.add('skeleton');
         imgEl.src = item.url_img || BROKEN_IMG_PLACEHOLDER;
+        if (item.hasFullImg && !String(item.id).startsWith('git_')) {
+            get(ref(db, `items_files/${item.id}/imgData`)).then(fSnap => {
+                if (fSnap.exists() && fSnap.val() && currentDetailItemId === item.id) {
+                    imgEl.src = String(fSnap.val());
+                }
+            }).catch(() => {});
+        }
+    }
+    // Pasang listener live item tunggal hanya selama halaman Detail terbuka
+    if (detailItemLiveRef) { try { off(detailItemLiveRef); } catch {} detailItemLiveRef = null; }
+    if (!String(item.id).startsWith('git_')) {
+        detailItemLiveRef = ref(db, `items_public/${item.id}`);
+        onValue(detailItemLiveRef, (snap) => {
+            if (!snap.exists() || currentDetailItemId !== item.id) return;
+            const live = normalizeDynamicItem(item.id, snap.val());
+            if (!live) return;
+            dynamicItemsMap.set(item.id, live);
+            const idx = globalAllItems.findIndex(x => String(x.id) === String(item.id));
+            if (idx >= 0) globalAllItems[idx] = live;
+            updateSingleItemStarUI(item.id);
+            updateSingleItemDownloadCountUI(item.id);
+        });
     }
     const titleEl = document.getElementById('detail-title');
     if (titleEl) titleEl.innerText = item.title || '';
@@ -7299,6 +7568,7 @@ window.openDetail = async (itemId) => {
 window.closeDetail = () => {
     const dContainer = document.getElementById('screen-detail-container');
     if (dContainer) dContainer.classList.remove('active');
+    if (detailItemLiveRef) { try { off(detailItemLiveRef); } catch {} detailItemLiveRef = null; }
     if (currentCommentRef) {
         try { off(currentCommentRef); } catch (e) {}
         currentCommentRef = null;
@@ -7487,14 +7757,21 @@ function updateMyProfileStats() {
   if (statDlEl) statDlEl.innerText = formatCompactCount(totalMyDownloads);
 }
 
-window.loadMoreCatalogItems = () => {
+window.loadMoreCatalogItems = async () => {
   const container = document.getElementById('public-items-container');
   if (!container) return;
   const prevLimit = renderedItemLimit;
   renderedItemLimit += ITEMS_PER_PAGE;
   cachedFilteredItems = getVisibleItems(currentCategoryFilter || 'Semua', currentSearchQuery);
+  if (cachedFilteredItems.length < renderedItemLimit && hasMoreServerItems && !currentSearchQuery) {
+    await fetchNextCatalogPageFromServer();
+    cachedFilteredItems = getVisibleItems(currentCategoryFilter || 'Semua', currentSearchQuery);
+  }
   const nextBatch = cachedFilteredItems.slice(prevLimit, renderedItemLimit);
-  if (nextBatch.length === 0) return;
+  if (nextBatch.length === 0) {
+    document.getElementById('catalog-load-more-sentinel')?.remove();
+    return;
+  }
 
   const isSemua = currentCategoryFilter === 'Semua';
   const dlIconSVG = `<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`;
@@ -7521,8 +7798,9 @@ function attachLoadMoreSentinel(container) {
       catalogLoadMoreObserver.disconnect();
       catalogLoadMoreObserver = null;
   }
-  if (renderedItemLimit >= cachedFilteredItems.length) return;
-  const remaining = cachedFilteredItems.length - renderedItemLimit;
+  const canFetchMoreServer = hasMoreServerItems && !currentSearchQuery && String(currentCategoryFilter || 'Semua').toLowerCase() === 'semua';
+  if (renderedItemLimit >= cachedFilteredItems.length && !canFetchMoreServer) return;
+  const remaining = Math.max(0, cachedFilteredItems.length - renderedItemLimit);
   const wrap = document.createElement('div');
   wrap.id = 'catalog-load-more-sentinel';
   wrap.className = 'catalog-load-more-wrap';
@@ -7533,7 +7811,7 @@ function attachLoadMoreSentinel(container) {
       <div class="skeleton-catalog-card"><div class="skeleton-catalog-thumb skeleton"></div><div class="skeleton-catalog-lines"><div class="skeleton-catalog-line skeleton" style="width:68%;"></div><div class="skeleton-catalog-line skeleton" style="width:40%;"></div></div></div>
       <div class="skeleton-catalog-card"><div class="skeleton-catalog-thumb skeleton"></div><div class="skeleton-catalog-lines"><div class="skeleton-catalog-line skeleton" style="width:58%;"></div><div class="skeleton-catalog-line skeleton" style="width:36%;"></div></div></div>
     </div>
-    <button type="button" class="btn btn-secondary catalog-load-more-btn" onclick="window.loadMoreCatalogItems()">${currentLang === 'id' ? `Muat Lebih Banyak (${remaining})` : `Load More (${remaining})`}</button>`;
+    <button type="button" class="btn btn-secondary catalog-load-more-btn" onclick="window.loadMoreCatalogItems()">${remaining > 0 ? t(`Muat Lebih Banyak (${remaining})`, `Load More (${remaining})`) : t('Muat Lebih Banyak', 'Load More')}</button>`;
   container.appendChild(wrap);
 
   if (typeof IntersectionObserver !== 'undefined') {
@@ -7646,186 +7924,228 @@ function ensureCropperLoaded() {
   return cropperLoadPromise;
 }
 
-// Kompres gambar preview secara otomatis dengan pengaman timeout 12 detik agar tidak pernah menggantung
-function compressImageForFreeTier(fileOrBlob) {
+function yieldToMainThread() {
   return new Promise((resolve) => {
-    let settled = false;
-    const finish = (res) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(guardTimer);
-      resolve(res);
-    };
-    const guardTimer = setTimeout(() => finish(fileOrBlob), 12000);
-
-    try {
-      if (!fileOrBlob || !fileOrBlob.type || !fileOrBlob.type.startsWith('image/') || fileOrBlob.type === 'image/gif') {
-        finish(fileOrBlob);
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const img = new Image();
-        img.onload = () => {
-          try {
-            const maxDim = 640;
-            let w = img.width;
-            let h = img.height;
-            if (w > maxDim || h > maxDim) {
-              if (w > h) {
-                h = Math.round((h * maxDim) / w);
-                w = maxDim;
-              } else {
-                w = Math.round((w * maxDim) / h);
-                h = maxDim;
-              }
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
-            canvas.toBlob(
-              (compressed) => {
-                if (compressed) {
-                  compressed._origName = fileOrBlob._origName || fileOrBlob.name || 'preview.jpg';
-                  finish(compressed);
-                } else {
-                  finish(fileOrBlob);
-                }
-              },
-              'image/jpeg',
-              0.74
-            );
-          } catch (cErr) {
-            finish(fileOrBlob);
-          }
-        };
-        img.onerror = () => finish(fileOrBlob);
-        img.src = ev.target.result;
-      };
-      reader.onerror = () => finish(fileOrBlob);
-      reader.onabort = () => finish(fileOrBlob);
-      reader.readAsDataURL(fileOrBlob);
-    } catch (e) {
-      finish(fileOrBlob);
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(() => resolve(), { timeout: 90 });
+    } else {
+      requestAnimationFrame(() => resolve());
     }
   });
 }
 
-// Upload via XHR dengan progres persen nyata + timeout terkontrol (tidak macet 90 detik)
-function xhrFormUpload(endpointUrl, formData, onProgressPct, parseResponseFn, timeoutMs = 30000) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', endpointUrl, true);
-    xhr.timeout = timeoutMs;
-    xhr.upload.onprogress = (ev) => {
-      if (ev.lengthComputable && typeof onProgressPct === 'function') {
-        const pct = Math.min(96, Math.max(5, Math.round((ev.loaded / ev.total) * 100)));
-        onProgressPct(pct);
-      }
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        try {
-          const parsedUrl = parseResponseFn(xhr.responseText);
-          if (parsedUrl && parsedUrl.startsWith('https://')) {
-            resolve(parsedUrl);
-          } else {
-            reject(new Error('Invalid upload URL response'));
+function isFileReadPermissionError(err) {
+  const name = String(err?.name || '');
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    name === 'NotReadableError' ||
+    name === 'NotFoundError' ||
+    name === 'SecurityError' ||
+    msg.includes('could not be read') ||
+    msg.includes('permission problems') ||
+    msg.includes('notreadableerror')
+  );
+}
+
+function getFriendlyUploadError(err) {
+  if (err && err.name === 'AbortError') {
+    return t('Upload dibatalkan.', 'Upload cancelled.');
+  }
+  if (isFileReadPermissionError(err)) {
+    return t(
+      'File tidak bisa dibaca. Pilih ulang file dari penyimpanan perangkat (hindari memilih langsung dari Drive/cloud).',
+      'File could not be read. Please re-select the file from device storage (avoid picking directly from Drive/cloud).'
+    );
+  }
+  const rawMsg = String(err?.message || '').trim();
+  if (!rawMsg) return t('Gagal mengunggah. Periksa koneksi lalu coba lagi.', 'Upload failed. Check your connection and try again.');
+  if (rawMsg.toLowerCase().includes('network') || rawMsg.toLowerCase().includes('failed to fetch')) {
+    return t('Koneksi terputus saat mengirim. Silakan coba lagi.', 'Connection lost while uploading. Please try again.');
+  }
+  return rawMsg;
+}
+
+// Salin isi file segera ke memori (ArrayBuffer + Blob salinan) saat dipilih/di-drop agar kebal NotReadableError
+async function readFileIntoMemoryCopy(file, onPct) {
+  if (!file) throw new Error(t('File kosong.', 'Empty file.'));
+  if (typeof onPct === 'function') onPct(15);
+  try {
+    let buffer;
+    if (typeof file.arrayBuffer === 'function') {
+      buffer = await file.arrayBuffer();
+    } else {
+      buffer = await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onprogress = (ev) => {
+          if (ev.lengthComputable && typeof onPct === 'function') {
+            onPct(Math.min(95, Math.max(15, Math.round((ev.loaded / ev.total) * 100))));
           }
-        } catch (err) {
-          reject(err);
-        }
-      } else {
-        reject(new Error('HTTP ' + xhr.status));
-      }
+        };
+        r.onload = () => resolve(r.result);
+        r.onerror = () => reject(r.error || new DOMException('NotReadableError', 'NotReadableError'));
+        r.onabort = () => reject(new DOMException('AbortError', 'AbortError'));
+        r.readAsArrayBuffer(file);
+      });
+    }
+    if (!buffer || buffer.byteLength === 0) {
+      throw new Error(t('File kosong (0 byte).', 'Empty file (0 bytes).'));
+    }
+    const copyBytes = new Uint8Array(buffer.slice(0));
+    const clonedBlob = new Blob([copyBytes], { type: file.type || 'application/octet-stream' });
+    clonedBlob._origName = file.name || 'file.bin';
+    if (typeof onPct === 'function') onPct(100);
+    return {
+      blob: clonedBlob,
+      name: file.name || 'file.bin',
+      type: file.type || 'application/octet-stream',
+      size: copyBytes.byteLength
     };
-    xhr.onerror = () => reject(new Error('Network/CORS error'));
-    xhr.ontimeout = () => reject(new Error('Upload timeout'));
-    xhr.send(formData);
+  } catch (err) {
+    throw err;
+  }
+}
+
+function blobToDataUrlAsync(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = () => reject(r.error || new Error('Gagal membaca blob'));
+    r.readAsDataURL(blob);
   });
 }
 
-// Upload gratis 100% tanpa perlu Firebase Storage (Blaze):
-// 1) Tmpfiles.org (CORS aktif, support .apk / .zip / .js / gambar hingga 100MB, real progress %)
-// 2) Gofile.io (CORS aktif, support file besar gratis)
-// 3) Serverless /api/upload -> Catbox permanen (untuk file <= 4MB)
-// 4) Inline Data URL untuk gambar terkompresi / skrip .js kecil (<= 1.8MB)
-// Upload permanen (TIDAK lagi menggunakan tmpfiles.org / gofile.io yang kedaluwarsa!):
-// 1) Untuk gambar preview <= 700KB -> Data URL terkompresi (permanen di DB, bebas 404)
-// 2) Serverless /api/upload -> Catbox permanen (files.catbox.moe, BUKAN litterbox) untuk file <= 4MB
-// 3) Firebase Storage resmi (jika storage bucket aktif)
-// 4) Inline Data URL untuk file kecil <= 1.8MB
-async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, onProgressPct) {
+// Kompresi gambar non-blocking via createImageBitmap + yield (maks 1280px, kualitas 0.8)
+async function compressImageForFreeTier(fileOrBlob, maxDim = 1280, quality = 0.8) {
+  try {
+    if (!fileOrBlob || !fileOrBlob.type || !fileOrBlob.type.startsWith('image/') || fileOrBlob.type === 'image/gif') {
+      return fileOrBlob;
+    }
+    await yieldToMainThread();
+    let srcWidth = 0;
+    let srcHeight = 0;
+    let drawable = null;
+    let cleanupBitmap = null;
+
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const bmp = await createImageBitmap(fileOrBlob);
+        srcWidth = bmp.width;
+        srcHeight = bmp.height;
+        drawable = bmp;
+        cleanupBitmap = () => { try { bmp.close(); } catch {} };
+      } catch {}
+    }
+
+    if (!drawable) {
+      const objUrl = URL.createObjectURL(fileOrBlob);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Image decode failed'));
+          el.src = objUrl;
+        });
+        srcWidth = img.naturalWidth || img.width;
+        srcHeight = img.naturalHeight || img.height;
+        drawable = img;
+      } finally {
+        URL.revokeObjectURL(objUrl);
+      }
+    }
+
+    await yieldToMainThread();
+    let w = srcWidth;
+    let h = srcHeight;
+    if (w > maxDim || h > maxDim) {
+      if (w > h) {
+        h = Math.max(1, Math.round((h * maxDim) / w));
+        w = maxDim;
+      } else {
+        w = Math.max(1, Math.round((w * maxDim) / h));
+        h = maxDim;
+      }
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(drawable, 0, 0, w, h);
+    if (cleanupBitmap) cleanupBitmap();
+
+    await yieldToMainThread();
+    const compressed = await new Promise((resolve) => {
+      canvas.toBlob((b) => resolve(b || fileOrBlob), 'image/jpeg', quality);
+    });
+    if (compressed) {
+      compressed._origName = fileOrBlob._origName || fileOrBlob.name || 'preview.jpg';
+    }
+    return compressed || fileOrBlob;
+  } catch {
+    return fileOrBlob;
+  }
+}
+
+// Upload permanen dengan retry otomatis (maks 3x) + dukungan AbortSignal (tombol Batal)
+async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, onProgressPct, abortSignal = null) {
   const safeName = (originalName || 'file.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
   let targetBlob = fileOrBlob;
+  if (abortSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
   if (folder === 'previews' && targetBlob && targetBlob.type && targetBlob.type.startsWith('image/')) {
-    targetBlob = await compressImageForFreeTier(targetBlob);
-    if (targetBlob.size <= 700 * 1024) {
-      if (typeof onProgressPct === 'function') onProgressPct(65);
-      const previewDataUrl = await new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-        r.readAsDataURL(targetBlob);
-      });
+    targetBlob = await compressImageForFreeTier(targetBlob, 1280, 0.8);
+    if (abortSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (targetBlob.size <= 750 * 1024) {
+      if (typeof onProgressPct === 'function') onProgressPct(75);
+      const previewDataUrl = await blobToDataUrlAsync(targetBlob);
       if (typeof onProgressPct === 'function') onProgressPct(100);
       return previewDataUrl;
     }
   }
 
-  try {
-    if (targetBlob && typeof targetBlob.slice === 'function') {
-      await targetBlob.slice(0, Math.min(512, targetBlob.size || 0)).arrayBuffer();
-    }
-  } catch (readErr) {
-    throw new Error('Izin baca file terputus. Pilih ulang file lalu segera tekan Upload Sekarang.');
-  }
+  if (typeof onProgressPct === 'function') onProgressPct(20);
 
-  if (typeof onProgressPct === 'function') onProgressPct(10);
-
-  // Jalur 1: Serverless /api/upload -> Catbox permanen (files.catbox.moe, untuk file <= 4MB)
+  // Jalur 1: Endpoint /api/upload yang sudah ada (Catbox permanen, file <= 4MB) dengan retry otomatis 3x
   if (targetBlob.size <= 4 * 1024 * 1024) {
-    try {
-      if (typeof onProgressPct === 'function') onProgressPct(35);
-      const b64Payload = await new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-        r.readAsDataURL(targetBlob);
-      });
-      if (typeof onProgressPct === 'function') onProgressPct(65);
-      const proxyRes = await fetch('/api/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: safeName, dataUrl: b64Payload })
-      });
-      if (proxyRes.ok) {
-        const pJson = await proxyRes.json();
-        if (pJson && pJson.url && pJson.url.startsWith('https://') && !isTempHostUrl(pJson.url)) {
-          if (typeof onProgressPct === 'function') onProgressPct(100);
-          return pJson.url;
+    const b64Payload = await blobToDataUrlAsync(targetBlob);
+    const retryDelays = [700, 1500, 2800];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (abortSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      try {
+        if (typeof onProgressPct === 'function') onProgressPct(40 + attempt * 12);
+        const proxyRes = await fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fileName: safeName, dataUrl: b64Payload }),
+          signal: abortSignal || undefined
+        });
+        if (proxyRes.ok) {
+          const pJson = await proxyRes.json();
+          if (pJson && pJson.url && pJson.url.startsWith('https://') && !isTempHostUrl(pJson.url)) {
+            if (typeof onProgressPct === 'function') onProgressPct(100);
+            return pJson.url;
+          }
+        }
+      } catch (apiErr) {
+        if (apiErr && apiErr.name === 'AbortError') throw apiErr;
+        if (attempt < 2) {
+          await new Promise(r => setTimeout(r, retryDelays[attempt]));
         }
       }
-    } catch (apiErr) {}
+    }
   }
 
-  // Jalur 3: Fallback Data URL permanen untuk file kecil <= 1.8MB
-  if (targetBlob.size <= 1.8 * 1024 * 1024) {
-    if (typeof onProgressPct === 'function') onProgressPct(85);
-    const inlineDataUrl = await new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-      r.readAsDataURL(targetBlob);
-    });
+  // Jalur 2: Fallback Data URL permanen (disimpan terpisah di items_files/{id}, sampai 5MB)
+  const maxInlineBytes = Math.min(uploadLimitsConfig.maxFileMB || 5, 5) * 1024 * 1024;
+  if (targetBlob.size <= maxInlineBytes) {
+    if (abortSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (typeof onProgressPct === 'function') onProgressPct(88);
+    const inlineDataUrl = await blobToDataUrlAsync(targetBlob);
     if (typeof onProgressPct === 'function') onProgressPct(100);
     return inlineDataUrl;
   }
 
-  throw new Error('File melebihi batas unggah langsung (> 4MB). Unggah file ke hosting permanen (MediaFire, Google Drive, Catbox permanen, atau GitHub) lalu tempel linknya di kolom URL File Download.');
+  throw new Error(t('Terlalu besar, gunakan link download.', 'File is too large, please use a download link.'));
 }
 
 // ==========================================================
@@ -7897,7 +8217,7 @@ window.syncEditMediaFieldDisplay = (kind) => {
 
   const val = (inputEl.value || '').trim();
   const isData = val.startsWith('data:') && val.includes(';base64,');
-  const isBlob = isBlobRefUrl(val);
+  const isBlob = isStoredFileRefUrl(val);
 
   if (isData || isBlob) {
     urlRow.classList.add('hidden');
@@ -8115,22 +8435,37 @@ window.handleDirectUploadDrop = (e, kind, zoneEl) => {
   }
 };
 
+window.switchUploadToUrlInput = (target = 'add') => {
+  if (target === 'edit') {
+    window.clearEditAttachment('file');
+    document.getElementById('edit-file-url')?.focus();
+  } else {
+    window.clearAddAttachment('file');
+    document.getElementById('file-use-url-btn')?.classList.add('hidden');
+    document.getElementById('add-file')?.focus();
+  }
+};
+
 window.retryLastUploadMedia = (kind) => {
   if (kind === 'img') {
-    const btn = document.getElementById('img-retry-btn');
-    if (btn) btn.classList.add('hidden');
-    if (lastFailedImageFile) {
+    document.getElementById('img-retry-btn')?.classList.add('hidden');
+    document.getElementById('img-repick-btn')?.classList.add('hidden');
+    if (localImageFileObj) {
+      window.submitItem();
+    } else if (lastFailedImageFile) {
       window.handleLocalImage({ target: { files: [lastFailedImageFile], value: '' } });
     } else {
-      window.openHalfFilePicker('upload_img');
+      window.triggerDirectFilePick('upload_img');
     }
   } else {
-    const btn = document.getElementById('file-retry-btn');
-    if (btn) btn.classList.add('hidden');
-    if (lastFailedDocFile) {
+    document.getElementById('file-retry-btn')?.classList.add('hidden');
+    document.getElementById('file-repick-btn')?.classList.add('hidden');
+    if (localDocFileObj) {
+      window.submitItem();
+    } else if (lastFailedDocFile) {
       window.handleLocalFile({ target: { files: [lastFailedDocFile], value: '' } });
     } else {
-      window.openHalfFilePicker('upload_file');
+      window.triggerDirectFilePick('upload_file');
     }
   }
 };
@@ -8159,9 +8494,8 @@ window.handleHalfPickerDrop = (e) => {
   }
 };
 
-window.handleLocalImage = (e) => {
+window.handleLocalImage = async (e) => {
   const file = e && e.target && e.target.files && e.target.files[0];
-  // Selalu kosongkan value input agar memilih/drop file yang sama tetap memicu event change
   if (e && e.target && 'value' in e.target) {
     try { e.target.value = ''; } catch {}
   }
@@ -8172,10 +8506,11 @@ window.handleLocalImage = (e) => {
 
   const seq = ++localImageSeq;
   const retryBtn = document.getElementById('img-retry-btn');
+  const repickBtn = document.getElementById('img-repick-btn');
   if (retryBtn) retryBtn.classList.add('hidden');
+  if (repickBtn) repickBtn.classList.add('hidden');
   lastFailedImageFile = null;
 
-  // Reset state bersih sebelum memproses file baru
   isReadingLocalImage = false;
   localImageBase64 = null;
   localImageFileObj = null;
@@ -8184,7 +8519,7 @@ window.handleLocalImage = (e) => {
   const currentCatWrap = document.getElementById('selected-category-text-wrap')?.querySelector('span');
   const currentCat = currentCatWrap ? currentCatWrap.innerText.trim() : 'Mod';
   const isServer = currentCat === 'Server';
-  const maxSizeMB = isServer ? 8 : 5;
+  const maxSizeMB = isServer ? (uploadLimitsConfig.maxServerBannerMB || 8) : (uploadLimitsConfig.maxImageMB || 5);
 
   const isAllowedType = isServer
     ? (file.type.startsWith('image/') || file.type === 'video/mp4' || file.type === 'video/webm')
@@ -8195,138 +8530,74 @@ window.handleLocalImage = (e) => {
   const progBar = document.getElementById('img-progress-bar');
 
   if (!isAllowedType) {
-    if (statEl) {
-      statEl.style.color = 'var(--danger)';
-      statEl.innerText = 'Format file tidak didukung (gunakan JPG/PNG/WEBP).';
-    }
-    window.showModalAlert('Format gambar tidak didukung. Pilih file JPG, PNG, atau WEBP.');
+    const msg = t('Format gambar tidak didukung. Pilih file JPG, PNG, atau WEBP.', 'Unsupported image format. Choose JPG, PNG, or WEBP.');
+    if (statEl) { statEl.style.color = 'var(--danger)'; statEl.innerText = msg; }
+    window.showModalAlert(msg);
     ScrollLock.syncWithDOM();
     return;
   }
 
   if (file.size > maxSizeMB * 1024 * 1024) {
-    if (statEl) {
-      statEl.style.color = 'var(--danger)';
-      statEl.innerText = `Ukuran melebihi batas ${maxSizeMB}MB.`;
-    }
-    window.showModalAlert(`Ukuran maksimal gambar/video preview adalah ${maxSizeMB}MB!`);
+    const msg = t(`Terlalu besar (maks ${maxSizeMB}MB), gunakan link gambar.`, `Too large (max ${maxSizeMB}MB), use an image URL.`);
+    if (statEl) { statEl.style.color = 'var(--danger)'; statEl.innerText = msg; }
+    window.showModalAlert(msg);
     ScrollLock.syncWithDOM();
     return;
   }
 
-  if (isServer && !(file.type === 'image/gif' || file.type.startsWith('video/'))) {
-    isReadingLocalImage = true;
-    if (progWrap) progWrap.style.display = 'block';
-    if (progBar) progBar.style.width = '25%';
-    if (statEl) {
-      statEl.style.color = 'var(--primary)';
-      statEl.innerText = 'Menyiapkan crop banner...';
-    }
+  // SEGERA salin byte file ke memori (kebal NotReadableError saat pindah tab atau pilih dari cloud)
+  isReadingLocalImage = true;
+  if (progWrap) progWrap.style.display = 'block';
+  if (progBar) progBar.style.width = '20%';
+  if (statEl) { statEl.style.color = 'var(--primary)'; statEl.innerText = t('Membaca file gambar...', 'Reading image file...'); }
 
-    const reader = new FileReader();
-    const readTimeout = setTimeout(() => {
-      if (seq !== localImageSeq) return;
-      try { reader.abort(); } catch {}
-      isReadingLocalImage = false;
-      lastFailedImageFile = file;
-      if (progWrap) progWrap.style.display = 'none';
-      if (statEl) {
-        statEl.style.color = 'var(--danger)';
-        statEl.innerText = 'Waktu baca gambar habis (timeout).';
-      }
-      if (retryBtn) retryBtn.classList.remove('hidden');
-      ScrollLock.syncWithDOM();
-    }, 15000);
+  try {
+    const memCopy = await readFileIntoMemoryCopy(file, (p) => {
+      if (seq === localImageSeq && progBar) progBar.style.width = `${p}%`;
+    });
+    if (seq !== localImageSeq) return;
 
-    reader.onload = async (ev) => {
-      clearTimeout(readTimeout);
-      if (seq !== localImageSeq) return;
+    const clonedBlob = memCopy.blob;
+    clonedBlob.name = memCopy.name;
+    localImageFileObj = clonedBlob;
+
+    if (isServer && !(memCopy.type === 'image/gif' || memCopy.type.startsWith('video/'))) {
       try {
-        localImageFileObj = file;
-        if (progBar) progBar.style.width = '100%';
+        const previewDataUrl = await blobToDataUrlAsync(clonedBlob);
+        if (seq !== localImageSeq) return;
         await ensureCropperLoaded();
         if (seq !== localImageSeq) return;
         const cImg = document.getElementById('cropper-image');
-        if (cImg) cImg.src = ev.target.result;
+        if (cImg) cImg.src = previewDataUrl;
         window.openDialog('dialog-cropper');
-        if (cropperInstance) {
-          try { cropperInstance.destroy(); } catch {}
-          cropperInstance = null;
-        }
+        if (cropperInstance) { try { cropperInstance.destroy(); } catch {} cropperInstance = null; }
         if (cImg && typeof window.Cropper !== 'undefined') {
           cropperInstance = new window.Cropper(cImg, { aspectRatio: 468 / 60, viewMode: 1, background: false, zoomable: true });
         }
-        if (statEl) {
-          statEl.style.color = 'var(--success)';
-          statEl.innerText = `✓ Gambar dimuat (${formatFileSizeMB(file.size)})`;
-        }
-      } catch (cropErr) {
-        // Fallback aman jika CDN Cropper gagal: tetap gunakan gambar langsung tanpa macet
-        localImageFileObj = file;
-        if (statEl) {
-          statEl.style.color = 'var(--success)';
-          statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
-        }
-        ScrollLock.syncWithDOM();
-      } finally {
-        isReadingLocalImage = false;
-        setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 180);
-      }
-    };
-
-    const onReadFail = () => {
-      clearTimeout(readTimeout);
-      if (seq !== localImageSeq) return;
-      isReadingLocalImage = false;
-      lastFailedImageFile = file;
-      if (progWrap) progWrap.style.display = 'none';
-      if (statEl) {
-        statEl.style.color = 'var(--danger)';
-        statEl.innerText = 'Gagal membaca file gambar. Coba lagi.';
-      }
-      if (retryBtn) retryBtn.classList.remove('hidden');
-      ScrollLock.syncWithDOM();
-    };
-    reader.onerror = onReadFail;
-    reader.onabort = onReadFail;
-    reader.readAsDataURL(file);
-  } else {
-    // Validasi akses baca ringan dengan timeout agar pasti siap sebelum Upload Sekarang
-    isReadingLocalImage = true;
-    if (progWrap) progWrap.style.display = 'block';
-    if (progBar) progBar.style.width = '40%';
-    if (statEl) {
-      statEl.style.color = 'var(--primary)';
-      statEl.innerText = 'Memverifikasi gambar...';
+      } catch {}
     }
-    file.slice(0, Math.min(256, file.size)).arrayBuffer()
-      .then(() => {
-        if (seq !== localImageSeq) return;
-        localImageFileObj = file;
-        if (progBar) progBar.style.width = '100%';
-        if (statEl) {
-          statEl.style.color = 'var(--success)';
-          statEl.innerText = `✓ Siap diupload: ${file.name} (${formatFileSizeMB(file.size)})`;
-        }
-        const imgEl = document.getElementById('add-img');
-        if (imgEl) imgEl.value = '';
-        window.syncAddMediaFieldDisplay('img');
-      })
-      .catch(() => {
-        if (seq !== localImageSeq) return;
-        lastFailedImageFile = file;
-        if (statEl) {
-          statEl.style.color = 'var(--danger)';
-          statEl.innerText = 'Gagal membaca gambar. Klik Coba Lagi atau drop ulang.';
-        }
-        if (retryBtn) retryBtn.classList.remove('hidden');
-      })
-      .finally(() => {
-        if (seq !== localImageSeq) return;
-        isReadingLocalImage = false;
-        setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 180);
-        ScrollLock.syncWithDOM();
-      });
+
+    if (statEl) {
+      statEl.style.color = 'var(--success)';
+      statEl.innerText = t(`Siap diupload: ${memCopy.name} (${formatFileSizeMB(memCopy.size)})`, `Ready to upload: ${memCopy.name} (${formatFileSizeMB(memCopy.size)})`);
+    }
+    const imgEl = document.getElementById('add-img');
+    if (imgEl) imgEl.value = '';
+    window.syncAddMediaFieldDisplay('img');
+  } catch (err) {
+    if (seq !== localImageSeq) return;
+    lastFailedImageFile = file;
+    const friendly = getFriendlyUploadError(err);
+    if (statEl) { statEl.style.color = 'var(--danger)'; statEl.innerText = friendly; }
+    if (repickBtn) repickBtn.classList.remove('hidden');
+    if (!isFileReadPermissionError(err) && retryBtn) retryBtn.classList.remove('hidden');
+    window.showModalAlert(friendly);
+  } finally {
+    if (seq === localImageSeq) {
+      isReadingLocalImage = false;
+      setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 180);
+      ScrollLock.syncWithDOM();
+    }
   }
 };
 
@@ -8370,70 +8641,133 @@ window.cancelCrop = () => {
   }
 };
 
-window.handleLocalFile = (e) => {
-  const file = e.target.files && e.target.files[0];
+let localFileSeq = 0;
+
+window.handleLocalFile = async (e) => {
+  const file = e && e.target && e.target.files && e.target.files[0];
   if (e && e.target) e.target.value = '';
   if (!file) return;
 
+  const seq = ++localFileSeq;
   const cw = document.getElementById('selected-category-text-wrap')?.querySelector('span');
   const currentCat = cw ? cw.innerText.trim() : 'Mod';
   const isApkFile = file.name.toLowerCase().endsWith('.apk');
+  const maxMB = uploadLimitsConfig.maxFileMB || 5;
+  const statEl = document.getElementById('file-status');
+  const progWrap = document.getElementById('file-progress-wrap');
+  const progBar = document.getElementById('file-progress-bar');
+  const retryBtn = document.getElementById('file-retry-btn');
+  const repickBtn = document.getElementById('file-repick-btn');
+  const useUrlBtn = document.getElementById('file-use-url-btn');
+  if (retryBtn) retryBtn.classList.add('hidden');
+  if (repickBtn) repickBtn.classList.add('hidden');
+  if (useUrlBtn) useUrlBtn.classList.add('hidden');
 
-  if (currentCat === 'MCPE and Craftman' || isApkFile) {
+  if (currentCat === 'MCPE and Craftman' || isApkFile || file.size > maxMB * 1024 * 1024) {
     localFileBase64 = null;
     localDocFileObj = null;
-    const statEl = document.getElementById('file-status');
-    if (statEl) {
-      statEl.style.color = 'var(--primary)';
-      statEl.innerText = 'Drop file untuk file .apk masih tahap pengembangan — gunakan URL Catbox/MediaFire.';
-    }
-    window.showModalAlert('Drop file untuk file .apk masih tahap pengembangan. Silakan tempel link URL (Catbox / MediaFire) di kolom URL File Download.');
+    const msg = t(
+      `Terlalu besar (maks ${maxMB}MB / APK), gunakan link download.`,
+      `Too large (max ${maxMB}MB / APK), use a download link.`
+    );
+    if (statEl) { statEl.style.color = 'var(--danger)'; statEl.innerText = msg; }
+    if (useUrlBtn) useUrlBtn.classList.remove('hidden');
+    window.showModalAlert(msg);
     return;
   }
 
   saveAddFormDraft();
-  const maxMB = 5;
-  if (file.size > maxMB * 1024 * 1024) {
-    window.showModalAlert(`Ukuran file terlalu besar! Maksimal untuk kategori ${currentCat} adalah ${maxMB}MB.`);
-    return;
-  }
-
   localFileBase64 = null;
-  localDocFileObj = file;
-  isReadingLocalFile = false;
-  const statEl = document.getElementById('file-status');
-  const progWrap = document.getElementById('file-progress-wrap');
-  if (progWrap) progWrap.style.display = 'none';
-  if (statEl) {
-    statEl.style.color = 'var(--success)';
-    statEl.innerText = `✓ File terpilih: ${file.name} (${formatFileSizeMB(file.size)})`;
+  localDocFileObj = null;
+  isReadingLocalFile = true;
+  if (progWrap) progWrap.style.display = 'block';
+  if (progBar) progBar.style.width = '20%';
+  if (statEl) { statEl.style.color = 'var(--primary)'; statEl.innerText = t('Membaca file...', 'Reading file...'); }
+
+  try {
+    // Segera salin isi file ke memori agar kebal NotReadableError
+    const memCopy = await readFileIntoMemoryCopy(file, (p) => {
+      if (seq === localFileSeq && progBar) progBar.style.width = `${p}%`;
+    });
+    if (seq !== localFileSeq) return;
+
+    const clonedBlob = memCopy.blob;
+    clonedBlob.name = memCopy.name;
+    localDocFileObj = clonedBlob;
+
+    if (statEl) {
+      statEl.style.color = 'var(--success)';
+      statEl.innerText = t(`Siap diupload: ${memCopy.name} (${formatFileSizeMB(memCopy.size)})`, `Ready to upload: ${memCopy.name} (${formatFileSizeMB(memCopy.size)})`);
+    }
+    const fInfo = extractFileInfoFromUrlOrName(memCopy.name);
+    const extV = document.getElementById('add-file-ext-value');
+    const nameV = document.getElementById('add-file-name-value');
+    const extT = document.getElementById('add-file-ext-text');
+    const extH = document.getElementById('add-file-ext-hint');
+    if (nameV) nameV.value = memCopy.name;
+    if (fInfo.fileExt) {
+      if (extV) extV.value = fInfo.fileExt;
+      if (extT) { extT.textContent = `.${fInfo.fileExt}`; extT.style.color = 'var(--primary)'; }
+      if (extH) extH.textContent = t(`Dari file perangkat: ${memCopy.name}`, `From device file: ${memCopy.name}`);
+    }
+    const addEl = document.getElementById('add-file');
+    if (addEl) addEl.value = '';
+    window.syncAddMediaFieldDisplay('file');
+  } catch (err) {
+    if (seq !== localFileSeq) return;
+    lastFailedDocFile = file;
+    const friendly = getFriendlyUploadError(err);
+    if (statEl) { statEl.style.color = 'var(--danger)'; statEl.innerText = friendly; }
+    if (repickBtn) repickBtn.classList.remove('hidden');
+    if (!isFileReadPermissionError(err) && retryBtn) retryBtn.classList.remove('hidden');
+    window.showModalAlert(friendly);
+  } finally {
+    if (seq === localFileSeq) {
+      isReadingLocalFile = false;
+      setTimeout(() => { if (progWrap) progWrap.style.display = 'none'; }, 180);
+    }
   }
-  const fInfo = extractFileInfoFromUrlOrName(file.name);
-  const extV = document.getElementById('add-file-ext-value');
-  const nameV = document.getElementById('add-file-name-value');
-  const extT = document.getElementById('add-file-ext-text');
-  const extH = document.getElementById('add-file-ext-hint');
-  if (nameV) nameV.value = file.name;
-  if (fInfo.fileExt) {
-    if (extV) extV.value = fInfo.fileExt;
-    if (extT) { extT.textContent = `.${fInfo.fileExt}`; extT.style.color = 'var(--primary)'; }
-    if (extH) extH.textContent = `Dari file lokal: ${file.name}`;
+};
+
+let isUploadInProgress = false;
+let lastUploadCompletedAt = 0;
+let activeUploadAbortCtrl = null;
+
+function setUploadStageProgress(show, label = '', pct = 0) {
+  const box = document.getElementById('upload-stage-box');
+  const lbl = document.getElementById('upload-stage-label');
+  const pEl = document.getElementById('upload-stage-pct');
+  const fill = document.getElementById('upload-stage-fill');
+  const cancelBtn = document.getElementById('btn-cancel-upload-item');
+  if (box) box.classList.toggle('hidden', !show);
+  if (cancelBtn) cancelBtn.classList.toggle('hidden', !show);
+  if (lbl && label) lbl.textContent = label;
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  if (pEl) pEl.textContent = `${clamped}%`;
+  if (fill) fill.style.width = `${clamped}%`;
+}
+
+window.cancelActiveUpload = () => {
+  if (activeUploadAbortCtrl) {
+    try { activeUploadAbortCtrl.abort(); } catch {}
   }
-  const addEl = document.getElementById('add-file');
-  if (addEl) addEl.value = '';
-  window.syncAddMediaFieldDisplay('file');
 };
 
 window.submitItem = async () => {
   if (!currentUser) return;
+  if (isUploadInProgress) {
+    window.showToast(t('Sedang ada upload yang berjalan. Tunggu sampai selesai.', 'An upload is already in progress. Please wait.'), 'info');
+    return;
+  }
+  const sinceLast = Date.now() - lastUploadCompletedAt;
+  if (lastUploadCompletedAt > 0 && sinceLast < 1000) {
+    window.showToast(t('Tunggu 1 detik sebelum mengunggah item berikutnya.', 'Please wait 1 second before uploading the next item.'), 'info');
+    return;
+  }
   const catWrap = document.getElementById('selected-category-text-wrap')?.querySelector('span');
   const cat = catWrap ? catWrap.innerText.trim() : 'Mod';
   if (isReadingLocalImage || isReadingLocalFile) {
-    window.showModalAlert(currentLang==='id'?'File/gambar masih diproses, tunggu sebentar.':'File/image is still processing.');
-    return;
-  }
-  if (!allowClientAction('submit_item', 800)) {
-    window.showModalAlert(currentLang==='id'?'Tunggu sebentar sebelum mengirim item lagi.':'Please wait a moment before submitting again.');
+    window.showModalAlert(t('File/gambar masih dibaca ke memori, tunggu sebentar.', 'File/image is still being read, please wait.'));
     return;
   }
 
@@ -8482,15 +8816,20 @@ window.submitItem = async () => {
   }
 
   const btnSubmit = document.getElementById('btn-submit-item');
-  const origBtnText = btnSubmit ? btnSubmit.innerText : 'Upload Sekarang';
+  const origBtnText = btnSubmit ? btnSubmit.innerText : t('Upload Sekarang', 'Upload Now');
+  isUploadInProgress = true;
+  activeUploadAbortCtrl = new AbortController();
   if (btnSubmit) {
     btnSubmit.disabled = true;
-    btnSubmit.innerText = 'Mengupload ke Storage... 0%';
+    btnSubmit.innerText = t('Memproses...', 'Processing...');
   }
+  setUploadStageProgress(true, t('Membaca file...', 'Reading file...'), 10);
 
   try {
     let finalImgUrl = manualImgUrl;
+    let heavyFullImgData = null;
     if (localImageFileObj) {
+      setUploadStageProgress(true, t('Mengompres gambar...', 'Compressing image...'), 28);
       const imgStat = document.getElementById('img-status');
       const imgProgWrap = document.getElementById('img-progress-wrap');
       const imgProgBar = document.getElementById('img-progress-bar');
@@ -8501,21 +8840,26 @@ window.submitItem = async () => {
         localImageFileObj.name || 'preview.jpg',
         (pct) => {
           if (imgProgBar) imgProgBar.style.width = `${pct}%`;
-          if (imgStat) {
-            imgStat.style.color = 'var(--primary)';
-            imgStat.innerText = `Mengupload gambar... ${pct}%`;
-          }
-        }
+          setUploadStageProgress(true, t('Mengompres gambar...', 'Compressing image...'), 25 + Math.round(pct * 0.2));
+        },
+        activeUploadAbortCtrl.signal
       );
+      // Bila gambar tersimpan sebagai data URL besar (> 45KB), buat thumbnail ringan untuk daftar & simpan versi penuh di items_files/{id}
+      if (typeof finalImgUrl === 'string' && finalImgUrl.startsWith('data:image/') && finalImgUrl.length > 45000 && localImageFileObj.type !== 'image/gif') {
+        heavyFullImgData = finalImgUrl;
+        const thumbBlob = await compressImageForFreeTier(localImageFileObj, 360, 0.68);
+        finalImgUrl = await blobToDataUrlAsync(thumbBlob);
+      }
       if (imgProgWrap) imgProgWrap.style.display = 'none';
       if (imgStat) {
         imgStat.style.color = 'var(--success)';
-        imgStat.innerText = '✓ Gambar terupload ke Storage';
+        imgStat.innerText = t('Gambar siap disimpan', 'Image ready');
       }
     }
 
     let finalFileUrl = (cat === 'Server') ? '#' : manualFileUrl;
     if (cat !== 'Server' && localDocFileObj) {
+      setUploadStageProgress(true, t('Mengirim file...', 'Uploading file...'), 52);
       const fileStat = document.getElementById('file-status');
       const fileProgWrap = document.getElementById('file-progress-wrap');
       const fileProgBar = document.getElementById('file-progress-bar');
@@ -8526,19 +8870,17 @@ window.submitItem = async () => {
         localDocFileObj.name || 'item.bin',
         (pct) => {
           if (fileProgBar) fileProgBar.style.width = `${pct}%`;
-          if (fileStat) {
-            fileStat.style.color = 'var(--primary)';
-            fileStat.innerText = `Mengupload file (${formatFileSizeMB(localDocFileObj.size)})... ${pct}%`;
-          }
-          if (btnSubmit) btnSubmit.innerText = `Mengupload File... ${pct}%`;
-        }
+          setUploadStageProgress(true, t('Mengirim file...', 'Uploading file...'), 50 + Math.round(pct * 0.32));
+        },
+        activeUploadAbortCtrl.signal
       );
       if (fileProgWrap) fileProgWrap.style.display = 'none';
       if (fileStat) {
         fileStat.style.color = 'var(--success)';
-        fileStat.innerText = '✓ File terupload ke Storage';
+        fileStat.innerText = t('File siap disimpan', 'File ready');
       }
     }
+    setUploadStageProgress(true, t('Menyimpan...', 'Saving...'), 86);
 
     // Lapisan 2: Cek ketersediaan link ringan via backend /api/check-link sebelum simpan
     let checkedLinkStatus = 'active';
@@ -8658,17 +9000,26 @@ window.submitItem = async () => {
     const targetNode = (isDirectAdmin || isTier3AutoPub) ? 'items_public' : 'items_pending';
     const newItemRef = push(ref(db, targetNode));
     try {
-      if (cat !== 'Server' && typeof data.url_file === 'string' && data.url_file.startsWith('data:') && data.url_file.length > 120000) {
-        await set(ref(db, `item_blobs/${newItemRef.key}`), {
+      const hasInlineFileData = cat !== 'Server' && typeof data.url_file === 'string' && data.url_file.startsWith('data:');
+      if (hasInlineFileData || heavyFullImgData) {
+        const filesNodePayload = {
           uid: currentUser.uid,
           fileName: data.fileName || '',
           fileExt: data.fileExt || '',
-          fileData: data.url_file,
           updatedAt: Date.now()
-        });
-        data.url_file = `blob://item_blobs/${newItemRef.key}`;
+        };
+        if (hasInlineFileData) {
+          filesNodePayload.fileData = data.url_file;
+          data.url_file = `file://items_files/${newItemRef.key}`;
+        }
+        if (heavyFullImgData) {
+          filesNodePayload.imgData = heavyFullImgData;
+          data.hasFullImg = true;
+        }
+        await set(ref(db, `items_files/${newItemRef.key}`), filesNodePayload);
       }
       await set(newItemRef, data);
+      setUploadStageProgress(true, t('Selesai', 'Done'), 100);
       const localItem = { id: newItemRef.key, source: 'firebase', ...data, createdAt: Date.now(), votes: {} };
       if (targetNode === 'items_public') {
         upsertDynamicItemLive(localItem, false);
@@ -8731,15 +9082,21 @@ window.submitItem = async () => {
     const aet = document.getElementById('add-file-ext-text'); if (aet) { aet.textContent = 'Pilih ekstensi (.js, .modpkg, .mcpack, .apk, .zip)'; aet.style.color = 'var(--text-muted)'; }
   } catch (e) {
     if (localImageFileObj) {
-      lastFailedImageFile = localImageFileObj;
       document.getElementById('img-retry-btn')?.classList.remove('hidden');
     }
     if (localDocFileObj) {
-      lastFailedDocFile = localDocFileObj;
       document.getElementById('file-retry-btn')?.classList.remove('hidden');
     }
-    window.showModalAlert((currentLang==='id'?"Gagal mengirim data: ":"Failed sending data: ") + (e && e.message ? e.message : "Periksa koneksi atau coba lagi."));
+    if (e && e.name === 'AbortError') {
+      window.showToast(t('Upload dibatalkan.', 'Upload cancelled.'), 'info');
+    } else {
+      window.showModalAlert(t('Gagal mengirim data: ', 'Upload failed: ') + getFriendlyUploadError(e));
+    }
   } finally {
+    isUploadInProgress = false;
+    lastUploadCompletedAt = Date.now();
+    activeUploadAbortCtrl = null;
+    setTimeout(() => setUploadStageProgress(false), 350);
     const ipw = document.getElementById('img-progress-wrap'); if (ipw) ipw.style.display = 'none';
     const fpw = document.getElementById('file-progress-wrap'); if (fpw) fpw.style.display = 'none';
     if (btnSubmit) {
@@ -8899,6 +9256,7 @@ window.switchAdminTab = (tab, pushHash = true) => {
     }
 
     if (nextTab === 'ringkasan') {
+        loadAdminProfilesOnDemand();
         loadPendingItems();
         loadAdminFeedback();
         loadAdminBrokenLinksTab();
@@ -8906,6 +9264,7 @@ window.switchAdminTab = (tab, pushHash = true) => {
     } else if (nextTab === 'antrean') {
         loadPendingItems();
     } else if (nextTab === 'pengguna') {
+        loadAdminProfilesOnDemand();
         loadAdminBannedMap();
         renderAdminUsersList();
     } else if (nextTab === 'konten') {
@@ -8919,13 +9278,22 @@ window.switchAdminTab = (tab, pushHash = true) => {
 };
 
 window.switchAdminContentSubTab = (sub) => {
-    activeAdminContentSubTab = sub === 'articles' ? 'articles' : 'items';
+    const allowed = ['items', 'articles', 'bulk', 'bulk_history'];
+    activeAdminContentSubTab = allowed.includes(sub) ? sub : 'items';
     document.getElementById('admin-content-sub-items')?.classList.toggle('active', activeAdminContentSubTab === 'items');
     document.getElementById('admin-content-sub-articles')?.classList.toggle('active', activeAdminContentSubTab === 'articles');
+    document.getElementById('admin-content-sub-bulk')?.classList.toggle('active', activeAdminContentSubTab === 'bulk');
+    document.getElementById('admin-content-sub-bulk-history')?.classList.toggle('active', activeAdminContentSubTab === 'bulk_history');
+
     document.getElementById('admin-content-items-pane')?.classList.toggle('hidden', activeAdminContentSubTab !== 'items');
     document.getElementById('admin-content-articles-pane')?.classList.toggle('hidden', activeAdminContentSubTab !== 'articles');
+    document.getElementById('admin-content-bulk-pane')?.classList.toggle('hidden', activeAdminContentSubTab !== 'bulk');
+    document.getElementById('admin-content-bulk-history-pane')?.classList.toggle('hidden', activeAdminContentSubTab !== 'bulk_history');
+
     if (activeAdminContentSubTab === 'items') renderAdminContentItemsList();
-    else renderAdminArticlesManageList();
+    else if (activeAdminContentSubTab === 'articles') { loadArticlesAndCoversOnce(); renderAdminArticlesManageList(); }
+    else if (activeAdminContentSubTab === 'bulk') { loadAdminProfilesOnDemand(); initBulkUploadTab(); }
+    else if (activeAdminContentSubTab === 'bulk_history') { loadAdminProfilesOnDemand(); window.loadBulkUploadHistory(); }
 };
 
 window.switchAdminReportSubTab = (sub) => {
@@ -9125,6 +9493,8 @@ function detachAdminListeners() {
     adminBannedBound = false;
     if (adminAuditLogsRef) { try { off(adminAuditLogsRef); } catch {} adminAuditLogsRef = null; }
     adminAuditLogsBound = false;
+    if (adminProfilesListenerRef) { try { off(adminProfilesListenerRef); } catch {} adminProfilesListenerRef = null; }
+    adminProfilesListenerBound = false;
 }
 let adminBannedBound = false;
 let adminBannedRef = null;
@@ -9435,33 +9805,23 @@ async function applyLocalFileToEditField(file, kind) {
     const isSrv = cat === 'Server';
 
     if (kind === 'img') {
-        const maxMB = isSrv ? 8 : 5;
+        const maxMB = isSrv ? (uploadLimitsConfig.maxServerBannerMB || 8) : (uploadLimitsConfig.maxImageMB || 5);
         const allowed = isSrv
             ? (file.type.startsWith('image/') || file.type === 'video/mp4' || file.type === 'video/webm')
             : file.type.startsWith('image/');
         if (!allowed) {
-            window.showModalAlert(currentLang === 'id'
-                ? 'Format gambar tidak didukung untuk kategori ini.'
-                : 'Unsupported image format for this category.');
+            window.showModalAlert(t('Format gambar tidak didukung untuk kategori ini.', 'Unsupported image format for this category.'));
             return;
         }
         if (file.size > maxMB * 1024 * 1024) {
-            window.showModalAlert(`Ukuran gambar/banner maksimal ${maxMB}MB untuk kategori ${cat}.`);
+            window.showModalAlert(t(`Terlalu besar (maks ${maxMB}MB), gunakan link gambar.`, `Too large (max ${maxMB}MB), use an image link.`));
             return;
         }
     } else {
+        const maxFileMB = uploadLimitsConfig.maxFileMB || 5;
         const isApk = file.name.toLowerCase().endsWith('.apk');
-        if (cat === 'MCPE and Craftman' && isApk && file.size > 90 * 1024 * 1024) {
-            window.showModalAlert('Ukuran file APK maksimal 90MB untuk kategori MCPE and Craftman.');
-            return;
-        }
-        if (isApk && file.size > 4 * 1024 * 1024) {
-            window.showModalAlert('File .apk > 4MB silakan diunggah ke MediaFire / Google Drive / Catbox permanen lalu tempel URL-nya.');
-            return;
-        }
-        const maxFileMB = cat === 'MCPE and Craftman' ? 90 : 5;
-        if (file.size > maxFileMB * 1024 * 1024) {
-            window.showModalAlert(`Ukuran file maksimal ${maxFileMB}MB untuk kategori ${cat}.`);
+        if (isApk || file.size > maxFileMB * 1024 * 1024) {
+            window.showModalAlert(t(`Terlalu besar (maks ${maxFileMB}MB / APK), gunakan link download.`, `Too large (max ${maxFileMB}MB / APK), use a download link.`));
             return;
         }
     }
@@ -9471,22 +9831,23 @@ async function applyLocalFileToEditField(file, kind) {
     const card = document.getElementById(kind === 'img' ? 'edit-img-attachment-card' : 'edit-file-attachment-card');
     if (urlRow) urlRow.classList.remove('hidden');
     if (card) card.classList.add('hidden');
-    if (el) el.value = 'Memproses file... 0%';
+    if (el) el.value = t('Membaca file...', 'Reading file...');
 
     try {
+        const memCopy = await readFileIntoMemoryCopy(file, () => {});
         const dlUrl = await uploadBinaryToFirebaseStorage(
-            file,
+            memCopy.blob,
             kind === 'img' ? 'previews' : 'items',
-            file.name,
-            (pct) => { if (el) el.value = `Mengunggah file... ${pct}%`; }
+            memCopy.name,
+            (pct) => { if (el) el.value = t(`Mengirim... ${pct}%`, `Uploading... ${pct}%`); }
         );
         if (el) el.value = dlUrl;
         if (kind === 'file') {
-            const fInfo = extractFileInfoFromUrlOrName(file.name);
+            const fInfo = extractFileInfoFromUrlOrName(memCopy.name);
             const fnEl = document.getElementById('edit-file-name');
             const feV = document.getElementById('edit-file-ext-value');
             const feT = document.getElementById('edit-file-ext-text');
-            if (fnEl) fnEl.value = file.name;
+            if (fnEl) fnEl.value = memCopy.name;
             if (fInfo.fileExt) {
                 if (feV) feV.value = fInfo.fileExt;
                 if (feT) feT.textContent = `.${fInfo.fileExt}`;
@@ -9496,7 +9857,7 @@ async function applyLocalFileToEditField(file, kind) {
     } catch (err) {
         if (el) el.value = '';
         window.syncEditMediaFieldDisplay(kind);
-        window.showModalAlert((currentLang === 'id' ? 'Gagal memproses file: ' : 'Failed processing file: ') + (err?.message || err));
+        window.showModalAlert(getFriendlyUploadError(err));
     }
 }
 
@@ -10206,7 +10567,7 @@ function sanitizePlainText(raw, maxLen = 500) {
 
 function isSafeMediaOrFileUrl(val) {
   if (!val || typeof val !== 'string') return false;
-  if (isBlobRefUrl(val)) return true;
+  if (isStoredFileRefUrl(val)) return true;
   if (val.startsWith('data:') && val.includes(';base64,')) {
     return true;
   }
@@ -10274,7 +10635,8 @@ window.translateDesc = async () => {
   let consecutiveFails = 0;
   let offlineDebounceTimer = null;
   let isCurrentlyOffline = false;
-  let backoffTimer = null;
+  let lastPingAt = 0;
+  const MIN_PING_INTERVAL_MS = 30000;
 
   function setOfflineBanner(show) {
     isCurrentlyOffline = !!show;
@@ -10284,10 +10646,14 @@ window.translateDesc = async () => {
   }
 
   async function pingOwnOrigin() {
+    if (document.hidden) return true;
+    const now = Date.now();
+    if (now - lastPingAt < MIN_PING_INTERVAL_MS) return !isCurrentlyOffline;
+    lastPingAt = now;
     const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 4000);
+    const tid = setTimeout(() => ctrl.abort(), 2500);
     try {
-      const res = await fetch('/favicon.ico?ping=' + Date.now(), {
+      const res = await fetch('/favicon.ico?ping=' + now, {
         method: 'GET',
         cache: 'no-store',
         signal: ctrl.signal
@@ -10301,6 +10667,7 @@ window.translateDesc = async () => {
   }
 
   async function evaluateConnectivity() {
+    if (document.hidden) return true;
     const suspectOffline = (typeof navigator !== 'undefined' && navigator.onLine === false) || !rtdbConnected;
     if (!suspectOffline) {
       consecutiveFails = 0;
@@ -10316,31 +10683,13 @@ window.translateDesc = async () => {
       return true;
     }
     consecutiveFails++;
-    if (consecutiveFails >= 2 && !isCurrentlyOffline) {
+    if (consecutiveFails >= 1 && !isCurrentlyOffline) {
       clearTimeout(offlineDebounceTimer);
       offlineDebounceTimer = setTimeout(() => {
-        if (consecutiveFails >= 2) setOfflineBanner(true);
-      }, 7000);
+        if (!document.hidden && consecutiveFails >= 1) setOfflineBanner(true);
+      }, 4500);
     }
     return false;
-  }
-
-  function runSilentBackoffCheck(step = 0) {
-    const delays = [1000, 2000, 4000, 8000];
-    clearTimeout(backoffTimer);
-    if (step >= delays.length) return;
-    backoffTimer = setTimeout(async () => {
-      const ok = await pingOwnOrigin();
-      if (ok) {
-        consecutiveFails = 0;
-        clearTimeout(offlineDebounceTimer);
-        setOfflineBanner(false);
-      } else {
-        consecutiveFails++;
-        if (consecutiveFails >= 2) setOfflineBanner(true);
-        runSilentBackoffCheck(step + 1);
-      }
-    }, delays[step]);
   }
 
   try {
@@ -10357,7 +10706,7 @@ window.translateDesc = async () => {
         }
       } else {
         wasDisconnected = true;
-        evaluateConnectivity();
+        if (!document.hidden) evaluateConnectivity();
       }
     });
   } catch {}
@@ -10365,19 +10714,17 @@ window.translateDesc = async () => {
   window.addEventListener('online', () => {
     consecutiveFails = 0;
     clearTimeout(offlineDebounceTimer);
-    clearTimeout(backoffTimer);
     setOfflineBanner(false);
   });
   window.addEventListener('offline', () => {
-    evaluateConnectivity();
+    if (!document.hidden) evaluateConnectivity();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      runSilentBackoffCheck(0);
+    if (document.hidden) {
+      clearTimeout(offlineDebounceTimer);
+    } else if (isCurrentlyOffline || !rtdbConnected || navigator.onLine === false) {
+      evaluateConnectivity();
     }
-  });
-  window.addEventListener('pageshow', () => {
-    runSilentBackoffCheck(0);
   });
 })();
 
@@ -11529,6 +11876,739 @@ function handleAppHashRoute() {
     }
 }
 window.addEventListener('hashchange', handleAppHashRoute);
+
+
+// ==========================================================
+// POIN 5: ADMIN UPLOAD MASSAL (BULK UPLOAD 3 LANGKAH + ROLLBACK)
+// ==========================================================
+const BULK_DRAFT_KEY = 'stecy_bulk_upload_draft_v1';
+const BULK_MAX_ROWS = 50;
+let bulkRows = [];
+let bulkCurrentStep = 1;
+let bulkReviewFilter = 'all';
+let bulkPublishTarget = 'approved'; // 'approved' | 'pending'
+let bulkTargetOwner = { uid: '', username: '' };
+let bulkRunning = false;
+let bulkPaused = false;
+let bulkCancelled = false;
+let bulkInitialized = false;
+
+function initBulkUploadTab() {
+    if (!isAdmin || !adminModeActive) return;
+    if (!bulkTargetOwner.uid && currentUser) {
+        bulkTargetOwner = { uid: currentUser.uid, username: currentUsername || 'Admin' };
+    }
+    const ownLbl = document.getElementById('bulk-owner-label');
+    if (ownLbl) ownLbl.textContent = bulkTargetOwner.username || 'Admin';
+
+    if (!bulkInitialized) {
+        bulkInitialized = true;
+        try {
+            const raw = localStorage.getItem(BULK_DRAFT_KEY);
+            if (raw) {
+                const d = JSON.parse(raw);
+                const ta = document.getElementById('bulk-paste-input');
+                if (ta && typeof d.pasteText === 'string') ta.value = d.pasteText;
+                if (Array.isArray(d.rows) && d.rows.length > 0) {
+                    bulkRows = d.rows.slice(0, BULK_MAX_ROWS);
+                }
+            }
+        } catch {}
+    }
+    revalidateAllBulkRows();
+    updateBulkStep1Counter();
+    window.setBulkUploadStep(bulkCurrentStep);
+}
+
+window.saveBulkDraft = () => {
+    try {
+        const pasteText = document.getElementById('bulk-paste-input')?.value || '';
+        const lightRows = bulkRows.slice(0, BULK_MAX_ROWS).map(r => ({
+            id: r.id, selected: !!r.selected, category: r.category, title: r.title,
+            version: r.version, desc: r.desc, previewUrl: r.previewUrl,
+            downloadUrl: r.downloadUrl, ext: r.ext, ip: r.ip, port: r.port,
+            country: r.country, ownerUid: r.ownerUid || '', ownerName: r.ownerName || ''
+        }));
+        localStorage.setItem(BULK_DRAFT_KEY, JSON.stringify({ pasteText, rows: lightRows }));
+    } catch {}
+};
+
+function createEmptyBulkRow(overrides = {}) {
+    return {
+        id: 'br_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
+        selected: true,
+        category: 'Mod',
+        title: '',
+        version: '0.15.10',
+        desc: '',
+        previewUrl: '',
+        downloadUrl: '',
+        ext: '',
+        ip: '',
+        port: '19132',
+        country: 'Indonesia',
+        ownerUid: bulkTargetOwner.uid || currentUser?.uid || '',
+        ownerName: bulkTargetOwner.username || currentUsername || 'Admin',
+        valid: false,
+        errors: [],
+        pubStatus: 'waiting', // waiting | sending | success | failed
+        pubError: '',
+        createdItemId: '',
+        ...overrides
+    };
+}
+
+function parseCsvLineRFC4180(line) {
+    const out = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (inQuotes) {
+            if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+            else if (ch === '"') inQuotes = false;
+            else cur += ch;
+        } else {
+            if (ch === '"') inQuotes = true;
+            else if (ch === ',') { out.push(cur.trim()); cur = ''; }
+            else cur += ch;
+        }
+    }
+    out.push(cur.trim());
+    return out;
+}
+
+function mapPartsToBulkRow(parts) {
+    const catRaw = String(parts[0] || '').trim();
+    const matchedCat = categoryOptions.find(c => c.toLowerCase() === catRaw.toLowerCase()) || catRaw;
+    const isSrv = matchedCat.toLowerCase() === 'server';
+    if (isSrv) {
+        return createEmptyBulkRow({
+            category: 'Server',
+            title: String(parts[1] || '').trim(),
+            version: String(parts[2] || '0.15.10').trim() || '0.15.10',
+            desc: String(parts[3] || '').trim(),
+            previewUrl: String(parts[4] || '').trim(),
+            ip: String(parts[5] || '').trim(),
+            port: String(parts[6] || '19132').trim() || '19132',
+            country: String(parts[7] || 'Indonesia').trim() || 'Indonesia'
+        });
+    }
+    const dlUrl = String(parts[5] || '').trim();
+    const extRaw = normalizeFileExt(parts[6] || '') || extractFileInfoFromUrlOrName(dlUrl).fileExt;
+    return createEmptyBulkRow({
+        category: matchedCat || 'Mod',
+        title: String(parts[1] || '').trim(),
+        version: String(parts[2] || '0.15.10').trim() || '0.15.10',
+        desc: String(parts[3] || '').trim(),
+        previewUrl: String(parts[4] || '').trim(),
+        downloadUrl: dlUrl,
+        ext: extRaw
+    });
+}
+
+window.parseBulkTextIntoRows = () => {
+    const raw = (document.getElementById('bulk-paste-input')?.value || '').trim();
+    if (!raw) {
+        window.showToast(t('Tempel minimal 1 baris teks terlebih dahulu.', 'Paste at least 1 line first.'), 'error');
+        return;
+    }
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length > BULK_MAX_ROWS) {
+        window.showModalAlert(t(`Maksimal ${BULK_MAX_ROWS} item per batch. Hanya 50 baris pertama yang dimuat.`, `Max ${BULK_MAX_ROWS} items per batch. Only the first 50 rows were loaded.`));
+    }
+    bulkRows = lines.slice(0, BULK_MAX_ROWS).map(line => mapPartsToBulkRow(line.split('|').map(s => s.trim())));
+    revalidateAllBulkRows();
+    window.saveBulkDraft();
+    updateBulkStep1Counter();
+    window.setBulkUploadStep(2);
+};
+
+window.handleBulkCsvImport = async (e) => {
+    const file = e && e.target && e.target.files && e.target.files[0];
+    if (e && e.target) e.target.value = '';
+    if (!file) return;
+    try {
+        const text = await file.text();
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (lines.length === 0) return;
+        const firstLow = lines[0].toLowerCase();
+        const dataLines = (firstLow.startsWith('kategori,') || firstLow.startsWith('category,')) ? lines.slice(1) : lines;
+        if (dataLines.length > BULK_MAX_ROWS) {
+            window.showModalAlert(t(`Maksimal ${BULK_MAX_ROWS} item per batch. 50 baris pertama dimuat.`, `Max ${BULK_MAX_ROWS} items per batch. First 50 rows loaded.`));
+        }
+        bulkRows = dataLines.slice(0, BULK_MAX_ROWS).map(l => mapPartsToBulkRow(parseCsvLineRFC4180(l)));
+        revalidateAllBulkRows();
+        window.saveBulkDraft();
+        updateBulkStep1Counter();
+        window.setBulkUploadStep(2);
+    } catch (err) {
+        window.showModalAlert(t('Gagal membaca berkas CSV.', 'Failed to read CSV file.'));
+    }
+};
+
+window.downloadBulkCsvTemplate = () => {
+    const csv = [
+        'kategori,judul,versi,deskripsi,preview_url,download_url_atau_ip,ekstensi_atau_port,negara_server',
+        'Mod,Contoh Mod Pedang,0.15.10,"Menambahkan pedang baru untuk MCPE",https://files.catbox.moe/f7cz1u.png,https://mediafire.com/file/contoh.js,js,',
+        'Server,Contoh Server ID,0.15.10,"Survival dan minigames aktif 24 jam",https://files.catbox.moe/f7cz1u.png,play.example.com,19132,Indonesia'
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'template_upload_massal_stecymaster.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
+};
+
+window.addBulkManualRow = (jumpToReview = false) => {
+    if (bulkRows.length >= BULK_MAX_ROWS) {
+        window.showToast(t(`Maksimal ${BULK_MAX_ROWS} baris per batch.`, `Maximum ${BULK_MAX_ROWS} rows per batch.`), 'error');
+        return;
+    }
+    bulkRows.push(createEmptyBulkRow());
+    revalidateAllBulkRows();
+    window.saveBulkDraft();
+    updateBulkStep1Counter();
+    if (jumpToReview || bulkCurrentStep === 2) {
+        window.setBulkUploadStep(2);
+    }
+};
+
+window.clearBulkRows = () => {
+    bulkRows = [];
+    const ta = document.getElementById('bulk-paste-input');
+    if (ta) ta.value = '';
+    try { localStorage.removeItem(BULK_DRAFT_KEY); } catch {}
+    updateBulkStep1Counter();
+    renderBulkReviewList();
+};
+
+function updateBulkStep1Counter() {
+    const el = document.getElementById('bulk-step1-count');
+    if (el) el.textContent = `${bulkRows.length} / ${BULK_MAX_ROWS} baris dimuat`;
+}
+
+function isHttpUrlStrict(u) {
+    try {
+        const parsed = new URL(String(u || '').trim());
+        return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.hostname.includes('.');
+    } catch {
+        return false;
+    }
+}
+
+function revalidateAllBulkRows() {
+    const existingTitles = new Set(globalAllItems.map(i => String(i.title || '').trim().toLowerCase()).filter(Boolean));
+    const existingUrls = new Set(globalAllItems.map(i => String(i.url_file || '').trim().toLowerCase()).filter(u => u.startsWith('http')));
+    const seenBatchTitles = new Set();
+    const seenBatchUrls = new Set();
+
+    bulkRows.forEach(r => {
+        const errs = [];
+        const catOk = categoryOptions.includes(r.category);
+        if (!catOk) errs.push(`Kategori tidak dikenal ("${r.category || '-'}")`);
+        const isSrv = r.category === 'Server';
+
+        const cleanTitle = String(r.title || '').trim();
+        if (!cleanTitle || cleanTitle.toLowerCase() === 'tanpa judul') {
+            errs.push('Judul kosong');
+        } else {
+            const tl = cleanTitle.toLowerCase();
+            if (existingTitles.has(tl) || seenBatchTitles.has(tl)) errs.push('Judul duplikat');
+            seenBatchTitles.add(tl);
+        }
+
+        if (!String(r.desc || '').trim()) errs.push('Deskripsi kosong');
+        if (!isHttpUrlStrict(r.previewUrl)) errs.push('URL preview wajib http/https');
+        else if (isTempHostUrl(r.previewUrl)) errs.push('URL preview memakai host sementara');
+
+        if (isSrv) {
+            if (!String(r.ip || '').trim() || !/^[a-zA-Z0-9.-]+$/.test(String(r.ip).trim())) errs.push('IP Server tidak valid');
+            const pNum = parseInt(String(r.port || ''), 10);
+            if (!Number.isFinite(pNum) || pNum < 1 || pNum > 65535) errs.push('Port harus 1-65535');
+        } else {
+            if (!isHttpUrlStrict(r.downloadUrl)) {
+                errs.push('URL download wajib http/https');
+            } else {
+                if (isTempHostUrl(r.downloadUrl)) errs.push('URL download memakai host sementara');
+                const ul = r.downloadUrl.trim().toLowerCase();
+                if (existingUrls.has(ul) || seenBatchUrls.has(ul)) errs.push('URL download duplikat');
+                seenBatchUrls.add(ul);
+            }
+            const ext = normalizeFileExt(r.ext) || extractFileInfoFromUrlOrName(r.downloadUrl).fileExt;
+            if (!ext) errs.push('Ekstensi file belum diisi');
+            else r.ext = ext;
+        }
+
+        r.errors = errs;
+        r.valid = errs.length === 0;
+    });
+}
+
+window.setBulkUploadStep = (step) => {
+    bulkCurrentStep = step;
+    [1, 2, 3].forEach(n => {
+        document.getElementById(`bulk-step-${n}`)?.classList.toggle('hidden', n !== step);
+        document.getElementById(`bulk-step-btn-${n}`)?.classList.toggle('active', n === step);
+    });
+    if (step === 2) {
+        revalidateAllBulkRows();
+        renderBulkReviewList();
+    } else if (step === 3) {
+        revalidateAllBulkRows();
+        const validSelected = bulkRows.filter(r => r.selected && r.valid).length;
+        const sub = document.getElementById('bulk-publish-subtitle');
+        if (sub) sub.textContent = `${validSelected} baris valid terpilih siap diterbitkan (status: ${bulkPublishTarget === 'approved' ? 'Disetujui' : 'Pending'}).`;
+        renderBulkPublishLogList();
+    }
+};
+
+window.setBulkReviewFilter = (flt, btnEl) => {
+    bulkReviewFilter = flt || 'all';
+    document.querySelectorAll('#bulk-filter-chips .chip').forEach(c => c.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    renderBulkReviewList();
+};
+
+window.bulkSelectAllValid = () => {
+    bulkRows.forEach(r => { r.selected = !!r.valid; });
+    renderBulkReviewList();
+};
+
+window.updateBulkRowField = (rowId, field, value) => {
+    const r = bulkRows.find(x => x.id === rowId);
+    if (!r) return;
+    r[field] = value;
+    revalidateAllBulkRows();
+    window.saveBulkDraft();
+    updateBulkReviewSummaryOnly();
+};
+
+window.toggleBulkRowSelect = (rowId, checked) => {
+    const r = bulkRows.find(x => x.id === rowId);
+    if (r) r.selected = !!checked;
+};
+
+window.removeBulkRow = (rowId) => {
+    bulkRows = bulkRows.filter(x => x.id !== rowId);
+    revalidateAllBulkRows();
+    window.saveBulkDraft();
+    updateBulkStep1Counter();
+    renderBulkReviewList();
+};
+
+function updateBulkReviewSummaryOnly() {
+    const validN = bulkRows.filter(r => r.valid).length;
+    const errN = bulkRows.length - validN;
+    const sumEl = document.getElementById('bulk-review-summary');
+    if (sumEl) sumEl.innerHTML = `Valid: <span style="color:var(--success);">${validN}</span> &bull; Bermasalah: <span style="color:var(--danger);">${errN}</span>`;
+}
+
+function renderBulkReviewList() {
+    updateBulkReviewSummaryOnly();
+    const cont = document.getElementById('bulk-review-list');
+    if (!cont) return;
+    const list = bulkRows.filter(r => {
+        if (bulkReviewFilter === 'valid') return r.valid;
+        if (bulkReviewFilter === 'invalid') return !r.valid;
+        return true;
+    });
+    if (list.length === 0) {
+        cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:14px;">Belum ada baris pada filter ini.</p>`;
+        return;
+    }
+    cont.innerHTML = list.map((r, idx) => {
+        const isSrv = r.category === 'Server';
+        const statusChip = r.valid
+            ? `<span class="bulk-status-chip valid">Valid</span>`
+            : `<span class="bulk-status-chip invalid">Bermasalah</span>`;
+        const errHtml = r.errors.length > 0
+            ? `<div class="bulk-err-list">${r.errors.map(e => `<span>&bull; ${escapeHtml(e)}</span>`).join('')}</div>`
+            : '';
+        return `<div class="bulk-row-card ${r.valid ? '' : 'is-invalid'}">
+            <div class="bulk-row-head">
+                <label class="bulk-row-check-wrap">
+                    <input type="checkbox" ${r.selected ? 'checked' : ''} onchange="window.toggleBulkRowSelect('${r.id}', this.checked)">
+                    <span>#${idx + 1} ${escapeHtml(r.category)} &bull; @${escapeHtml(r.ownerName || 'Admin')}</span>
+                </label>
+                ${statusChip}
+                <button type="button" class="btn btn-danger" style="width:auto; padding:3px 7px; font-size:10px; min-height:26px;" onclick="window.removeBulkRow('${r.id}')">Hapus</button>
+            </div>
+            <div class="bulk-row-fields">
+                <input type="text" class="bulk-mini-input bulk-full text-selectable" value="${escapeHtml(r.title)}" placeholder="Judul / Nama Item" onchange="window.updateBulkRowField('${r.id}','title',this.value); renderBulkReviewList();">
+                <button type="button" class="bulk-mini-input" style="text-align:left; font-weight:700;" onclick="window.openBulkSingleRowSheet('${r.id}','category',this)">${escapeHtml(r.category)}</button>
+                <button type="button" class="bulk-mini-input" style="text-align:left; font-weight:700;" onclick="window.openBulkSingleRowSheet('${r.id}','version',this)">${escapeHtml(r.version)}</button>
+                <input type="text" class="bulk-mini-input bulk-full text-selectable" value="${escapeHtml(r.desc)}" placeholder="Deskripsi" onchange="window.updateBulkRowField('${r.id}','desc',this.value); renderBulkReviewList();">
+                <input type="url" class="bulk-mini-input bulk-full text-selectable" value="${escapeHtml(r.previewUrl)}" placeholder="URL Preview / Banner (https://...)" onchange="window.updateBulkRowField('${r.id}','previewUrl',this.value); renderBulkReviewList();">
+                ${isSrv
+                    ? `<input type="text" class="bulk-mini-input text-selectable" value="${escapeHtml(r.ip)}" placeholder="IP Server" onchange="window.updateBulkRowField('${r.id}','ip',this.value); renderBulkReviewList();">
+                       <input type="number" class="bulk-mini-input text-selectable" value="${escapeHtml(r.port)}" placeholder="Port (19132)" onchange="window.updateBulkRowField('${r.id}','port',this.value); renderBulkReviewList();">`
+                    : `<input type="url" class="bulk-mini-input text-selectable" value="${escapeHtml(r.downloadUrl)}" placeholder="URL Download (https://...)" onchange="window.updateBulkRowField('${r.id}','downloadUrl',this.value); renderBulkReviewList();">
+                       <input type="text" class="bulk-mini-input text-selectable" value="${escapeHtml(r.ext)}" placeholder="Ekstensi (js/zip/mcpack)" onchange="window.updateBulkRowField('${r.id}','ext',this.value); renderBulkReviewList();">`}
+            </div>
+            ${errHtml}
+        </div>`;
+    }).join('');
+}
+
+window.openBulkSingleRowSheet = (rowId, field, triggerEl) => {
+    const opts = document.getElementById('sheet-options');
+    if (!opts) return;
+    if (field === 'category') {
+        opts.innerHTML = categoryOptions.map(c =>
+            `<button type="button" class="sheet-option" onclick="window.updateBulkRowField('${rowId}','category','${c}'); window.closeBottomSheet(); renderBulkReviewList();">${catIcons[c]} <span>${c}</span></button>`
+        ).join('');
+        openGenericBottomSheet('Pilih Kategori Baris', triggerEl);
+    } else if (field === 'version') {
+        opts.innerHTML = versionOptions.map(v =>
+            `<button type="button" class="sheet-option" onclick="window.updateBulkRowField('${rowId}','version','${v}'); window.closeBottomSheet(); renderBulkReviewList();"><span>${v}</span></button>`
+        ).join('');
+        openGenericBottomSheet('Pilih Versi Baris', triggerEl);
+    }
+};
+
+window.openBulkActionSheet = (actionType, triggerEl) => {
+    const opts = document.getElementById('sheet-options');
+    if (!opts) return;
+    if (actionType === 'category') {
+        opts.innerHTML = categoryOptions.map(c =>
+            `<button type="button" class="sheet-option" onclick="window.applyBulkSelectedField('category','${c}')">${catIcons[c]} <span>${c}</span></button>`
+        ).join('');
+        openGenericBottomSheet('Ubah Kategori Baris Terpilih', triggerEl);
+    } else if (actionType === 'version') {
+        opts.innerHTML = versionOptions.map(v =>
+            `<button type="button" class="sheet-option" onclick="window.applyBulkSelectedField('version','${v}')"><span>${v}</span></button>`
+        ).join('');
+        openGenericBottomSheet('Ubah Versi Baris Terpilih', triggerEl);
+    } else if (actionType === 'owner') {
+        const users = Object.entries(allProfilesMap || {})
+            .filter(([uid, p]) => !uid.startsWith('_perm') && p && p.username)
+            .slice(0, 60);
+        opts.innerHTML = users.map(([uid, p]) => {
+            const safeU = escapeHtml(p.username).replace(/'/g, "\'");
+            return `<button type="button" class="sheet-option" onclick="window.applyBulkSelectedOwner('${uid}','${safeU}')"><span>@${escapeHtml(p.username)}</span></button>`;
+        }).join('');
+        openGenericBottomSheet('Terbitkan Atas Nama', triggerEl);
+    }
+};
+
+window.applyBulkSelectedField = (field, value) => {
+    bulkRows.forEach(r => { if (r.selected) r[field] = value; });
+    revalidateAllBulkRows();
+    window.saveBulkDraft();
+    window.closeBottomSheet();
+    renderBulkReviewList();
+};
+
+window.applyBulkSelectedOwner = (uid, username) => {
+    bulkTargetOwner = { uid, username };
+    const lbl = document.getElementById('bulk-owner-label');
+    if (lbl) lbl.textContent = username;
+    bulkRows.forEach(r => {
+        if (r.selected) {
+            r.ownerUid = uid;
+            r.ownerName = username;
+        }
+    });
+    window.saveBulkDraft();
+    window.closeBottomSheet();
+    renderBulkReviewList();
+};
+
+window.setBulkPublishTarget = (target) => {
+    bulkPublishTarget = target === 'pending' ? 'pending' : 'approved';
+    document.getElementById('bulk-status-approved')?.classList.toggle('active', bulkPublishTarget === 'approved');
+    document.getElementById('bulk-status-pending')?.classList.toggle('active', bulkPublishTarget === 'pending');
+    window.setBulkUploadStep(3);
+};
+
+function renderBulkPublishLogList() {
+    const cont = document.getElementById('bulk-publish-log-list');
+    if (!cont) return;
+    const targets = bulkRows.filter(r => r.selected && r.valid);
+    if (targets.length === 0) {
+        cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:12px;">Tidak ada baris valid yang terpilih.</p>`;
+        return;
+    }
+    const statusMap = {
+        waiting: ['Menunggu', ''],
+        sending: ['Mengirim...', 'sending'],
+        success: ['Sukses', 'success'],
+        failed: ['Gagal', 'failed']
+    };
+    cont.innerHTML = targets.map(r => {
+        const [lbl, cls] = statusMap[r.pubStatus] || statusMap.waiting;
+        return `<div class="admin-badge-sheet-row">
+            <div class="admin-badge-row-text">
+                <div class="admin-badge-row-name">${escapeHtml(r.title)} (${escapeHtml(r.category)})</div>
+                <div class="admin-badge-row-status">@${escapeHtml(r.ownerName || 'Admin')}${r.pubError ? ' • ' + escapeHtml(r.pubError) : ''}</div>
+            </div>
+            <span class="bulk-status-chip ${cls}">${lbl}</span>
+        </div>`;
+    }).join('');
+}
+
+window.toggleBulkPause = () => {
+    bulkPaused = !bulkPaused;
+    const btn = document.getElementById('btn-bulk-pause');
+    if (btn) btn.textContent = bulkPaused ? 'Lanjut' : 'Jeda';
+};
+
+window.cancelBulkPublish = () => {
+    bulkCancelled = true;
+    bulkPaused = false;
+};
+
+async function runBulkPublishQueue(rowsToRun, existingBatchId = null) {
+    if (!isAdmin || !adminModeActive || !currentUser || bulkRunning) return;
+    if (rowsToRun.length === 0) {
+        window.showToast('Tidak ada baris valid untuk diterbitkan.', 'error');
+        return;
+    }
+    bulkRunning = true;
+    bulkPaused = false;
+    bulkCancelled = false;
+
+    const batchId = existingBatchId || `bulk_${Date.now()}_${Math.floor(Math.random() * 9000 + 1000)}`;
+    const targetNode = bulkPublishTarget === 'pending' ? 'items_pending' : 'items_public';
+
+    const startBtn = document.getElementById('btn-bulk-start');
+    const pauseBtn = document.getElementById('btn-bulk-pause');
+    const cancelBtn = document.getElementById('btn-bulk-cancel');
+    const retryBtn = document.getElementById('btn-bulk-retry-failed');
+    const progBox = document.getElementById('bulk-progress-box');
+    const progTxt = document.getElementById('bulk-progress-text');
+    const progPct = document.getElementById('bulk-progress-pct');
+    const progFill = document.getElementById('bulk-progress-fill');
+
+    if (startBtn) startBtn.disabled = true;
+    if (pauseBtn) { pauseBtn.classList.remove('hidden'); pauseBtn.textContent = 'Jeda'; }
+    if (cancelBtn) cancelBtn.classList.remove('hidden');
+    if (retryBtn) retryBtn.classList.add('hidden');
+    if (progBox) progBox.classList.remove('hidden');
+
+    const createdItemIds = [];
+    const uploaderSuccessCounts = {};
+    let doneCount = 0;
+
+    for (const row of rowsToRun) {
+        while (bulkPaused && !bulkCancelled) {
+            await new Promise(r => setTimeout(r, 200));
+        }
+        if (bulkCancelled) break;
+
+        row.pubStatus = 'sending';
+        row.pubError = '';
+        renderBulkPublishLogList();
+
+        const isSrv = row.category === 'Server';
+        const ownerUid = row.ownerUid || currentUser.uid;
+        const ownerName = row.ownerName || currentUsername || 'Admin';
+        const newRef = push(ref(db, targetNode));
+        const itemData = {
+            title: sanitizePlainText(row.title, 120),
+            category: row.category,
+            version: row.version || '0.15.10',
+            desc_id: sanitizePlainText(row.desc, 1500),
+            url_img: row.previewUrl.trim(),
+            url_file: isSrv ? '#' : row.downloadUrl.trim(),
+            uid: ownerUid,
+            username: ownerName,
+            createdAt: serverTimestamp(),
+            status: bulkPublishTarget === 'pending' ? 'pending' : 'approved',
+            batchId: batchId,
+            linkStatus: 'active',
+            linkFailCount: 0,
+            stars: 0,
+            downloadCount: 0
+        };
+        if (isSrv) {
+            itemData.server_ip = row.ip.trim();
+            itemData.server_port = String(row.port || '19132').trim();
+            itemData.country = flagIcons[row.country] ? row.country : 'Indonesia';
+        } else {
+            const ext = normalizeFileExt(row.ext) || 'zip';
+            itemData.fileExt = ext;
+            itemData.fileName = `${itemData.title.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80)}.${ext}`;
+        }
+
+        try {
+            await adminWrite(`Upload Massal (${row.title})`, { [`${targetNode}/${newRef.key}`]: itemData });
+            row.pubStatus = 'success';
+            row.createdItemId = newRef.key;
+            createdItemIds.push(newRef.key);
+            uploaderSuccessCounts[ownerUid] = (uploaderSuccessCounts[ownerUid] || 0) + 1;
+        } catch (err) {
+            row.pubStatus = 'failed';
+            row.pubError = err?.message || 'Gagal menulis item';
+        }
+
+        doneCount++;
+        const pct = Math.round((doneCount / rowsToRun.length) * 100);
+        if (progTxt) progTxt.textContent = `Memproses ${doneCount}/${rowsToRun.length}...`;
+        if (progPct) progPct.textContent = `${pct}%`;
+        if (progFill) progFill.style.width = `${pct}%`;
+        renderBulkPublishLogList();
+        await new Promise(r => setTimeout(r, 140));
+    }
+
+    // Tambah approvedCount & itemCount uploader tujuan bila target Disetujui (Publik)
+    if (bulkPublishTarget === 'approved' && Object.keys(uploaderSuccessCounts).length > 0) {
+        const profPatch = {};
+        for (const [uid, inc] of Object.entries(uploaderSuccessCounts)) {
+            try {
+                const pSnap = await get(ref(db, `profiles/${uid}`));
+                if (pSnap.exists()) {
+                    const pv = pSnap.val() || {};
+                    profPatch[`profiles/${uid}/approvedCount`] = (Number(pv.approvedCount) || 0) + inc;
+                    profPatch[`profiles/${uid}/itemCount`] = (Number(pv.itemCount) || 0) + inc;
+                }
+            } catch {}
+        }
+        if (Object.keys(profPatch).length > 0) {
+            await adminWrite('Update approvedCount Upload Massal', profPatch).catch(() => {});
+        }
+    }
+
+    // Catat batch ke auditLogs untuk riwayat & rollback
+    if (createdItemIds.length > 0) {
+        const logKey = push(ref(db, 'auditLogs')).key;
+        await adminWrite('Catat Audit Batch Upload Massal', {
+            [`auditLogs/${logKey}`]: {
+                adminUid: currentUser.uid,
+                adminName: currentUsername || 'Admin',
+                targetUid: bulkTargetOwner.uid || currentUser.uid,
+                action: 'bulk_upload',
+                batchId,
+                targetNode,
+                itemIds: createdItemIds,
+                uploaderCounts: uploaderSuccessCounts,
+                rolledBack: false,
+                details: `${createdItemIds.length} item (${targetNode})`,
+                at: serverTimestamp()
+            }
+        }).catch(() => {});
+    }
+
+    bulkRunning = false;
+    if (startBtn) startBtn.disabled = false;
+    if (pauseBtn) pauseBtn.classList.add('hidden');
+    if (cancelBtn) cancelBtn.classList.add('hidden');
+
+    const failedRows = bulkRows.filter(r => r.selected && r.valid && r.pubStatus === 'failed');
+    if (retryBtn) retryBtn.classList.toggle('hidden', failedRows.length === 0);
+
+    window.showToast(
+        bulkCancelled
+            ? `Batch dijeda/dibatalkan (${createdItemIds.length} item berhasil disimpan).`
+            : `Upload massal selesai: ${createdItemIds.length} sukses, ${failedRows.length} gagal.`,
+        failedRows.length > 0 ? 'error' : 'success'
+    );
+}
+
+window.startBulkPublish = () => {
+    revalidateAllBulkRows();
+    const targets = bulkRows.filter(r => r.selected && r.valid && r.pubStatus !== 'success');
+    runBulkPublishQueue(targets);
+};
+
+window.retryBulkFailed = () => {
+    const failed = bulkRows.filter(r => r.selected && r.valid && r.pubStatus === 'failed');
+    runBulkPublishQueue(failed);
+};
+
+window.loadBulkUploadHistory = async () => {
+    if (!isAdmin || !adminModeActive) return;
+    const cont = document.getElementById('admin-bulk-history-list');
+    if (!cont) return;
+    cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:12px;">Memuat riwayat batch...</p>`;
+    try {
+        const snap = await get(query(ref(db, 'auditLogs'), orderByChild('action'), equalTo('bulk_upload')));
+        const batches = [];
+        if (snap.exists()) {
+            snap.forEach(c => {
+                const v = c.val();
+                if (v && v.batchId) batches.push({ logId: c.key, ...v });
+            });
+        }
+        batches.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+        if (batches.length === 0) {
+            cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:14px;">Belum ada riwayat upload massal.</p>`;
+            return;
+        }
+        cont.innerHTML = batches.map(b => {
+            const count = Array.isArray(b.itemIds) ? b.itemIds.length : 0;
+            const isRolled = !!b.rolledBack;
+            const actionBtn = isRolled
+                ? `<span class="card-meta" style="margin:0;">Dibatalkan</span>`
+                : `<button type="button" class="btn btn-danger" style="width:auto; padding:6px 10px; font-size:11px; min-height:36px;" onclick="window.rollbackBulkBatch('${b.logId}', '${escapeHtml(b.batchId)}')">Batalkan Batch</button>`;
+            return `<div class="admin-user-row">
+                <div class="admin-user-row-info">
+                    <div class="admin-user-row-top">
+                        <span class="admin-user-name">${escapeHtml(b.batchId)}</span>
+                    </div>
+                    <div class="admin-user-row-meta">
+                        <span>${escapeHtml(b.details || `${count} item`)}</span>
+                        <span>Oleh: ${escapeHtml(b.adminName || 'Admin')}</span>
+                        <span>${formatDate(b.at)}</span>
+                    </div>
+                </div>
+                ${actionBtn}
+            </div>`;
+        }).join('');
+    } catch (err) {
+        cont.innerHTML = `<p style="text-align:center; color:var(--danger); font-size:12px;">Gagal memuat riwayat batch.</p>`;
+    }
+};
+
+window.rollbackBulkBatch = (logId, batchId) => {
+    if (!isAdmin || !adminModeActive) return;
+    window.showModalConfirm(`Batalkan dan hapus semua item dalam batch "${batchId}" serta koreksi approvedCount?`, async () => {
+        TopLoader.start();
+        try {
+            const logSnap = await get(ref(db, `auditLogs/${logId}`));
+            if (!logSnap.exists()) return;
+            const b = logSnap.val();
+            if (b.rolledBack) {
+                window.showToast('Batch ini sudah pernah dibatalkan.', 'info');
+                return;
+            }
+            const node = b.targetNode === 'items_pending' ? 'items_pending' : 'items_public';
+            const ids = Array.isArray(b.itemIds) ? b.itemIds : [];
+            const delPatch = {};
+            ids.forEach(iid => {
+                delPatch[`${node}/${iid}`] = null;
+                delPatch[`items_files/${iid}`] = null;
+            });
+            delPatch[`auditLogs/${logId}/rolledBack`] = true;
+
+            if (node === 'items_public' && b.uploaderCounts && typeof b.uploaderCounts === 'object') {
+                for (const [uid, dec] of Object.entries(b.uploaderCounts)) {
+                    try {
+                        const pSnap = await get(ref(db, `profiles/${uid}`));
+                        if (pSnap.exists()) {
+                            const pv = pSnap.val() || {};
+                            delPatch[`profiles/${uid}/approvedCount`] = Math.max(0, (Number(pv.approvedCount) || 0) - (Number(dec) || 0));
+                            delPatch[`profiles/${uid}/itemCount`] = Math.max(0, (Number(pv.itemCount) || 0) - (Number(dec) || 0));
+                        }
+                    } catch {}
+                }
+            }
+
+            await adminWrite(`Batalkan Batch ${batchId}`, delPatch);
+            await writeAuditLog('bulk_rollback', batchId, `Hapus ${ids.length} item dari ${node}`);
+            window.showToast(`Batch ${batchId} berhasil dibatalkan (${ids.length} item dihapus).`, 'success');
+            window.loadBulkUploadHistory();
+        } catch (err) {
+            window.showModalAlert(err?.isAdminWriteError ? err.message : 'Gagal membatalkan batch.');
+        } finally {
+            TopLoader.done();
+        }
+    });
+};
 
 // Jalankan inisialisasi auth & UI setelah seluruh modul selesai dideklarasikan (bebas TDZ)
 if (document.readyState === 'loading') {
