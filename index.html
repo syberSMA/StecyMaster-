@@ -92,7 +92,7 @@
   <link rel="preconnect" href="https://files.catbox.moe">
   <link rel="preconnect" href="https://flagcdn.com">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=25">
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
 </head>
@@ -644,7 +644,8 @@
       </div>
       <div class="upload-status-bar">
         <p id="img-status" style="font-size:11px; color:var(--success); margin:0; font-weight:600; flex:1; text-align:right;"></p>
-        <button type="button" id="img-retry-btn" class="btn btn-secondary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.retryLastUploadMedia('img')">Coba Lagi</button>
+        <button type="button" id="img-repick-btn" class="btn btn-primary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.triggerDirectFilePick('upload_img', this)" data-i18n="btn_repick">Pilih Ulang</button>
+        <button type="button" id="img-retry-btn" class="btn btn-secondary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.retryLastUploadMedia('img')" data-i18n="try_again">Coba Lagi</button>
       </div>
 
       <div id="form-file-container">
@@ -674,7 +675,9 @@
         </div>
         <div class="upload-status-bar">
           <p id="file-status" style="font-size:11px; color:var(--success); margin:0; font-weight:600; flex:1; text-align:right;"></p>
-          <button type="button" id="file-retry-btn" class="btn btn-secondary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.retryLastUploadMedia('file')">Coba Lagi</button>
+          <button type="button" id="file-use-url-btn" class="btn btn-secondary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.switchUploadToUrlInput('add')" data-i18n="btn_use_url">Gunakan Link URL</button>
+          <button type="button" id="file-repick-btn" class="btn btn-primary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.triggerDirectFilePick('upload_file', this)" data-i18n="btn_repick">Pilih Ulang</button>
+          <button type="button" id="file-retry-btn" class="btn btn-secondary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.retryLastUploadMedia('file')" data-i18n="try_again">Coba Lagi</button>
         </div>
 
         <label class="form-label" style="display:flex; justify-content:space-between; align-items:center;">
@@ -689,7 +692,17 @@
         </div>
       </div>
 
-      <button id="btn-submit-item" class="btn btn-primary" onclick="window.submitItem()" data-i18n="btn_upload">Upload Sekarang</button>
+      <div id="upload-stage-box" class="upload-stage-box hidden" aria-live="polite">
+        <div class="upload-stage-top">
+          <span id="upload-stage-label">Membaca file...</span>
+          <span id="upload-stage-pct">0%</span>
+        </div>
+        <div class="upload-stage-track"><div id="upload-stage-fill" class="upload-stage-fill"></div></div>
+      </div>
+      <div class="upload-submit-row">
+        <button type="button" id="btn-cancel-upload-item" class="btn btn-danger hidden" style="width:auto; padding:12px 16px;" onclick="window.cancelActiveUpload()" data-i18n="cancel">Batal</button>
+        <button type="button" id="btn-submit-item" class="btn btn-primary" style="flex:1;" onclick="window.submitItem()" data-i18n="btn_upload">Upload Sekarang</button>
+      </div>
     </div>
     
 
@@ -847,9 +860,11 @@
 
         <!-- 4. TAB KONTEN (ITEM KATALOG + ARTIKEL) -->
         <section id="admin-panel-konten" class="admin-panel-section hidden">
-          <div class="admin-sort-segmented" style="margin-bottom:12px;">
+          <div class="admin-content-subtabs" role="tablist">
             <button type="button" id="admin-content-sub-items" class="admin-sort-seg-btn active" onclick="window.switchAdminContentSubTab('items')">Item Katalog</button>
             <button type="button" id="admin-content-sub-articles" class="admin-sort-seg-btn" onclick="window.switchAdminContentSubTab('articles')">Artikel</button>
+            <button type="button" id="admin-content-sub-bulk" class="admin-sort-seg-btn" onclick="window.switchAdminContentSubTab('bulk')">Upload Massal</button>
+            <button type="button" id="admin-content-sub-bulk-history" class="admin-sort-seg-btn" onclick="window.switchAdminContentSubTab('bulk_history')">Riwayat Massal</button>
           </div>
 
           <!-- Sub-tab Item Katalog -->
@@ -917,6 +932,113 @@
             </div>
 
             <div id="admin-articles-manage-list" class="admin-list-stack"></div>
+          </div>
+
+          <!-- Sub-tab Upload Massal (Khusus Admin, 3 Langkah) -->
+          <div id="admin-content-bulk-pane" class="hidden">
+            <div class="bulk-step-pills" role="tablist">
+              <button type="button" id="bulk-step-btn-1" class="bulk-step-pill active" onclick="window.setBulkUploadStep(1)">1. Masukkan Data</button>
+              <button type="button" id="bulk-step-btn-2" class="bulk-step-pill" onclick="window.setBulkUploadStep(2)">2. Tinjau</button>
+              <button type="button" id="bulk-step-btn-3" class="bulk-step-pill" onclick="window.setBulkUploadStep(3)">3. Terbitkan</button>
+            </div>
+
+            <!-- LANGKAH 1: MASUKKAN DATA -->
+            <div id="bulk-step-1" class="admin-section-card">
+              <div class="admin-card-head">
+                <h4 class="admin-card-title">Upload Massal (Maks 50 Item / Batch)</h4>
+                <p class="admin-card-desc">Tempel daftar berpemisah "|", impor file CSV, atau tambah baris manual. Gambar dan file wajib berupa URL permanen (http/https).</p>
+              </div>
+              <div class="bulk-format-box">
+                <div><b>Format Standar:</b><code>kategori|judul|versi|deskripsi|preview_url|download_url|ekstensi</code></div>
+                <div style="margin-top:6px;"><b>Format Server:</b><code>Server|nama|versi|deskripsi|banner_url|ip|port|negara</code></div>
+              </div>
+              <textarea id="bulk-paste-input" rows="5" class="input-field text-selectable" style="font-size:11.5px; font-family:monospace; margin-bottom:10px;" placeholder="Mod|Contoh Mod|0.15.10|Deskripsi singkat|https://files.catbox.moe/abc.jpg|https://mediafire.com/file/xyz.js|js" oninput="window.saveBulkDraft()"></textarea>
+              <div class="bulk-toolbar-row">
+                <button type="button" class="btn btn-primary" onclick="window.parseBulkTextIntoRows()">Muat dari Teks</button>
+                <button type="button" class="btn btn-secondary" onclick="document.getElementById('bulk-csv-input').click()">Impor CSV</button>
+                <button type="button" class="btn btn-secondary" onclick="window.downloadBulkCsvTemplate()">Unduh Template CSV</button>
+                <button type="button" class="btn btn-secondary" onclick="window.addBulkManualRow()">+ Tambah Baris</button>
+              </div>
+              <input type="file" id="bulk-csv-input" accept=".csv,text/csv" class="hidden" onchange="window.handleBulkCsvImport(event)">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
+                <span id="bulk-step1-count" style="font-size:12px; font-weight:700; color:var(--text-muted);">0 baris dimuat</span>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="btn btn-secondary" style="width:auto; padding:7px 11px; font-size:11.5px;" onclick="window.clearBulkRows()">Bersihkan</button>
+                  <button type="button" class="btn btn-primary" style="width:auto; padding:7px 14px; font-size:11.5px;" onclick="window.setBulkUploadStep(2)">Lanjut Tinjau</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- LANGKAH 2: TINJAU & AKSI MASSAL -->
+            <div id="bulk-step-2" class="hidden">
+              <div class="bulk-summary-bar">
+                <span id="bulk-review-summary">Valid: 0 &bull; Bermasalah: 0</span>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="btn btn-secondary" style="width:auto; padding:5px 9px; font-size:11px; min-height:32px;" onclick="window.bulkSelectAllValid()">Pilih Valid</button>
+                  <button type="button" class="btn btn-secondary" style="width:auto; padding:5px 9px; font-size:11px; min-height:32px;" onclick="window.addBulkManualRow(true)">+ Baris</button>
+                </div>
+              </div>
+
+              <div class="bulk-toolbar-row">
+                <button type="button" class="btn btn-secondary" onclick="window.openBulkActionSheet('category', this)">Ubah Kategori</button>
+                <button type="button" class="btn btn-secondary" onclick="window.openBulkActionSheet('version', this)">Ubah Versi</button>
+                <button type="button" class="btn btn-secondary" onclick="window.openBulkActionSheet('owner', this)">Atas Nama: <span id="bulk-owner-label">Admin</span></button>
+              </div>
+
+              <div class="admin-filter-chips" id="bulk-filter-chips" style="margin-bottom:10px;">
+                <button type="button" class="chip active" data-bfilter="all" onclick="window.setBulkReviewFilter('all', this)">Semua</button>
+                <button type="button" class="chip" data-bfilter="valid" onclick="window.setBulkReviewFilter('valid', this)">Valid</button>
+                <button type="button" class="chip" data-bfilter="invalid" onclick="window.setBulkReviewFilter('invalid', this)">Bermasalah</button>
+              </div>
+
+              <div id="bulk-review-list" class="admin-list-stack" style="margin-bottom:12px;"></div>
+
+              <div class="flex" style="gap:8px;">
+                <button type="button" class="btn btn-secondary" style="flex:1;" onclick="window.setBulkUploadStep(1)">Kembali</button>
+                <button type="button" class="btn btn-primary" style="flex:1;" onclick="window.setBulkUploadStep(3)">Lanjut Terbitkan</button>
+              </div>
+            </div>
+
+            <!-- LANGKAH 3: TERBITKAN -->
+            <div id="bulk-step-3" class="hidden">
+              <div class="admin-section-card" style="margin-bottom:12px;">
+                <div class="admin-card-head">
+                  <h4 class="admin-card-title">Terbitkan Batch</h4>
+                  <p id="bulk-publish-subtitle" class="admin-card-desc">Pilih status publikasi untuk baris valid.</p>
+                </div>
+                <div class="admin-sort-segmented" style="margin-bottom:12px;">
+                  <button type="button" id="bulk-status-approved" class="admin-sort-seg-btn active" onclick="window.setBulkPublishTarget('approved')">Disetujui (Publik)</button>
+                  <button type="button" id="bulk-status-pending" class="admin-sort-seg-btn" onclick="window.setBulkPublishTarget('pending')">Pending (Antrean)</button>
+                </div>
+
+                <div id="bulk-progress-box" class="upload-stage-box hidden">
+                  <div class="upload-stage-top">
+                    <span id="bulk-progress-text">Menyiapkan 0/0...</span>
+                    <span id="bulk-progress-pct">0%</span>
+                  </div>
+                  <div class="upload-stage-track"><div id="bulk-progress-fill" class="upload-stage-fill"></div></div>
+                </div>
+
+                <div class="bulk-toolbar-row" style="margin-bottom:0;">
+                  <button type="button" id="btn-bulk-start" class="btn btn-primary" onclick="window.startBulkPublish()">Mulai Terbitkan</button>
+                  <button type="button" id="btn-bulk-pause" class="btn btn-secondary hidden" onclick="window.toggleBulkPause()">Jeda</button>
+                  <button type="button" id="btn-bulk-cancel" class="btn btn-danger hidden" onclick="window.cancelBulkPublish()">Batalkan</button>
+                  <button type="button" id="btn-bulk-retry-failed" class="btn btn-secondary hidden" onclick="window.retryBulkFailed()">Coba Ulang yang Gagal</button>
+                </div>
+              </div>
+              <div id="bulk-publish-log-list" class="admin-list-stack"></div>
+            </div>
+          </div>
+
+          <!-- Sub-tab Riwayat Upload Massal -->
+          <div id="admin-content-bulk-history-pane" class="hidden">
+            <div class="admin-panel-head-row">
+              <h3 class="detail-section-title">Riwayat Upload Massal</h3>
+              <button type="button" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; min-height:36px;" onclick="window.loadBulkUploadHistory()">Muat Ulang</button>
+            </div>
+            <div id="admin-bulk-history-list" class="admin-list-stack">
+              <p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:14px;">Belum ada riwayat upload massal.</p>
+            </div>
           </div>
         </section>
 
@@ -1018,6 +1140,22 @@
                 </div>
               </div>
               <button type="button" id="btn-save-badge-perks" class="btn btn-primary" style="min-height:42px; margin-top:10px;" onclick="window.saveBadgePerksConfig()">Simpan Pengaturan Keuntungan</button>
+
+            <div class="admin-recalc-divider">
+              <h4 class="admin-card-title" style="font-size:13.5px; margin-bottom:4px;">Batas Ukuran Drop File (config/uploadLimits)</h4>
+              <p class="admin-card-desc" style="margin-bottom:10px;">Batas maksimal unggah file drop perangkat (MB). Link URL tetap tanpa batas.</p>
+              <div class="admin-perks-grid">
+                <div class="admin-field-row">
+                  <label for="limit-max-file-mb" class="admin-field-label">Maks File Drop (MB)</label>
+                  <input type="number" id="limit-max-file-mb" class="input-field" min="1" max="20" value="5" style="margin-bottom:0;">
+                </div>
+                <div class="admin-field-row">
+                  <label for="limit-max-img-mb" class="admin-field-label">Maks Gambar Preview (MB)</label>
+                  <input type="number" id="limit-max-img-mb" class="input-field" min="1" max="20" value="5" style="margin-bottom:0;">
+                </div>
+              </div>
+              <button type="button" id="btn-save-upload-limits" class="btn btn-primary" style="min-height:42px; margin-top:10px;" onclick="window.saveUploadLimitsConfig()">Simpan Batas Upload</button>
+            </div>
             </div>
             </div>
 
@@ -1840,6 +1978,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=38"></script>
+  <script type="module" src="app.js?v=39"></script>
 </body>
 </html>
