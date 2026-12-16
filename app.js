@@ -88,6 +88,109 @@ const CLIENT_MIME_BY_EXT = {
   gif: 'image/gif'
 };
 
+function isDataUrl(rawUrl) {
+  return typeof rawUrl === 'string' && rawUrl.trim().toLowerCase().startsWith('data:');
+}
+function isHttpLink(rawUrl) {
+  if (typeof rawUrl !== 'string') return false;
+  const s = rawUrl.trim().toLowerCase();
+  return s.startsWith('http://') || s.startsWith('https://');
+}
+function isDirectStoredFile(rawUrl) {
+  return isDataUrl(rawUrl) || isStoredFileRefUrl(rawUrl);
+}
+function safeIsTempHostUrl(rawUrl) {
+  if (!isHttpLink(rawUrl)) return false;
+  return isTempHostUrl(rawUrl);
+}
+function safeGetTempHostMatch(rawUrl) {
+  if (!isHttpLink(rawUrl)) return null;
+  return getTempHostMatch(rawUrl);
+}
+function extractExtFromDataUrlMime(dataUrl) {
+  if (!isDataUrl(dataUrl)) return '';
+  const m = dataUrl.trim().match(/^data:([^;,]+)/i);
+  const mime = m ? m[1].trim().toLowerCase() : '';
+  if (mime === 'application/javascript' || mime === 'text/javascript') return 'js';
+  if (mime === 'application/json') return 'json';
+  if (mime === 'text/plain') return 'txt';
+  if (mime === 'application/vnd.android.package-archive') return 'apk';
+  if (mime === 'application/zip' || mime === 'application/x-zip-compressed') return 'zip';
+  if (mime === 'image/png') return 'png';
+  if (mime === 'image/jpeg') return 'jpg';
+  if (mime === 'image/webp') return 'webp';
+  if (mime === 'image/gif') return 'gif';
+  return '';
+}
+function formatBytesLocalized(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return currentLang === 'id' ? '0 KB' : '0 KB';
+  if (bytes >= 1024 * 1024) {
+    const val = (bytes / (1024 * 1024)).toFixed(1);
+    return (currentLang === 'id' ? val.replace('.', ',') : val) + ' MB';
+  }
+  const kb = Math.max(1, Math.round(bytes / 1024));
+  if (kb >= 100) {
+    const mb = (bytes / (1024 * 1024)).toFixed(1);
+    return (currentLang === 'id' ? mb.replace('.', ',') : mb) + ' MB';
+  }
+  return kb + ' KB';
+}
+async function decodeDataUrlToBlobNonBlocking(dataUrl, mappedMime = 'application/octet-stream') {
+  if (!isDataUrl(dataUrl)) {
+    const err = new Error('NOT_DATA_URL');
+    err.code = 'CORRUPT_DATA_URL';
+    throw err;
+  }
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) {
+    const err = new Error('MALFORMED_DATA_URL');
+    err.code = 'CORRUPT_DATA_URL';
+    throw err;
+  }
+  const header = dataUrl.slice(0, commaIdx).toLowerCase();
+  const rawPayload = dataUrl.slice(commaIdx + 1);
+  if (!rawPayload || rawPayload.trim().length === 0) {
+    const err = new Error('EMPTY_DATA_URL');
+    err.code = 'CORRUPT_DATA_URL';
+    throw err;
+  }
+  if (!header.includes(';base64')) {
+    try {
+      const decodedText = decodeURIComponent(rawPayload);
+      return new Blob([decodedText], { type: mappedMime });
+    } catch {
+      const err = new Error('CORRUPT_TEXT_DATA_URL');
+      err.code = 'CORRUPT_DATA_URL';
+      throw err;
+    }
+  }
+  const b64 = rawPayload.replace(/\s+/g, '');
+  if (b64.length < 4) {
+    const err = new Error('CORRUPT_BASE64');
+    err.code = 'CORRUPT_DATA_URL';
+    throw err;
+  }
+  const CHUNK_LEN = 131072; // kelipatan 4 agar batas base64 selalu utuh
+  const byteChunks = [];
+  try {
+    for (let offset = 0; offset < b64.length; offset += CHUNK_LEN) {
+      const slice = b64.slice(offset, offset + CHUNK_LEN);
+      const bin = atob(slice);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      byteChunks.push(bytes);
+      if (offset + CHUNK_LEN < b64.length) {
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+  } catch {
+    const err = new Error('ATOB_DECODE_FAILED');
+    err.code = 'CORRUPT_DATA_URL';
+    throw err;
+  }
+  return new Blob(byteChunks, { type: mappedMime });
+}
+
 function normalizeFileExt(rawExt) {
   const c = String(rawExt || '').trim().toLowerCase().replace(/^\.+/, '').replace(/[^a-z0-9]/g, '');
   if (!c || c.length > 10) return '';
@@ -126,11 +229,13 @@ function extractFileInfoFromUrlOrName(rawInput) {
 }
 
 function resolveItemDownloadInfo(item, rawUrl) {
-  const urlInfo = extractFileInfoFromUrlOrName(rawUrl);
+  const isHttp = isHttpLink(rawUrl);
+  const urlInfo = isHttp ? extractFileInfoFromUrlOrName(rawUrl) : { fileName: '', fileExt: '' };
   const itemExt = normalizeFileExt(item && item.fileExt);
   const itemNameInfo = extractFileInfoFromUrlOrName(item && item.fileName);
+  const dataMimeExt = isDataUrl(rawUrl) ? extractExtFromDataUrlMime(rawUrl) : '';
 
-  let ext = itemExt || itemNameInfo.fileExt || urlInfo.fileExt;
+  let ext = itemExt || itemNameInfo.fileExt || urlInfo.fileExt || dataMimeExt;
   if (!ext) {
     const catLower = String((item && item.category) || '').toLowerCase();
     if (catLower === 'mcpe and craftman') ext = 'apk';
@@ -151,12 +256,10 @@ function resolveItemDownloadInfo(item, rawUrl) {
     if (tailExt) baseSource = baseSource.slice(0, dIdx);
   }
   let safeBase = baseSource
-    .replace(/[\r\n"\\/:*?<>|]/g, '_')
-    .replace(/[^a-zA-Z0-9._ -]/g, '_')
-    .replace(/\s+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^[._-]+|[._-]+$/g, '')
-    .slice(0, 90);
+    .replace(/[\x00-\x1f\r\n"\\/:*?<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s_-]+|[.\s_-]+$/g, '')
+    .slice(0, 100);
   if (!safeBase) safeBase = 'download_stecymaster';
 
   return {
@@ -1100,7 +1203,7 @@ const uiTranslations = {
         "edit_item": "Edit Item", "edit_category_lbl": "Kategori:", "edit_title_lbl": "Judul / Nama Item:", "edit_desc_lbl": "Deskripsi Item:",
         "edit_server_ip_lbl": "IP Server*:", "edit_server_port_lbl": "Port*:", "edit_server_short_lbl": "Deskripsi Singkat Server (Maks 100 kar):",
         "edit_img_url": "URL Gambar Preview:", "edit_file_url": "URL File Download:", "edit_file_name_lbl": "Nama File Asli:", "edit_file_ext_lbl": "Ekstensi:",
-        "save_update": "Simpan Perubahan", "btn_pick_file": "Pilih File", "btn_replace": "Ganti", "btn_remove": "Hapus", "btn_close": "Tutup", "btn_open_picker": "Buka Pemilih File", "btn_repick": "Pilih Ulang", "btn_use_url": "Gunakan Link URL", "bulk_on_behalf": "Atas nama:", "bulk_clear_drafts": "Hapus Semua Draf", "bulk_apply_all_title": "Terapkan ke Semua (Opsional)", "bulk_apply_all_desc": "Terapkan kategori, versi MCPE, atau akun uploader ke semua form yang belum diubah manual.", "bulk_apply_btn": "Terapkan ke Form Belum Diubah", "bulk_add_item": "+ Tambah Item", "bulk_pub_direct": "Langsung publik", "bulk_pub_pending": "Pending", "bulk_publish_all": "Upload Semua & Terbitkan", "bulk_inc_title": "Sebagian Form Belum Lengkap", "bulk_inc_continue": "Lanjutkan hanya yang siap", "bulk_inc_fix": "Perbaiki dulu",
+        "save_update": "Simpan Perubahan", "btn_pick_file": "Pilih File", "btn_replace": "Ganti", "btn_remove": "Hapus", "btn_close": "Tutup", "btn_open_picker": "Buka Pemilih File", "btn_repick": "Pilih Ulang", "btn_use_url": "Gunakan Link URL", "bulk_on_behalf": "Atas nama:", "bulk_clear_drafts": "Hapus Semua Draf", "bulk_apply_all_title": "Terapkan ke Semua (Opsional)", "bulk_apply_all_desc": "Terapkan kategori, versi MCPE, atau akun uploader ke semua form yang belum diubah manual.", "bulk_apply_btn": "Terapkan ke Form Belum Diubah", "bulk_add_item": "+ Tambah Item", "bulk_pub_direct": "Langsung publik", "bulk_pub_pending": "Pending", "bulk_publish_all": "Upload Semua & Terbitkan", "bulk_inc_title": "Sebagian Form Belum Lengkap", "bulk_inc_continue": "Lanjutkan hanya yang siap", "bulk_inc_fix": "Perbaiki dulu", "stored_file_badge": "File tersimpan langsung", "dead_link_title": "Link Bermasalah", "btn_force_download": "Tetap Unduh", "btn_report_dead": "Laporkan Link Mati", "btn_clean_dataurl": "Bersihkan Laporan Data URL",
         "loading_sys": "Memuat sistem...", "error_title": "Terjadi Kesalahan", "error_msg": "Gagal memuat akun, coba lagi.", "try_again": "Coba Lagi",
         "select_option": "Pilih Opsi", "by": "Oleh:", "description": "Deskripsi", "comments": "Komentar", "comment_placeholder": "Tulis komentar...", "send_comment": "Kirim",
         "login_comment_prompt": "Silakan masuk untuk memberikan komentar.", "loading_comments": "Memuat...", "nav_admin": "Panel Admin", "mode_admin": "Mode Admin",
@@ -1123,7 +1226,7 @@ const uiTranslations = {
         "edit_item": "Edit Item", "edit_category_lbl": "Category:", "edit_title_lbl": "Item Title / Name:", "edit_desc_lbl": "Item Description:",
         "edit_server_ip_lbl": "Server IP*:", "edit_server_port_lbl": "Port*:", "edit_server_short_lbl": "Short Server Description (Max 100 chars):",
         "edit_img_url": "Preview Image URL:", "edit_file_url": "Download File URL:", "edit_file_name_lbl": "Original File Name:", "edit_file_ext_lbl": "Extension:",
-        "save_update": "Save Changes", "btn_pick_file": "Choose File", "btn_replace": "Replace", "btn_remove": "Remove", "btn_close": "Close", "btn_open_picker": "Open File Picker", "btn_repick": "Re-select", "btn_use_url": "Use Download Link", "bulk_on_behalf": "On behalf of:", "bulk_clear_drafts": "Clear All Drafts", "bulk_apply_all_title": "Apply to All (Optional)", "bulk_apply_all_desc": "Apply category, MCPE version, or uploader account to all forms not manually edited.", "bulk_apply_btn": "Apply to Unmodified Forms", "bulk_add_item": "+ Add Item", "bulk_pub_direct": "Direct Publish", "bulk_pub_pending": "Pending", "bulk_publish_all": "Upload All & Publish", "bulk_inc_title": "Some Forms Incomplete", "bulk_inc_continue": "Continue with ready items only", "bulk_inc_fix": "Fix first",
+        "save_update": "Save Changes", "btn_pick_file": "Choose File", "btn_replace": "Replace", "btn_remove": "Remove", "btn_close": "Close", "btn_open_picker": "Open File Picker", "btn_repick": "Re-select", "btn_use_url": "Use Download Link", "bulk_on_behalf": "On behalf of:", "bulk_clear_drafts": "Clear All Drafts", "bulk_apply_all_title": "Apply to All (Optional)", "bulk_apply_all_desc": "Apply category, MCPE version, or uploader account to all forms not manually edited.", "bulk_apply_btn": "Apply to Unmodified Forms", "bulk_add_item": "+ Add Item", "bulk_pub_direct": "Direct Publish", "bulk_pub_pending": "Pending", "bulk_publish_all": "Upload All & Publish", "bulk_inc_title": "Some Forms Incomplete", "bulk_inc_continue": "Continue with ready items only", "bulk_inc_fix": "Fix first", "stored_file_badge": "Directly stored file", "dead_link_title": "Broken Link", "btn_force_download": "Download Anyway", "btn_report_dead": "Report Dead Link", "btn_clean_dataurl": "Clean Data URL Reports",
         "loading_sys": "Loading system...", "error_title": "An Error Occurred", "error_msg": "Failed to load account, try again.", "try_again": "Try Again",
         "select_option": "Select Option", "by": "By:", "description": "Description", "comments": "Comments", "comment_placeholder": "Write a comment...", "send_comment": "Send",
         "login_comment_prompt": "Please login to comment.", "loading_comments": "Loading...", "nav_admin": "Admin Panel", "mode_admin": "Admin Mode",
@@ -1585,13 +1688,21 @@ window.copyText = (text) => {
     });
 };
 
-window.downloadBase64File = (dataUrl, filename) => {
+window.downloadBase64File = async (dataUrl, filename, forcedExt = '') => {
+    const cleanExt = normalizeFileExt(forcedExt) || extractFileInfoFromUrlOrName(filename).fileExt;
+    const mappedMime = CLIENT_MIME_BY_EXT[cleanExt] || 'application/octet-stream';
+    const blob = await decodeDataUrlToBlobNonBlocking(dataUrl, mappedMime);
+    const objUrl = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = filename;
+    a.style.display = 'none';
+    a.href = objUrl;
+    a.setAttribute('download', filename);
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
+    setTimeout(() => {
+        try { window.URL.revokeObjectURL(objUrl); } catch {}
+        if (a.parentNode) a.parentNode.removeChild(a);
+    }, 4000);
 };
 
 window.__nativeDownloadCallbacks = window.__nativeDownloadCallbacks || {};
@@ -1930,9 +2041,16 @@ const DownloadManager = (() => {
         });
     }
 
-    async function start(url, itemId, triggerBtn) {
+    async function start(url, itemId, triggerBtn, forceDownload = false) {
+        if (isDirectStoredFile(url)) {
+            return window.handleDownload(url, itemId, null, true);
+        }
         const targetItem = globalAllItems.find(i => String(i.id) === String(itemId));
-        if (targetItem && targetItem.linkStatus === 'dead') {
+        if (targetItem && targetItem.isHidden && !(isAdmin && adminModeActive)) {
+            window.showModalAlert(t('Item ini disembunyikan oleh admin dan tidak dapat diunduh.', 'This item is hidden by admin and cannot be downloaded.'));
+            return;
+        }
+        if (!forceDownload && targetItem && (targetItem.linkStatus === 'dead' || targetItem.linkStatus === 'broken')) {
             window.showDeadLinkModal(targetItem.id, targetItem.title);
             return;
         }
@@ -2062,7 +2180,7 @@ const DownloadManager = (() => {
             task.status = 'error';
             const isConfirmedDead = Boolean(
                 (lastErr && lastErr.code === 'LINK_DEAD') ||
-                isTempHostUrl(finalUrl)
+                safeIsTempHostUrl(finalUrl)
             );
             task.errorMsg = isConfirmedDead
                 ? DEAD_LINK_USER_MESSAGE
@@ -2247,13 +2365,13 @@ async function recordItemDownload(itemId) {
     }
 }
 
-window.handleDownloadById = (itemId, event) => {
+window.handleDownloadById = (itemId, event, forceDownload = false) => {
     const item = globalAllItems.find(i => String(i.id) === String(itemId));
     if (!item || !item.url_file) {
-        window.showModalAlert(currentLang === 'id' ? 'File tidak tersedia.' : 'File is not available.');
+        window.showModalAlert(t('File tidak tersedia.', 'File is not available.'));
         return;
     }
-    return window.handleDownload(item.url_file, item.id, event);
+    return window.handleDownload(item.url_file, item.id, event, forceDownload);
 };
 
 window.openDownloadsScreen = () => {
@@ -2261,70 +2379,98 @@ window.openDownloadsScreen = () => {
     DownloadManager.renderDownloadsScreen();
 };
 
-window.handleDownload = async (url, itemId, event) => {
+window.handleDownload = async (url, itemId, event, forceDownload = false) => {
     if (!currentUser) {
         window.openDialog('dialog-guest-download');
         return;
     }
-    if (!isValidDownloadUrl(url)) {
-        window.showModalAlert(currentLang === 'id' ? 'File tidak tersedia.' : 'File is not available.');
+    const matchedItem = globalAllItems.find(i => String(i.id) === String(itemId) || i.url_file === url) || null;
+    if (matchedItem && matchedItem.isHidden && !(isAdmin && adminModeActive)) {
+        window.showModalAlert(t('Item ini disembunyikan oleh admin dan tidak dapat diunduh.', 'This item is hidden by admin and cannot be downloaded.'));
         return;
     }
-    if (!allowClientAction('download_' + (itemId || url), 900)) return;
-    // Catat download secara non-blocking agar tidak pernah menghambat unduhan
-    if (itemId) { recordItemDownload(itemId).catch(() => {}); }
+    if (!isValidDownloadUrl(url)) {
+        window.showModalAlert(t('File tidak tersedia.', 'File is not available.'));
+        return;
+    }
+    if (!forceDownload && !allowClientAction('download_' + (itemId || url.slice(0, 64)), 900)) return;
 
     const rawTarget = (event && event.currentTarget)
         || (event && event.target && event.target.closest ? event.target.closest('button') : null)
         || (typeof window !== 'undefined' && window.event && window.event.currentTarget)
         || document.getElementById('detail-download-btn');
 
-    if (isStoredFileRefUrl(url)) {
-        const isNewStore = isItemsFilesRefUrl(url);
-        const refId = url.trim().replace('file://items_files/', '').replace('blob://item_blobs/', '');
-        const primaryPath = isNewStore ? `items_files/${refId}/fileData` : `item_blobs/${refId}/fileData`;
-        const fallbackPath = isNewStore ? `item_blobs/${refId}/fileData` : `items_files/${refId}/fileData`;
+    // JALUR 1: FILE TERSIMPAN LANGSUNG DI DATABASE (file://items_files/... | blob://item_blobs/... | data:...)
+    // Dikecualikan sepenuhnya dari pemeriksa link, proxy, dan modal "Link Bermasalah"
+    if (isDirectStoredFile(url)) {
+        let resolvedDataUrl = String(url).trim();
+        let storedFileName = matchedItem?.fileName || '';
+        let storedFileExt = matchedItem?.fileExt || '';
+
+        if (isStoredFileRefUrl(resolvedDataUrl)) {
+            const isNewStore = isItemsFilesRefUrl(resolvedDataUrl);
+            const refId = resolvedDataUrl.replace('file://items_files/', '').replace('blob://item_blobs/', '');
+            const primaryNode = isNewStore ? `items_files/${refId}` : `item_blobs/${refId}`;
+            const fallbackNode = isNewStore ? `item_blobs/${refId}` : `items_files/${refId}`;
+            TopLoader.start();
+            try {
+                let bSnap = await get(ref(db, primaryNode));
+                if (!bSnap.exists() || !bSnap.val()?.fileData) {
+                    bSnap = await get(ref(db, fallbackNode));
+                }
+                const nodeVal = bSnap.exists() ? bSnap.val() : null;
+                if (!nodeVal || !nodeVal.fileData) {
+                    window.showModalAlert(t('File tidak ditemukan di database.', 'File not found in database.'));
+                    return;
+                }
+                resolvedDataUrl = String(nodeVal.fileData);
+                if (!storedFileName && nodeVal.fileName) storedFileName = nodeVal.fileName;
+                if (!storedFileExt && nodeVal.fileExt) storedFileExt = nodeVal.fileExt;
+            } catch (bErr) {
+                console.error('[handleDownload:DBFile]', bErr);
+                window.showModalAlert(t('Gagal memuat file dari database. Periksa koneksi lalu coba lagi.', 'Failed to load file from database. Check your connection and try again.'));
+                return;
+            } finally {
+                TopLoader.done();
+            }
+        }
+
+        if (!isDataUrl(resolvedDataUrl)) {
+            window.showModalAlert(t('File rusak, hubungi admin.', 'File is corrupted, please contact admin.'));
+            return;
+        }
+
+        const itemWithMeta = matchedItem
+            ? { ...matchedItem, fileName: matchedItem.fileName || storedFileName, fileExt: matchedItem.fileExt || storedFileExt }
+            : { fileName: storedFileName, fileExt: storedFileExt };
+        const rInfo = resolveItemDownloadInfo(itemWithMeta, resolvedDataUrl);
+
         TopLoader.start();
         try {
-            let bSnap = await get(ref(db, primaryPath));
-            if (!bSnap.exists() || !bSnap.val()) {
-                bSnap = await get(ref(db, fallbackPath));
+            if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
+                window.AndroidBridge.saveBase64File(resolvedDataUrl, rInfo.downloadName);
+            } else {
+                await window.downloadBase64File(resolvedDataUrl, rInfo.downloadName, rInfo.fileExt);
             }
-            if (!bSnap.exists() || !bSnap.val()) {
-                window.showModalAlert(t('Data file tidak ditemukan.', 'File data not found.'));
-                return;
-            }
-            url = String(bSnap.val());
-        } catch (bErr) {
-            window.showModalAlert(t('Gagal memuat file dari database.', 'Failed to load file from database.'));
-            return;
+            if (itemId) { recordItemDownload(itemId).catch(() => {}); }
+        } catch (decErr) {
+            console.error('[handleDownload:DataURL]', decErr);
+            window.showModalAlert(t('File rusak, hubungi admin.', 'File is corrupted, please contact admin.'));
         } finally {
             TopLoader.done();
-        }
-    }
-
-    if (url.startsWith('data:')) {
-        const mItem = globalAllItems.find(i => String(i.id) === String(itemId) || i.url_file === url);
-        const rInfo = resolveItemDownloadInfo(mItem, '');
-        let dataExt = rInfo.fileExt || 'bin';
-        if (!mItem || !mItem.fileExt) {
-            if (url.startsWith('data:application/javascript') || url.startsWith('data:text/javascript')) dataExt = 'js';
-            else if (url.startsWith('data:application/json')) dataExt = 'json';
-            else if (url.startsWith('data:text/plain')) dataExt = 'txt';
-            else if (url.startsWith('data:application/zip') || url.startsWith('data:application/x-zip-compressed')) dataExt = 'zip';
-            else if (url.startsWith('data:application/vnd.android.package-archive')) dataExt = 'apk';
-        }
-        const baseTitle = rInfo.downloadName.replace(/\.[^/.]+$/, '');
-        const dataFileName = `${baseTitle}.${dataExt}`;
-        if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
-            window.AndroidBridge.saveBase64File(url, dataFileName);
-        } else {
-            window.downloadBase64File(url, dataFileName);
         }
         return;
     }
 
-    DownloadManager.start(url, itemId, rawTarget || null);
+    // JALUR 2: LINK HTTP / HTTPS BIASA (bila dilaporkan bermasalah, tampilkan modal dengan opsi "Tetap Unduh")
+    if (!forceDownload && matchedItem && (matchedItem.linkStatus === 'dead' || matchedItem.linkStatus === 'broken')) {
+        window.showDeadLinkModal(matchedItem.id, matchedItem.title);
+        return;
+    }
+
+    // Catat download secara non-blocking sesuai aturan 1x/user/item/24 jam
+    if (itemId) { recordItemDownload(itemId).catch(() => {}); }
+    DownloadManager.start(url, itemId, rawTarget || null, forceDownload);
 };
 
 window.closeBottomSheet = () => {
@@ -3359,15 +3505,21 @@ function renderCreatorChip(uid, fallbackName) {
 // Komponen bersama 2: CreatorCard tersendiri untuk halaman detail
 function renderCreatorCard(uid, fallbackName, uploadedAt) {
     const info = resolveCreatorInfo(uid, fallbackName);
-    const metaParts = [];
+    const line1Parts = [];
     if (!info.isDeleted) {
-        if (info.joinedText) metaParts.push(`Bergabung ${info.joinedText}`);
-        if (typeof info.approvedCount === 'number') metaParts.push(`${info.approvedCount} item disetujui`);
+        if (info.joinedText) line1Parts.push(`${t('Bergabung', 'Joined')} ${info.joinedText}`);
+        if (typeof info.approvedCount === 'number') line1Parts.push(`${info.approvedCount} ${t('item disetujui', 'approved items')}`);
     }
     const uploadDateStr = uploadedAt ? formatShortDateOnly(uploadedAt) : '';
-    if (uploadDateStr && uploadDateStr !== '-') {
-        metaParts.push(`Diunggah ${uploadDateStr}`);
-    }
+    const line2Text = (uploadDateStr && uploadDateStr !== '-') ? `${t('Diunggah', 'Uploaded')} ${uploadDateStr}` : '';
+
+    const line1Html = line1Parts.length > 0
+        ? `<div class="creator-card-meta-line">${line1Parts.map(p => `<span>${escapeHtml(p)}</span>`).join('<span class="creator-card-meta-sep" aria-hidden="true">&bull;</span>')}</div>`
+        : '';
+    const line2Html = line2Text
+        ? `<div class="creator-card-meta-line"><span>${escapeHtml(line2Text)}</span></div>`
+        : '';
+
     return `<div class="creator-card">
         <img src="${info.avatar}" alt="" class="creator-card-avatar" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER">
         <div class="creator-card-body">
@@ -3375,7 +3527,7 @@ function renderCreatorCard(uid, fallbackName, uploadedAt) {
                 <span class="creator-card-name">${escapeHtml(info.name)}</span>
                 ${info.badgesHtml}
             </div>
-            ${metaParts.length > 0 ? `<div class="creator-card-meta">${metaParts.map(p => `<span>${escapeHtml(p)}</span>`).join('<span>&bull;</span>')}</div>` : ''}
+            ${(line1Html || line2Html) ? `<div class="creator-card-meta-lines">${line1Html}${line2Html}</div>` : ''}
         </div>
     </div>`;
 }
@@ -5744,37 +5896,45 @@ window.loadMyContent = () => {
         myItems.sort((a,b) => (b.createdAt || 0) - (a.createdAt || 0));
         let html = '';
         myItems.forEach(item => {
-            const statusBadge = item.status === 'Approved' ? '<span class="item-status-badge status-approved">Approved</span>' : '<span class="item-status-badge status-pending">Pending</span>';
-            
+            const statusBadge = item.status === 'Approved'
+                ? `<span class="item-status-badge status-approved">${t('Disetujui', 'Approved')}</span>`
+                : `<span class="item-status-badge status-pending">Pending</span>`;
+
             const isSrv = String(item.category || '').toLowerCase() === 'server';
-            const linkHealthBadge = (!isSrv && (item.linkStatus === 'dead' || item.linkStatus === 'broken' || isTempHostUrl(item.url_file)))
-                ? `<span class="link-status-badge dead" style="margin-left:4px;">Link bermasalah</span>`
-                : '';
+            const isStored = !isSrv && isDirectStoredFile(item.url_file);
+            const linkHealthBadge = (!isSrv && !isStored && (item.linkStatus === 'dead' || item.linkStatus === 'broken' || safeIsTempHostUrl(item.url_file)))
+                ? `<span class="link-status-badge dead">${t('Link bermasalah', 'Broken link')}</span>`
+                : (isStored ? `<span class="link-status-badge stored">${t('File tersimpan langsung', 'Directly stored file')}</span>` : '');
             const editLinkBtn = !isSrv
-                ? `<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; margin-right:6px; flex-shrink:0;" onclick="event.stopPropagation(); window.openOwnerEditLink('${item.id}', '${item.status}')">Edit Link</button>`
+                ? `<button type="button" class="btn btn-secondary" style="width:auto; min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="event.stopPropagation(); window.openOwnerEditLink('${item.id}', '${item.status}')">${isStored ? t('Edit File', 'Edit File') : t('Edit Link', 'Edit Link')}</button>`
                 : '';
             const myPerks = getUserActivePerks(allProfilesMap[currentUser.uid] || {}, currentUser.uid);
             const rawPins = allProfilesMap[currentUser.uid]?.pinnedItems;
             const pinArr = Array.isArray(rawPins) ? rawPins : (rawPins && typeof rawPins === 'object' ? Object.values(rawPins) : []);
             const isPinned = pinArr.includes(item.id);
             const pinBtn = (item.status === 'Approved' && !isSrv && myPerks.maxPinned > 0)
-                ? `<button type="button" class="btn ${isPinned ? 'btn-primary' : 'btn-secondary'}" style="width:auto; padding:5px 8px; font-size:10.5px; margin-right:5px; flex-shrink:0;" onclick="event.stopPropagation(); window.togglePinItem('${item.id}')">${isPinned ? 'Unggulan' : 'Sematkan'}</button>`
+                ? `<button type="button" class="btn ${isPinned ? 'btn-primary' : 'btn-secondary'}" style="width:auto; min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="event.stopPropagation(); window.togglePinItem('${item.id}')">${isPinned ? t('Unggulan', 'Featured') : t('Sematkan', 'Pin')}</button>`
                 : '';
             const dlPillMy = !isSrv
                 ? `<span class="dl-count-pill" data-dl-count-item-id="${item.id}"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>${formatCompactCount(item.downloadCount || 0)}</span></span>`
                 : '';
 
             html += `
-            <div class="card-horizontal" data-item-id="${item.id}" style="height:auto; min-height:80px; align-items:center; margin-bottom:10px;">
-                <div class="card-img-wrapper skeleton" style="width:80px; min-width:80px; height:80px;"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
-                <div class="card-body" style="padding:8px;">
-                    <h3 style="font-size:13px; margin-bottom:4px;">${escapeHtml(item.title)}</h3>
-                    <div style="font-size:10px; margin-bottom:4px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">${statusBadge}${linkHealthBadge}</div>
-                    <div style="margin-top:4px; display:flex; align-items:center; flex-wrap:wrap; gap:5px;"><span class="card-meta ${getCategoryBadgeClass(item.category)}" style="font-size:10px; padding:2px 7px; margin:0;">${escapeHtml(item.category || 'Lainnya')}</span>${dlPillMy}</div>
+            <div class="card-horizontal my-content-card" data-item-id="${item.id}">
+                <div class="card-img-wrapper skeleton"><img src="${item.url_img}" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
+                <div class="card-body">
+                    <div class="my-content-card-head">
+                        <h3>${escapeHtml(item.title)}</h3>
+                        <button type="button" class="icon-btn" style="color:var(--danger); border-color:var(--danger); width:32px; height:32px; min-width:32px; min-height:32px; padding:0; flex-shrink:0;" aria-label="${t('Hapus', 'Delete')}" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', '${item.status}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
+                    </div>
+                    <div class="my-content-meta-row">
+                        <span class="card-meta ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category || 'Lainnya')}</span>
+                        ${statusBadge}
+                        ${dlPillMy}
+                        ${linkHealthBadge}
+                    </div>
+                    ${(pinBtn || editLinkBtn) ? `<div class="my-content-actions-row">${pinBtn}${editLinkBtn}</div>` : ''}
                 </div>
-                ${pinBtn}
-                ${editLinkBtn}
-                <button class="icon-btn" style="color:var(--danger); border-color:var(--danger); margin-right:10px; flex-shrink:0;" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', '${item.status}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
             </div>`;
         });
         cont.innerHTML = html;
@@ -7463,6 +7623,12 @@ window.openDetail = async (itemId) => {
         dlText.textContent = formatCompactCount(item.downloadCount || 0);
         dlBadge.classList.remove('hidden');
     }
+    const isStoredDetailFile = isDirectStoredFile(item.url_file);
+    const storedBadge = document.getElementById('detail-stored-file-badge');
+    if (storedBadge) {
+        storedBadge.textContent = t('File tersimpan langsung', 'Directly stored file');
+        storedBadge.classList.toggle('hidden', !isStoredDetailFile);
+    }
     const autoBadge = document.getElementById('detail-autopub-badge');
     if (autoBadge) autoBadge.classList.toggle('hidden', !item.autoPublished);
 
@@ -7487,35 +7653,41 @@ window.openDetail = async (itemId) => {
     }
 
     if (actionContainer) {
-        const isDeadLink = item.linkStatus === 'dead';
-        const isBrokenLink = item.linkStatus === 'broken' || isTempHostUrl(item.url_file);
+        const isStored = isDirectStoredFile(item.url_file);
+        const isHiddenBlocked = !!(item.isHidden && !(isAdmin && adminModeActive));
+        const isDeadLink = !isStored && item.linkStatus === 'dead';
+        const isBrokenLink = !isStored && (item.linkStatus === 'broken' || safeIsTempHostUrl(item.url_file));
         const hasValidFile = isValidDownloadUrl(item.url_file);
-        const textDl = isDeadLink
-            ? 'Link Bermasalah'
-            : (hasValidFile ? (currentLang === 'id' ? 'Unduh' : 'Download') : (currentLang === 'id' ? 'File tidak tersedia' : 'File unavailable'));
+        const textDl = isHiddenBlocked
+            ? t('Disembunyikan Admin', 'Hidden by Admin')
+            : (hasValidFile ? t('Unduh', 'Download') : t('File tidak tersedia', 'File unavailable'));
 
-        const deadBannerHtml = isDeadLink
-            ? `<div class="dead-link-banner"><span>${DEAD_LINK_USER_MESSAGE}</span></div>`
-            : (isBrokenLink ? `<div class="dead-link-banner"><span>Perhatian: Link download item ini dilaporkan bermasalah atau menggunakan hosting sementara.</span></div>` : '');
+        const deadBannerHtml = isHiddenBlocked
+            ? `<div class="dead-link-banner"><span>${t('Item ini sedang disembunyikan sementara oleh Admin.', 'This item is temporarily hidden by Admin.')}</span></div>`
+            : (isDeadLink
+                ? `<div class="dead-link-banner"><span>${t(DEAD_LINK_USER_MESSAGE, 'This download link is currently having issues. Admin has been notified.')}</span></div>`
+                : (isBrokenLink
+                    ? `<div class="dead-link-banner"><span>${t('Perhatian: Link download item ini dilaporkan bermasalah atau menggunakan hosting sementara.', 'Notice: This download link was reported broken or uses temporary hosting.')}</span></div>`
+                    : ''));
 
-        const dlBtnHtml = isDeadLink
-            ? `<button type="button" id="detail-download-btn" class="btn btn-secondary" style="flex:2;" onclick="window.showDeadLinkModal('${item.id}', '${escapeHtml(item.title)}')"><span>${textDl}</span></button>`
-            : (hasValidFile
-                ? `<button type="button" id="detail-download-btn" data-dl-item-id="${item.id}" class="btn btn-primary" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>`
-                : `<button type="button" id="detail-download-btn" class="btn btn-secondary" disabled style="flex:2; opacity:0.55; cursor:not-allowed;"><span>${textDl}</span></button>`);
+        const dlBtnHtml = (isHiddenBlocked || !hasValidFile)
+            ? `<button type="button" id="detail-download-btn" class="btn btn-secondary" disabled style="flex:2; opacity:0.55; cursor:not-allowed;"><span>${textDl}</span></button>`
+            : `<button type="button" id="detail-download-btn" data-dl-item-id="${item.id}" class="btn btn-primary" style="flex:2;">${dlIconSVG} <span>${textDl}</span></button>`;
 
         const ownerEditSelfBtn = (currentUser && item.uid && item.uid === currentUser.uid)
-            ? `<button type="button" class="btn btn-secondary" style="width:auto; padding:5px 10px; font-size:11px; margin-right:auto;" onclick="window.openOwnerEditLink('${item.id}', 'Approved')">Perbarui Link</button>`
+            ? `<button type="button" class="btn btn-secondary" style="width:auto; padding:5px 10px; font-size:11px; margin-right:auto;" onclick="window.openOwnerEditLink('${item.id}', 'Approved')">${isStored ? t('Perbarui File', 'Edit File Info') : t('Perbarui Link', 'Update Link')}</button>`
             : '';
 
-        const reportBtnHtml = `
-        <div class="detail-report-row">
-            ${ownerEditSelfBtn}
-            <button type="button" class="btn-report-dead-link" onclick="window.reportDeadLink('${item.id}')">
+        const reportLinkBtn = !isStored
+            ? `<button type="button" class="btn-report-dead-link" onclick="window.reportDeadLink('${item.id}')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-                <span>Laporkan link mati</span>
-            </button>
-        </div>`;
+                <span>${t('Laporkan link mati', 'Report dead link')}</span>
+            </button>`
+            : '';
+
+        const reportBtnHtml = (ownerEditSelfBtn || reportLinkBtn)
+            ? `<div class="detail-report-row">${ownerEditSelfBtn}${reportLinkBtn}</div>`
+            : '';
 
         actionContainer.innerHTML = `
         ${deadBannerHtml}
@@ -7529,7 +7701,7 @@ window.openDetail = async (itemId) => {
         ${reportBtnHtml}`;
 
         const detailDlBtn = document.getElementById('detail-download-btn');
-        if (detailDlBtn && hasValidFile && !isDeadLink) {
+        if (detailDlBtn && hasValidFile && !isHiddenBlocked) {
             detailDlBtn.addEventListener('click', (ev) => {
                 ev.preventDefault();
                 ev.stopPropagation();
@@ -7538,16 +7710,12 @@ window.openDetail = async (itemId) => {
                     return;
                 }
                 const latestItem = globalAllItems.find(i => String(i.id) === String(item.id)) || item;
-                if (latestItem && latestItem.linkStatus === 'dead') {
-                    window.showDeadLinkModal(latestItem.id, latestItem.title);
-                    return;
-                }
                 const fileUrl = latestItem && latestItem.url_file ? String(latestItem.url_file).trim() : '';
                 if (!isValidDownloadUrl(fileUrl)) {
-                    window.showModalAlert(currentLang === 'id' ? 'File tidak tersedia.' : 'File is not available.');
+                    window.showModalAlert(t('File tidak tersedia.', 'File is not available.'));
                     return;
                 }
-                window.handleDownload(fileUrl, latestItem.id, { currentTarget: detailDlBtn });
+                window.handleDownload(fileUrl, latestItem.id, { currentTarget: detailDlBtn }, false);
             });
         }
     }
@@ -7698,24 +7866,30 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
   const creatorChipHtml = renderCreatorChip(item.uid, item.username);
 
   if (isSemua) {
+      const adminInlineHtml = (adminEditBtn || adminDeleteBtn)
+          ? `<div class="card-admin-inline-actions">${adminEditBtn}${adminDeleteBtn}</div>`
+          : '';
       return `
       <div class="card-compact-all" data-item-id="${item.id}" data-card-id="${item.id}" style="cursor:pointer;">
           <div class="card-img-wrapper skeleton"><img src="${item.url_img}" alt="" class="card-img lazy-img" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')"></div>
           <div class="card-body">
-              <h3 class="text-main">${escapeHtml(item.title)}</h3>
+              <div class="card-row-head">
+                  <h3 class="text-main">${escapeHtml(item.title)}</h3>
+                  <div class="card-head-actions">
+                      ${likeBtnHTML}
+                      ${compactDlBtn}
+                  </div>
+              </div>
               <div class="card-meta-container">
                   <span class="card-meta ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category)}</span>
                   ${item.version ? `<span class="card-meta" style="background:transparent; border:1px solid var(--border-color); color:var(--text-muted);">${escapeHtml(item.version)}</span>` : ''}
                   ${dlCountPillHTML}
                   ${autoPubTag}
               </div>
-              ${creatorChipHtml}
-          </div>
-          <div class="card-compact-actions">
-              ${likeBtnHTML}
-              ${adminEditBtn}
-              ${adminDeleteBtn}
-              ${compactDlBtn}
+              <div class="card-row-footer">
+                  ${creatorChipHtml}
+                  ${adminInlineHtml}
+              </div>
           </div>
       </div>`;
   }
@@ -10088,7 +10262,7 @@ window.saveAdminEdit = async () => {
     const imgUrl = (document.getElementById('edit-img-url').value || '').trim();
     const fileUrl = isSrv ? '#' : (document.getElementById('edit-file-url').value || '').trim();
 
-    if (isTempHostUrl(imgUrl) || (!isSrv && isTempHostUrl(fileUrl))) {
+    if (safeIsTempHostUrl(imgUrl) || (!isSrv && safeIsTempHostUrl(fileUrl))) {
         window.showModalAlert(TEMP_HOST_ERROR_MESSAGE);
         return;
     }
@@ -10610,7 +10784,7 @@ function isSafeMediaOrFileUrl(val) {
   if (val.startsWith('data:') && val.includes(';base64,')) {
     return true;
   }
-  if (isTempHostUrl(val)) return false;
+  if (safeIsTempHostUrl(val)) return false;
   try {
     const u = new URL(val);
     if (u.protocol !== 'https:') return false;
@@ -10932,49 +11106,78 @@ let linkReportsListenerRef = null;
 
 function buildLinkStatusBadgeHTML(item) {
     if (!item) return '';
-    const tempDomain = getTempHostMatch(item.url_file) || getTempHostMatch(item.url_img);
+    if (isDirectStoredFile(item.url_file)) {
+        return `<span class="link-status-badge stored">${t('File tersimpan langsung', 'Directly stored file')}</span>`;
+    }
+    const tempDomain = safeGetTempHostMatch(item.url_file) || safeGetTempHostMatch(item.url_img);
     if (tempDomain) {
-        return `<span class="link-status-badge temp" title="Domain sementara: ${escapeHtml(tempDomain)}">Host sementara (${escapeHtml(tempDomain)})</span>`;
+        return `<span class="link-status-badge temp" title="${t('Domain sementara: ', 'Temporary host: ')}${escapeHtml(tempDomain)}">${t('Host sementara', 'Temp host')} (${escapeHtml(tempDomain)})</span>`;
     }
     const st = String(item.linkStatus || '').toLowerCase();
     if (st === 'dead') {
-        return `<span class="link-status-badge dead">Link mati</span>`;
+        return `<span class="link-status-badge dead">${t('Link mati', 'Dead link')}</span>`;
     }
     if (st === 'broken') {
-        return `<span class="link-status-badge broken">Link bermasalah</span>`;
+        return `<span class="link-status-badge broken">${t('Link bermasalah', 'Broken link')}</span>`;
     }
-    if (st === 'unverifiable' || isUnverifiableHost(item.url_file)) {
-        return `<span class="link-status-badge unverifiable">Tidak dapat diverifikasi</span>`;
+    if (st === 'unverifiable' || (isHttpLink(item.url_file) && isUnverifiableHost(item.url_file))) {
+        return `<span class="link-status-badge unverifiable">${t('Tidak dapat diverifikasi', 'Unverifiable')}</span>`;
     }
-    return `<span class="link-status-badge active">Link aktif</span>`;
+    return `<span class="link-status-badge active">${t('Link aktif', 'Active link')}</span>`;
 }
 
 async function checkLinksViaBackend(fileUrl, imgUrl) {
+    const fileIsStored = isDirectStoredFile(fileUrl);
+    const httpFileUrl = isHttpLink(fileUrl) ? fileUrl : null;
+    const httpImgUrl = isHttpLink(imgUrl) ? imgUrl : null;
+    const storedFileObj = fileIsStored ? { ok: true, status: 'stored', label: t('File tersimpan langsung', 'Directly stored file') } : null;
+
+    if (!httpFileUrl && !httpImgUrl) {
+        return { file: storedFileObj, image: null };
+    }
     try {
         const res = await fetch('/api/check-link', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ fileUrl: fileUrl || null, imgUrl: imgUrl || null })
+            body: JSON.stringify({ fileUrl: httpFileUrl, imgUrl: httpImgUrl })
         });
-        if (!res.ok) return { file: null, image: null };
-        return await res.json();
+        if (!res.ok) return { file: storedFileObj, image: null };
+        const json = await res.json();
+        return {
+            file: fileIsStored ? storedFileObj : (json?.file || null),
+            image: json?.image || null
+        };
     } catch {
         return {
-            file: fileUrl ? { ok: true, status: 'unverifiable', label: 'Tidak dapat diverifikasi' } : null,
-            image: imgUrl ? { ok: true, status: 'unverifiable', label: 'Tidak dapat diverifikasi' } : null
+            file: fileIsStored ? storedFileObj : (httpFileUrl ? { ok: true, status: 'unverifiable', label: t('Tidak dapat diverifikasi', 'Unverifiable') } : null),
+            image: httpImgUrl ? { ok: true, status: 'unverifiable', label: t('Tidak dapat diverifikasi', 'Unverifiable') } : null
         };
     }
 }
 
 window.showDeadLinkModal = (itemId, itemTitle) => {
+    const targetItem = globalAllItems.find(i => String(i.id) === String(itemId));
+    if (targetItem && isDirectStoredFile(targetItem.url_file)) {
+        window.handleDownload(targetItem.url_file, targetItem.id, null, true);
+        return;
+    }
     const msgEl = document.getElementById('dialog-dead-link-msg');
     const idEl = document.getElementById('dialog-dead-link-item-id');
     if (idEl) idEl.value = itemId || '';
     if (msgEl) {
         const titlePart = itemTitle ? ` ("${itemTitle}")` : '';
-        msgEl.innerText = `Link download item${titlePart} sedang bermasalah. Admin sudah diberi tahu.`;
+        msgEl.innerText = t(
+            `Link download item${titlePart} dilaporkan bermasalah. Anda tetap dapat mencoba mengunduh atau melaporkannya ke Admin.`,
+            `The download link for${titlePart} was reported broken. You can still try downloading or report it to Admin.`
+        );
     }
     window.openDialog('dialog-dead-link');
+};
+
+window.forceDownloadFromDeadLinkDialog = () => {
+    const itemId = document.getElementById('dialog-dead-link-item-id')?.value;
+    window.closeDialog('dialog-dead-link');
+    if (itemId) window.handleDownloadById(itemId, null, true);
 };
 
 window.reportDeadLinkFromDialog = () => {
@@ -10985,10 +11188,12 @@ window.reportDeadLinkFromDialog = () => {
 
 async function flagItemBrokenFromClient(itemId, reason) {
     if (!currentUser || !itemId || String(itemId).startsWith('git_')) return;
+    const targetItem = globalAllItems.find(i => String(i.id) === String(itemId));
+    if (targetItem && isDirectStoredFile(targetItem.url_file)) return;
     try {
         await update(ref(db, `items_public/${itemId}`), {
             linkStatus: 'broken',
-            linkLastError: String(reason || '404 / File expired').slice(0, 180),
+            linkLastError: String(reason || '404 / File kedaluwarsa').slice(0, 180),
             linkCheckedAt: Date.now()
         });
     } catch {}
@@ -10996,12 +11201,17 @@ async function flagItemBrokenFromClient(itemId, reason) {
 
 window.reportDeadLink = async (itemId) => {
     if (!currentUser) {
-        window.showModalAlert('Silakan masuk terlebih dahulu untuk melaporkan link mati.');
+        window.showModalAlert(t('Silakan masuk terlebih dahulu untuk melaporkan link mati.', 'Please sign in first to report a dead link.'));
         window.switchScreen('screen-login');
         return;
     }
+    const targetItem = globalAllItems.find(i => String(i.id) === String(itemId));
+    if (targetItem && isDirectStoredFile(targetItem.url_file)) {
+        window.showModalAlert(t('Item ini menggunakan file yang tersimpan langsung dan tidak dapat dilaporkan sebagai link mati.', 'This item uses a directly stored file and cannot be reported as a dead link.'));
+        return;
+    }
     if (!itemId || String(itemId).startsWith('git_')) {
-        window.showModalAlert('Terima kasih, laporan Anda sudah dicatat.');
+        window.showModalAlert(t('Terima kasih, laporan Anda sudah dicatat.', 'Thank you, your report has been recorded.'));
         return;
     }
     if (!allowClientAction('report_dead_' + itemId, 4000)) return;
@@ -11037,6 +11247,12 @@ window.reportDeadLink = async (itemId) => {
 window.checkPendingItemLink = async (key) => {
     const item = adminQueueMemory[key];
     if (!item || !item.url_file) return;
+    if (isDirectStoredFile(item.url_file)) {
+        const bw = document.getElementById(`pending-link-badge-${key}`);
+        if (bw) bw.innerHTML = buildLinkStatusBadgeHTML(item);
+        window.showToast(t('File tersimpan langsung di database, tidak perlu cek jaringan.', 'File is stored directly in database, no network check needed.'), 'info');
+        return;
+    }
     const badgeWrap = document.getElementById(`pending-link-badge-${key}`);
     if (badgeWrap) badgeWrap.innerHTML = `<span class="link-status-badge unverifiable">Mengecek...</span>`;
     try {
@@ -11138,15 +11354,97 @@ function loadAdminBrokenLinksTab() {
     }
 }
 
+let hasAutoCleanedDataUrlReports = false;
+
+window.cleanDataUrlLinkReports = async (silent = false) => {
+    if (!isAdmin || !adminModeActive) return 0;
+    const staleItems = latestDynamicItems.filter(it => {
+        if (!it || String(it.category || '').toLowerCase() === 'server') return false;
+        if (!isDirectStoredFile(it.url_file)) return false;
+        const repObj = allLinkReportsMap[it.id] || {};
+        const hasRep = Object.keys(repObj).length > 0;
+        const hasFlag = it.linkStatus === 'dead' || it.linkStatus === 'broken' || !!it.linkLastError || (Number(it.linkFailCount) || 0) > 0;
+        return hasRep || hasFlag;
+    });
+
+    if (staleItems.length === 0) {
+        if (!silent) {
+            window.showToast(t('Tidak ada laporan bermasalah pada item data URL.', 'No broken reports found for data URL items.'), 'info');
+        }
+        return 0;
+    }
+
+    const patch = {};
+    staleItems.forEach(it => {
+        patch[`items_public/${it.id}/linkStatus`] = 'active';
+        patch[`items_public/${it.id}/linkStatusLabel`] = t('File tersimpan langsung', 'Directly stored file');
+        patch[`items_public/${it.id}/linkFailCount`] = 0;
+        patch[`items_public/${it.id}/linkLastError`] = null;
+        patch[`items_public/${it.id}/linkCheckedAt`] = Date.now();
+        patch[`link_reports/${it.id}`] = null;
+    });
+
+    try {
+        await adminWrite('Bersihkan Laporan Data URL', patch);
+        if (!silent) {
+            window.showToast(t(`Berhasil membersihkan ${staleItems.length} laporan item data URL.`, `Cleaned ${staleItems.length} data URL item reports.`), 'success');
+        }
+        return staleItems.length;
+    } catch (err) {
+        if (!silent) {
+            window.showModalAlert(err?.isAdminWriteError ? err.message : t('Gagal membersihkan laporan data URL.', 'Failed cleaning data URL reports.'));
+        }
+        return 0;
+    }
+};
+
+function buildBrokenLinkUrlDisplayHTML(item) {
+    const rawUrl = String(item.url_file || '').trim();
+    if (isDirectStoredFile(rawUrl)) {
+        const rInfo = resolveItemDownloadInfo(item, rawUrl);
+        const sizeLabel = isDataUrl(rawUrl)
+            ? formatBytesLocalized(estimateDataUrlBytes(rawUrl))
+            : t('tersimpan di node file', 'stored in file node');
+        return `<div class="broken-link-url-row">
+            <div class="broken-link-url-stored">${t('File tersimpan di database:', 'File stored in database:')} ${escapeHtml(rInfo.downloadName)}, ${escapeHtml(sizeLabel)}</div>
+        </div>`;
+    }
+    const safeJsUrl = rawUrl.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const copyBtn = rawUrl
+        ? `<button type="button" class="btn btn-secondary broken-link-copy-btn" onclick="window.copyText('${safeJsUrl}')">${t('Salin', 'Copy')}</button>`
+        : '';
+    return `<div class="broken-link-url-row">
+        <div class="broken-link-url-text">${escapeHtml(rawUrl || '-')}</div>
+        ${copyBtn}
+    </div>`;
+}
+
 function renderAdminBrokenLinksList() {
     const cont = document.getElementById('admin-broken-links-list');
     const countEl = document.getElementById('broken-links-count');
 
+    // Pembersihan otomatis laporan lama untuk item ber-data URL / file database
+    if (isAdmin && adminModeActive && !hasAutoCleanedDataUrlReports && latestDynamicItems.length > 0) {
+        const hasStaleDataUrl = latestDynamicItems.some(it => {
+            if (!it || !isDirectStoredFile(it.url_file)) return false;
+            const repCnt = Object.keys(allLinkReportsMap[it.id] || {}).length;
+            return repCnt > 0 || it.linkStatus === 'dead' || it.linkStatus === 'broken';
+        });
+        if (hasStaleDataUrl) {
+            hasAutoCleanedDataUrlReports = true;
+            window.cleanDataUrlLinkReports(true);
+        }
+    }
+
     const problematic = latestDynamicItems.filter(it => {
         if (!it || String(it.category || '').toLowerCase() === 'server') return false;
+        const isStored = isDirectStoredFile(it.url_file);
+        if (isStored) {
+            return !!it.isHidden;
+        }
         const repObj = allLinkReportsMap[it.id] || {};
         const repCount = Object.keys(repObj).length;
-        const isTemp = isTempHostUrl(it.url_file) || isTempHostUrl(it.url_img);
+        const isTemp = safeIsTempHostUrl(it.url_file) || safeIsTempHostUrl(it.url_img);
         return it.linkStatus === 'dead' || it.linkStatus === 'broken' || it.isHidden || isTemp || repCount > 0;
     });
 
@@ -11155,7 +11453,7 @@ function renderAdminBrokenLinksList() {
     if (!cont) return;
 
     if (problematic.length === 0) {
-        cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:20px;">Semua link item publik dalam kondisi baik.</p>`;
+        cont.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:20px;">${t('Semua link item publik dalam kondisi baik.', 'All public item links are healthy.')}</p>`;
         return;
     }
 
@@ -11170,14 +11468,18 @@ function renderAdminBrokenLinksList() {
 
     let html = '';
     problematic.forEach(item => {
+        const isStored = isDirectStoredFile(item.url_file);
         const repCount = Object.keys(allLinkReportsMap[item.id] || {}).length;
         const badgeHtml = buildLinkStatusBadgeHTML(item);
-        const hiddenBadge = item.isHidden ? `<span class="link-status-badge unverifiable">Disembunyikan</span>` : '';
+        const hiddenBadge = item.isHidden ? `<span class="link-status-badge unverifiable">${t('Disembunyikan', 'Hidden')}</span>` : '';
         const checkedStr = item.linkCheckedAt ? formatDate(item.linkCheckedAt) : '-';
-        const failInfo = item.linkFailCount ? ` • Gagal ${item.linkFailCount}x` : '';
-        const repInfo = repCount > 0 ? ` • ${repCount} laporan user` : '';
-        const errNote = item.linkLastError ? `<div style="font-size:11px; color:var(--danger);">${escapeHtml(item.linkLastError)}</div>` : '';
-        const hideToggleLbl = item.isHidden ? 'Tampilkan Lagi' : 'Sembunyikan';
+        const failInfo = (!isStored && item.linkFailCount) ? ` • ${t('Gagal', 'Failed')} ${item.linkFailCount}x` : '';
+        const repInfo = (!isStored && repCount > 0) ? ` • ${repCount} ${t('laporan user', 'user reports')}` : '';
+        const errNote = (!isStored && item.linkLastError) ? `<div style="font-size:11px; color:var(--danger);">${escapeHtml(item.linkLastError)}</div>` : '';
+        const hideToggleLbl = item.isHidden ? t('Tampilkan Lagi', 'Show Again') : t('Sembunyikan', 'Hide');
+        const mirrorBtnHtml = !isStored
+            ? `<button type="button" class="btn btn-secondary" id="btn-mirror-pub-${item.id}" onclick="window.mirrorItemFile('${item.id}', 'items_public')">${t('Amankan File', 'Mirror File')}</button>`
+            : '';
 
         html += `
         <div class="broken-link-card">
@@ -11195,14 +11497,14 @@ function renderAdminBrokenLinksList() {
                     <div>Cek: ${escapeHtml(checkedStr)}${failInfo}${repInfo}</div>
                 </div>
             </div>
-            <div class="broken-link-url">${escapeHtml(item.url_file || '-')}</div>
+            ${buildBrokenLinkUrlDisplayHTML(item)}
             ${errNote}
             <div class="broken-link-actions">
-                <button type="button" class="btn btn-primary" onclick="window.openAdminEdit('${item.id}')">Ganti Link</button>
-                <button type="button" class="btn btn-secondary" id="btn-mirror-pub-${item.id}" onclick="window.mirrorItemFile('${item.id}', 'items_public')">Amankan File</button>
-                <button type="button" class="btn btn-secondary" onclick="window.notifyUploaderDeadLink('${item.id}')">Hubungi Uploader</button>
+                <button type="button" class="btn btn-primary" onclick="window.openAdminEdit('${item.id}')">${isStored ? t('Edit Item', 'Edit Item') : t('Ganti Link', 'Replace Link')}</button>
+                ${mirrorBtnHtml}
+                <button type="button" class="btn btn-secondary" onclick="window.notifyUploaderDeadLink('${item.id}')">${t('Hubungi Uploader', 'Notify Uploader')}</button>
                 <button type="button" class="btn btn-secondary" onclick="window.toggleHideBrokenItem('${item.id}', ${item.isHidden ? 'false' : 'true'})">${hideToggleLbl}</button>
-                <button type="button" class="btn btn-success" onclick="window.markItemLinkHealthy('${item.id}')">Tandai Aktif</button>
+                <button type="button" class="btn btn-success" onclick="window.markItemLinkHealthy('${item.id}')">${t('Tandai Aktif', 'Mark Active')}</button>
             </div>
         </div>`;
     });
@@ -11417,10 +11719,11 @@ window.runInAppDryRunLinkAudit = async () => {
             for (const [id, it] of entries) {
                 if (!it || typeof it !== 'object') continue;
                 const isSrv = String(it.category || '').toLowerCase() === 'server';
-                const tempF = isSrv ? null : getTempHostMatch(it.url_file);
-                const tempI = getTempHostMatch(it.url_img);
+                const isStored = !isSrv && isDirectStoredFile(it.url_file);
+                const tempF = (isSrv || isStored) ? null : safeGetTempHostMatch(it.url_file);
+                const tempI = safeGetTempHostMatch(it.url_img);
                 let liveStatus = '-';
-                if (!isSrv && typeof it.url_file === 'string' && it.url_file.startsWith('http') && !isUnverifiableHost(it.url_file)) {
+                if (!isSrv && !isStored && isHttpLink(it.url_file) && !isUnverifiableHost(it.url_file)) {
                     const pr = await checkLinksViaBackend(it.url_file, null);
                     liveStatus = pr?.file?.status || 'unverifiable';
                 }
@@ -11508,10 +11811,27 @@ window.openOwnerEditLink = async (itemId, status = 'Approved') => {
     document.getElementById('owner-edit-item-status').value = resolvedStatus;
     const titleEl = document.getElementById('owner-edit-item-title');
     if (titleEl) titleEl.innerText = item.title || 'Item';
+    const isStored = isDirectStoredFile(item.url_file);
+    const origStoredEl = document.getElementById('owner-edit-orig-stored-url');
+    const storedSumEl = document.getElementById('owner-edit-stored-summary');
+    const storedSumTxt = document.getElementById('owner-edit-stored-summary-text');
+    const urlLabelEl = document.getElementById('owner-edit-url-label');
     const fileEl = document.getElementById('owner-edit-file-url');
-    if (fileEl) fileEl.value = isTempHostUrl(item.url_file) ? '' : (item.url_file || '');
+    if (origStoredEl) origStoredEl.value = isStored ? (item.url_file || '') : '';
+    if (storedSumEl) storedSumEl.classList.toggle('hidden', !isStored);
+    if (isStored && storedSumTxt) {
+        const tmpInfo = resolveItemDownloadInfo(item, item.url_file);
+        const sz = isDataUrl(item.url_file) ? formatBytesLocalized(estimateDataUrlBytes(item.url_file)) : t('tersimpan di node file', 'stored in file node');
+        storedSumTxt.textContent = `${t('File tersimpan langsung:', 'Stored file:')} ${tmpInfo.downloadName} (${sz})`;
+    }
+    if (urlLabelEl) {
+        urlLabelEl.textContent = isStored
+            ? t('URL File Pengganti (Opsional, kosongkan untuk tetap memakai file tersimpan):', 'Replacement File URL (Optional, leave empty to keep stored file):')
+            : t('URL File Download Baru (Hosting Permanen)*:', 'New Download File URL (Permanent Hosting)*:');
+    }
+    if (fileEl) fileEl.value = (isStored || safeIsTempHostUrl(item.url_file)) ? '' : (item.url_file || '');
     const imgEl = document.getElementById('owner-edit-img-url');
-    if (imgEl) imgEl.value = (item.url_img && String(item.url_img).startsWith('http') && !isTempHostUrl(item.url_img)) ? item.url_img : '';
+    if (imgEl) imgEl.value = (isHttpLink(item.url_img) && !safeIsTempHostUrl(item.url_img)) ? item.url_img : '';
     const oInfo = resolveItemDownloadInfo(item, item.url_file);
     const oFn = document.getElementById('owner-edit-file-name');
     const oEv = document.getElementById('owner-edit-file-ext-value');
@@ -11527,46 +11847,52 @@ window.saveOwnerLinkEdit = async () => {
     if (!currentUser) return;
     const itemId = document.getElementById('owner-edit-item-id')?.value;
     const status = document.getElementById('owner-edit-item-status')?.value || 'Approved';
-    const newFileUrl = (document.getElementById('owner-edit-file-url')?.value || '').trim();
+    const rawNewUrl = (document.getElementById('owner-edit-file-url')?.value || '').trim();
+    const origStoredUrl = (document.getElementById('owner-edit-orig-stored-url')?.value || '').trim();
+    const newFileUrl = rawNewUrl || origStoredUrl;
     const newImgUrl = (document.getElementById('owner-edit-img-url')?.value || '').trim();
+    const keepingStored = !rawNewUrl && isDirectStoredFile(origStoredUrl);
 
     if (!itemId) return;
-    if (isTempHostUrl(newFileUrl) || (newImgUrl && isTempHostUrl(newImgUrl))) {
+    if (safeIsTempHostUrl(newFileUrl) || (newImgUrl && safeIsTempHostUrl(newImgUrl))) {
         window.showModalAlert(TEMP_HOST_ERROR_MESSAGE);
         return;
     }
-    if (!isSafeMediaOrFileUrl(newFileUrl) || !isValidDownloadUrl(newFileUrl)) {
-        window.showModalAlert('Masukkan URL file HTTPS dari hosting permanen yang valid (MediaFire, Google Drive, Catbox permanen, GitHub, Dropbox).');
+    if (!keepingStored && (!isSafeMediaOrFileUrl(newFileUrl) || !isValidDownloadUrl(newFileUrl))) {
+        window.showModalAlert(t('Masukkan URL file HTTPS dari hosting permanen yang valid (MediaFire, Google Drive, Catbox permanen, GitHub, Dropbox).', 'Enter a valid permanent HTTPS download URL.'));
         return;
     }
     if (newImgUrl && !isSafeMediaOrFileUrl(newImgUrl)) {
-        window.showModalAlert('URL gambar preview tidak valid.');
+        window.showModalAlert(t('URL gambar preview tidak valid.', 'Invalid preview image URL.'));
         return;
     }
 
     const btn = document.getElementById('btn-save-owner-link');
-    const orig = btn ? btn.innerText : 'Simpan Link';
+    const orig = btn ? btn.innerText : t('Simpan Link', 'Save Link');
     if (btn) {
         btn.disabled = true;
-        btn.innerText = 'Memeriksa link...';
+        btn.innerText = keepingStored ? t('Menyimpan...', 'Saving...') : t('Memeriksa link...', 'Checking link...');
     }
 
     try {
-        const checkRes = await checkLinksViaBackend(newFileUrl, newImgUrl || null);
-        if (checkRes.file) {
-            if (checkRes.file.status === 'blocked_temp_host') throw new Error(TEMP_HOST_ERROR_MESSAGE);
-            if (checkRes.file.status === 'broken') throw new Error('Link file baru tidak dapat diakses: ' + (checkRes.file.reason || '404'));
-        }
-        if (checkRes.image) {
-            if (checkRes.image.status === 'blocked_temp_host') throw new Error(TEMP_HOST_ERROR_MESSAGE);
-            if (checkRes.image.status === 'broken') throw new Error('URL gambar baru tidak dapat diakses.');
+        let checkRes = { file: null, image: null };
+        if (!keepingStored || newImgUrl) {
+            checkRes = await checkLinksViaBackend(keepingStored ? null : newFileUrl, newImgUrl || null);
+            if (checkRes.file) {
+                if (checkRes.file.status === 'blocked_temp_host') throw new Error(TEMP_HOST_ERROR_MESSAGE);
+                if (checkRes.file.status === 'broken') throw new Error(t('Link file baru tidak dapat diakses: ', 'New file link is unreachable: ') + (checkRes.file.reason || '404'));
+            }
+            if (checkRes.image) {
+                if (checkRes.image.status === 'blocked_temp_host') throw new Error(TEMP_HOST_ERROR_MESSAGE);
+                if (checkRes.image.status === 'broken') throw new Error(t('URL gambar baru tidak dapat diakses.', 'New image URL is unreachable.'));
+            }
         }
 
         const nodePath = status === 'Pending' ? `items_pending/${itemId}` : `items_public/${itemId}`;
         const patch = {
             url_file: newFileUrl,
-            linkStatus: checkRes?.file?.status || 'active',
-            linkStatusLabel: checkRes?.file?.label || 'Link aktif',
+            linkStatus: keepingStored ? 'active' : (checkRes?.file?.status || 'active'),
+            linkStatusLabel: keepingStored ? t('File tersimpan langsung', 'Directly stored file') : (checkRes?.file?.label || t('Link aktif', 'Active link')),
             linkFailCount: 0,
             linkLastError: null,
             linkCheckedAt: Date.now(),
@@ -12260,14 +12586,14 @@ function evaluateBulkFormStatus(d) {
     if (!titleVal || titleVal.toLowerCase() === 'tanpa judul') missing.push(isSrv ? t('Nama Server', 'Server Name') : t('Judul', 'Title'));
     if (!descVal) missing.push(t('Deskripsi', 'Description'));
     if (!hasImg) missing.push(t('Gambar Preview', 'Preview Image'));
-    else if (d.imgUrl && isTempHostUrl(d.imgUrl)) missing.push(t('Host gambar sementara', 'Temp image host'));
+    else if (d.imgUrl && safeIsTempHostUrl(d.imgUrl)) missing.push(t('Host gambar sementara', 'Temp image host'));
 
     if (isSrv) {
         if (!hasIp) missing.push('IP Server');
         if (!hasPort) missing.push('Port');
     } else {
         if (!hasFile) missing.push(t('File / URL Download', 'File / Download URL'));
-        else if (d.fileUrl && isTempHostUrl(d.fileUrl)) missing.push(t('Host file sementara', 'Temp file host'));
+        else if (d.fileUrl && safeIsTempHostUrl(d.fileUrl)) missing.push(t('Host file sementara', 'Temp file host'));
         if (hasFile && !extVal) missing.push(t('Ekstensi file', 'File extension'));
     }
 

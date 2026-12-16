@@ -92,7 +92,7 @@
   <link rel="preconnect" href="https://files.catbox.moe">
   <link rel="preconnect" href="https://flagcdn.com">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="style.css?v=27">
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
 </head>
@@ -1058,6 +1058,9 @@
               <button type="button" id="btn-run-dryrun-audit" class="btn btn-secondary" style="flex:1 1 140px; padding:10px 12px; font-size:12px; min-height:42px;" onclick="window.runInAppDryRunLinkAudit()">
                 Audit Dry-Run (Tanpa Hapus)
               </button>
+              <button type="button" id="btn-clean-dataurl-reports" class="btn btn-secondary" style="flex:1 1 180px; padding:10px 12px; font-size:12px; min-height:42px;" onclick="window.cleanDataUrlLinkReports(false)" data-i18n="btn_clean_dataurl">
+                Bersihkan Laporan Data URL
+              </button>
             </div>
             <div id="admin-batch-check-progress" class="admin-batch-progress-box hidden">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
@@ -1304,6 +1307,7 @@
                     <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                     <span id="detail-download-count-text">0</span>
                 </span>
+                <span id="detail-stored-file-badge" class="link-status-badge stored hidden" data-i18n="stored_file_badge">File tersimpan langsung</span>
                 <span id="detail-autopub-badge" class="badge-autopub hidden">Terbit otomatis</span>
             </div>
 
@@ -1722,16 +1726,19 @@
       </div>
     </div>
 
-    <!-- DIALOG LINK DOWNLOAD BERMASALAH (NON-404 REDIRECT) -->
-    <div id="dialog-dead-link" class="dialog-box" style="max-width: 400px;">
-      <h3 class="text-danger font-bold" style="margin-bottom: 10px;">Link Bermasalah</h3>
+    <!-- DIALOG LINK DOWNLOAD BERMASALAH (HANYA UNTUK LINK HTTP/HTTPS, DENGAN OPSI TETAP UNDUH) -->
+    <div id="dialog-dead-link" class="dialog-box" style="max-width: 410px;">
+      <h3 class="text-danger font-bold" style="margin-bottom: 10px;" data-i18n="dead_link_title">Link Bermasalah</h3>
       <p id="dialog-dead-link-msg" style="color:var(--text-main); font-size:13.5px; margin-bottom:16px; line-height:1.5;">
         Link download item ini sedang bermasalah. Admin sudah diberi tahu.
       </p>
       <input type="hidden" id="dialog-dead-link-item-id">
-      <div class="flex" style="gap:10px;">
-        <button type="button" class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-dead-link')" data-i18n="btn_close">Tutup</button>
-        <button type="button" id="btn-dialog-dead-link-report" class="btn btn-primary" style="flex:1; padding:10px; font-size:12px;" onclick="window.reportDeadLinkFromDialog()">Laporkan Link Mati</button>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" id="btn-dialog-dead-link-force" class="btn btn-primary" style="padding:10px; font-size:12.5px;" onclick="window.forceDownloadFromDeadLinkDialog()" data-i18n="btn_force_download">Tetap Unduh</button>
+        <div class="flex" style="gap:8px;">
+          <button type="button" class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-dead-link')" data-i18n="btn_close">Tutup</button>
+          <button type="button" id="btn-dialog-dead-link-report" class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px; color:var(--danger); border-color:var(--danger);" onclick="window.reportDeadLinkFromDialog()" data-i18n="btn_report_dead">Laporkan Link Mati</button>
+        </div>
       </div>
     </div>
 
@@ -1742,7 +1749,12 @@
       <input type="hidden" id="owner-edit-item-id">
       <input type="hidden" id="owner-edit-item-status">
 
-      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL File Download Baru (Hosting Permanen)*:</label>
+      <input type="hidden" id="owner-edit-orig-stored-url" value="">
+      <div id="owner-edit-stored-summary" class="media-attachment-summary hidden" style="margin-bottom:10px; padding:7px 9px;">
+        <div class="media-attach-icon"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+        <div id="owner-edit-stored-summary-text" class="media-attach-info">File tersimpan langsung di database</div>
+      </div>
+      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" id="owner-edit-url-label">URL File Download Baru (Hosting Permanen)*:</label>
       <input type="url" id="owner-edit-file-url" class="input-field text-selectable" placeholder="https://mediafire.com/... atau files.catbox.moe/..." style="padding:10px; font-size:12px; margin-bottom:10px;" oninput="window.onEditFileUrlInput(this.value, 'owner_edit')">
 
       <div class="flex" style="gap:8px; margin-bottom:10px;">
@@ -1985,6 +1997,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=40"></script>
+  <script type="module" src="app.js?v=41"></script>
 </body>
 </html>

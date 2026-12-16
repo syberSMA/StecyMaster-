@@ -7334,3 +7334,381 @@ body.theme-dark .bulk-fab-add {
 .bulk-owner-search-wrap {
   margin-bottom: 10px;
 }
+
+/* ==========================================================
+   UPGRADE v27:
+   1. STORED FILE NEUTRAL BADGE & ADMIN BROKEN-LINK 2-LINE URL + COPY
+   2. BALANCED CARD LIST LAYOUT (88x88 THUMB, UNIFORM 26px META ROW
+      WITH INLINE DOWNLOAD CHIP, 32px FIT-CONTENT CREATOR CHIP)
+   3. CLEAN 2-LINE CREATOR CARD META & UNIFORM 26px DETAIL STRIP
+   4. MY CONTENT ALIGNED WITH CARD LIST PATTERN
+   ========================================================== */
+
+/* --- POIN 1: LENCANA NETRAL "FILE TERSIMPAN LANGSUNG" --- */
+.link-status-badge.stored {
+  background-color: #EFECE4 !important;
+  color: #111111 !important;
+  border: 1.5px solid #111111 !important;
+  box-shadow: none !important;
+}
+body.theme-dark .link-status-badge.stored {
+  background-color: rgba(185, 188, 196, 0.16) !important;
+  color: #E6E8EE !important;
+  border: 1px solid #5A5F6B !important;
+  box-shadow: none !important;
+}
+
+/* Kartu Laporan Admin: URL 2 baris ellipsis + tombol Salin, & ringkasan file DB */
+.broken-link-url-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--panel-radius-sm);
+  padding: 7px 9px;
+}
+.broken-link-url-text {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-all;
+}
+.broken-link-url-stored {
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  word-break: break-word;
+}
+.broken-link-copy-btn {
+  width: auto !important;
+  min-height: 30px !important;
+  padding: 4px 9px !important;
+  font-size: 11px !important;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* --- POIN 2: TATA LETAK KARTU BERANDA (88x88 THUMB + 3 BARIS SEIMBANG) --- */
+.card-compact-all {
+  padding: 10px 11px !important;
+  gap: 11px !important;
+  align-items: flex-start !important;
+  min-height: 118px;
+}
+.card-compact-all .card-img-wrapper {
+  width: 88px !important;
+  height: 88px !important;
+  min-width: 88px !important;
+  min-height: 88px !important;
+  border-radius: var(--panel-radius-sm, 6px) !important;
+  flex-shrink: 0 !important;
+}
+.card-compact-all .card-body {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 7px !important;
+  justify-content: flex-start !important;
+}
+
+/* Baris 1: Judul maks 2 baris (kiri) + tombol bintang & unduh ukuran tetap (kanan) */
+.card-row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.card-compact-all .card-row-head h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 !important;
+  font-size: 14px !important;
+  line-height: 1.3 !important;
+  white-space: normal !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  overflow-wrap: anywhere;
+}
+.card-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.card-head-actions .btn-star {
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 8px !important;
+  font-size: 11.5px !important;
+  gap: 4px !important;
+  flex-shrink: 0;
+}
+.card-head-actions .btn-star svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+.card-head-actions .btn-download-compact {
+  width: 36px !important;
+  min-width: 36px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  flex-shrink: 0;
+}
+
+/* Baris 2 (Meta): Kategori, Versi & Chip Download tinggi seragam 26px dalam 1 baris */
+.card-meta-container,
+.detail-badges-strip,
+.my-content-meta-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin: 0;
+}
+.detail-badges-strip {
+  margin-bottom: 12px !important;
+}
+.card-meta-container .card-meta,
+.detail-badges-strip .card-meta,
+.my-content-meta-row .card-meta,
+.my-content-meta-row .item-status-badge,
+.detail-badges-strip .link-status-badge,
+.detail-badges-strip .badge-autopub {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 8px !important;
+  margin: 0 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  border-radius: 4px !important;
+  white-space: nowrap !important;
+  box-sizing: border-box !important;
+}
+
+/* Chip Jumlah Download: ringkas, tinggi seragam 26px, ikon 14px, tint berwarna, border tipis, tanpa bayangan keras besar */
+.dl-count-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 7px !important;
+  margin: 0 !important;
+  border-radius: 4px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+  background: #FFE3B8 !important;
+  border: 1.5px solid #111111 !important;
+  box-shadow: none !important;
+  color: #111111 !important;
+}
+.dl-count-pill svg {
+  width: 14px !important;
+  height: 14px !important;
+  stroke: #111111 !important;
+  color: #111111 !important;
+  fill: none !important;
+  stroke-width: 2.2 !important;
+  flex-shrink: 0 !important;
+}
+body.theme-dark .dl-count-pill {
+  background: rgba(255, 140, 0, 0.16) !important;
+  border: 1px solid rgba(255, 160, 38, 0.48) !important;
+  box-shadow: none !important;
+  color: #FFB85C !important;
+}
+body.theme-dark .dl-count-pill svg {
+  stroke: #FFB85C !important;
+  color: #FFB85C !important;
+}
+
+/* Baris 3: Chip Pembuat tinggi seragam 32px, fit-content, avatar 22px */
+.card-row-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.creator-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px 0 5px !important;
+  margin-top: 0 !important;
+  border-radius: 999px !important;
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+.creator-chip-avatar {
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.creator-chip-name {
+  font-size: 11.5px !important;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.card-admin-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.card-admin-inline-actions .btn {
+  width: auto !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  padding: 0 8px !important;
+  font-size: 10.5px !important;
+}
+
+/* Halaman Detail: Kartu Pembuat dengan 2 baris meta rapi (tanpa titik terputus) */
+.creator-card-top {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 4px 5px !important;
+  min-width: 0;
+}
+.creator-card-top .stecy-badge {
+  vertical-align: middle;
+  margin-left: 0 !important;
+}
+.creator-card-meta-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+.creator-card-meta-line {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.35;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.creator-card-meta-sep {
+  opacity: 0.7;
+  user-select: none;
+}
+
+/* Konten Saya: pola seragam dengan card list */
+.my-content-card {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  padding: 10px 11px !important;
+  min-height: 104px !important;
+  height: auto !important;
+  margin-bottom: 10px;
+}
+.my-content-card .card-img-wrapper {
+  width: 76px !important;
+  min-width: 76px !important;
+  height: 76px !important;
+  border-radius: var(--panel-radius-sm, 6px) !important;
+  flex-shrink: 0 !important;
+}
+.my-content-card .card-body {
+  padding: 0 !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+.my-content-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.my-content-card-head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0 !important;
+  font-size: 13.5px !important;
+  line-height: 1.3 !important;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.my-content-actions-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+/* Pastikan di layar kecil 360px/380px ukuran thumbnail TETAP 88x88 sesuai spesifikasi */
+@media (max-width: 412px) {
+  .card-compact-all {
+    padding: 9px 10px !important;
+    gap: 10px !important;
+  }
+  .card-compact-all .card-img-wrapper {
+    width: 88px !important;
+    height: 88px !important;
+    min-width: 88px !important;
+    min-height: 88px !important;
+  }
+}
+
+/* Grid desktop (>=640px) tetap rapi dengan struktur 3-baris baru */
+@media (min-width: 640px) {
+  .content-list.all-grid-mode .card-compact-all .card-img-wrapper {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 148px !important;
+    min-height: 148px !important;
+  }
+}
