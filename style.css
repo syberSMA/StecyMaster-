@@ -7712,3 +7712,226 @@ body.theme-dark .dl-count-pill svg {
     min-height: 148px !important;
   }
 }
+
+/* ==========================================================
+   UPGRADE v28:
+   1. HOME OPTIONAL ANNOUNCEMENT STRIP (MANGA & DARK, DISMISSIBLE)
+   2. ADMIN DIAGNOSTICS TABLES, SAMPLES, BACKUP & AUTO-FIX UI
+   3. SOFT-DELETE TRASH CARDS & DRY-RUN CHECKLIST
+   4. GROUPED BROKEN LINKS ("PERLU DIPERBAIKI") + BULK ACTION BAR
+   5. EXPIRED TEMP-HOST BANNER & DISABLED REPORT BUTTON
+   ========================================================== */
+
+.home-announcement-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 15px 0;
+  padding: 9px 11px;
+  background: var(--surface);
+  border: var(--panel-border-sm);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--panel-radius-sm);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+.home-announcement-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.home-announcement-close {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+@media (min-width: 900px) {
+  .home-announcement-strip {
+    margin: 12px 28px 0;
+  }
+}
+
+/* Ringkasan statistik per kategori di Admin */
+.admin-cat-stats-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.admin-cat-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: var(--panel-radius-sm);
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.admin-cat-stat-pill b {
+  color: var(--primary);
+}
+
+/* Diagnosa Data Item & Dry-Run Output */
+.diag-summary-box {
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--panel-radius-sm);
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-main);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.diag-section-heading {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 4px;
+}
+.diag-sample-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.diag-sample-row {
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+.diag-conclusion-box {
+  padding: 9px 11px;
+  border-radius: 4px;
+  background: rgba(255, 140, 0, 0.12);
+  border: 1.5px solid var(--primary);
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--text-main);
+}
+
+/* Dry-Run Checklist Item Rusak */
+.audit-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 8px 0 10px;
+}
+.audit-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.audit-check-row input[type="checkbox"] {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+
+/* Trash (Sampah) Card */
+.trash-item-card {
+  background: var(--surface);
+  border: var(--panel-border-sm);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow-sm);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.trash-item-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+/* Grouped Broken Links ("Perlu Diperbaiki") + Bulk Bar */
+.admin-broken-bulk-bar {
+  background: var(--surface);
+  border: var(--panel-border-sm);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow-sm);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.broken-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-top: 4px;
+  background: var(--elevated);
+  border: 1.5px solid var(--border-color);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--panel-radius-sm);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+.broken-link-select-cb {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+/* Halaman Detail: Banner Host Sementara Kedaluwarsa & Tombol Laporkan Nonaktif */
+.dead-link-banner.expired-notice {
+  background-color: #FFF7EB;
+  color: #9A3412;
+  border-color: #111111;
+}
+body.theme-dark .dead-link-banner.expired-notice {
+  background-color: rgba(255, 140, 0, 0.16);
+  color: #FDE68A;
+  border-color: #F59E0B;
+}
+.btn-report-dead-link:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  border-color: var(--border-color);
+  color: var(--text-muted);
+}
+.btn-report-dead-link:disabled svg {
+  stroke: var(--text-muted) !important;
+}
