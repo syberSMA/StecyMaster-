@@ -92,7 +92,7 @@
   <link rel="preconnect" href="https://files.catbox.moe">
   <link rel="preconnect" href="https://flagcdn.com">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=27">
+  <link rel="stylesheet" href="style.css?v=28">
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
 </head>
@@ -308,6 +308,15 @@
         <button id="btn-login-header" class="btn btn-primary" style="padding: 7px 11px; font-size: 11px; width: auto; white-space: nowrap; flex-shrink: 0; border-radius: 8px;" onclick="window.switchScreen('screen-login')" data-i18n="btn_login">Masuk</button>
       </div>
     </header>
+
+    <!-- PENGUMUMAN OPSIONAL ADMIN (DEFAULT KOSONG & TERSEMBUNYI) -->
+    <div id="home-announcement-strip" class="home-announcement-strip hidden" role="status" aria-live="polite">
+      <svg class="icon icon-sm" style="flex-shrink:0; color:var(--primary);" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      <span id="home-announcement-text" class="home-announcement-text"></span>
+      <button type="button" class="home-announcement-close" aria-label="Tutup pengumuman" onclick="window.dismissHomeAnnouncement()">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
 
     <!-- 1. BANNER CAROUSEL ARTIKEL / BERITA (DI ATAS PENCARIAN) -->
     <section id="home-news-banner-section" class="home-banner-section hidden" aria-label="Berita Terbaru">
@@ -805,10 +814,22 @@
               <span class="admin-stat-label">Bug / Feedback Baru</span>
               <span class="admin-stat-value" id="admin-stat-feedback" style="color:var(--danger);">0</span>
             </button>
-            <button type="button" class="admin-stat-tile admin-stat-tile-wide" onclick="window.switchAdminTab('laporan'); window.switchAdminReportSubTab('broken');">
+            <button type="button" class="admin-stat-tile" onclick="window.switchAdminTab('laporan'); window.switchAdminReportSubTab('broken');">
               <span class="admin-stat-label">Link Bermasalah</span>
               <span class="admin-stat-value" id="admin-stat-broken" style="color:var(--danger);">0</span>
             </button>
+            <button type="button" class="admin-stat-tile" onclick="window.switchAdminTab('konten'); window.switchAdminContentSubTab('items');">
+              <span class="admin-stat-label">Item Tayang Beranda</span>
+              <span class="admin-stat-value" id="admin-stat-public-items" style="color:var(--success);">0</span>
+            </button>
+          </div>
+
+          <div class="admin-section-card" style="margin-top:14px;">
+            <div class="admin-card-head">
+              <h3 class="admin-card-title">Statistik Item per Kategori</h3>
+              <p class="admin-card-desc">Jumlah item publik valid yang tampil untuk pengguna di Beranda dan tiap tab kategori.</p>
+            </div>
+            <div id="admin-cat-stats-chips" class="admin-cat-stats-grid"></div>
           </div>
 
           <div class="admin-section-card" style="margin-top:14px;">
@@ -874,19 +895,21 @@
             <button type="button" id="admin-content-sub-articles" class="admin-sort-seg-btn" onclick="window.switchAdminContentSubTab('articles')">Artikel</button>
             <button type="button" id="admin-content-sub-bulk" class="admin-sort-seg-btn" onclick="window.switchAdminContentSubTab('bulk')">Upload Massal</button>
             <button type="button" id="admin-content-sub-bulk-history" class="admin-sort-seg-btn" onclick="window.switchAdminContentSubTab('bulk_history')">Riwayat Massal</button>
+            <button type="button" id="admin-content-sub-trash" class="admin-sort-seg-btn" onclick="window.switchAdminContentSubTab('trash')">Sampah (<span id="admin-trash-count">0</span>)</button>
           </div>
 
           <!-- Sub-tab Item Katalog -->
           <div id="admin-content-items-pane">
             <div class="admin-section-card" style="margin-bottom:12px;">
               <div class="admin-card-head">
-                <h4 class="admin-card-title">Audit &amp; Bersihkan Item Rusak</h4>
-                <p class="admin-card-desc">Memindai dan menghapus hanya dokumen item yang kosong atau tanpa judul tanpa menyentuh item valid.</p>
+                <h4 class="admin-card-title">Audit &amp; Bersihkan Item Rusak (Dry-Run + Sampah)</h4>
+                <p class="admin-card-desc">Memindai item yang benar-benar rusak/kosong dalam mode Dry-Run dulu. Item yang dicentang dipindahkan ke Sampah (dapat dipulihkan 30 hari), tidak langsung dihapus permanen.</p>
               </div>
               <button type="button" id="btn-admin-clean-broken" class="btn btn-secondary" style="border-color:var(--danger); color:var(--danger); min-height:42px; font-size:12px;" onclick="window.auditAndCleanBrokenItems()">
                 <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                <span>Jalankan Audit Item Rusak</span>
+                <span>Jalankan Dry-Run Audit Item Rusak</span>
               </button>
+              <div id="admin-audit-dryrun-box" class="hidden" style="margin-top:10px;"></div>
             </div>
 
             <div class="search-box" style="width:100%; margin-bottom:10px;">
@@ -1037,6 +1060,20 @@
               <p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:14px;">Belum ada riwayat upload massal.</p>
             </div>
           </div>
+
+          <!-- Sub-tab Sampah (Soft Delete 30 Hari) -->
+          <div id="admin-content-trash-pane" class="hidden">
+            <div class="admin-panel-head-row">
+              <h3 class="detail-section-title">Sampah Item (30 Hari)</h3>
+              <button type="button" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; min-height:36px;" onclick="window.loadAdminTrashList(true)">Muat Ulang</button>
+            </div>
+            <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;">
+              Item yang dihapus admin disimpan utuh di sini selama 30 hari beserta bintang, download count, dan metadata. Anda dapat memulihkannya kapan saja atau menghapus permanen.
+            </p>
+            <div id="admin-trash-list" class="admin-list-stack">
+              <p style="text-align:center; color:var(--text-muted); font-size:12.5px; padding:14px;">Sampah kosong.</p>
+            </div>
+          </div>
         </section>
 
         <!-- 5. TAB LAPORAN (BUG/FEEDBACK + LINK BERMASALAH) -->
@@ -1073,14 +1110,99 @@
               <div id="admin-batch-progress-meta" style="font-size:11px; color:var(--text-muted); margin-top:5px;"></div>
             </div>
             <div id="admin-dryrun-output" class="hidden" style="margin-bottom:12px;"></div>
+            <div id="admin-broken-bulk-bar" class="admin-broken-bulk-bar hidden">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                <span id="admin-broken-selected-label" style="font-size:12px; font-weight:700; color:var(--text-main);">0 item dipilih</span>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="btn btn-secondary" style="width:auto; padding:4px 9px; font-size:11px; min-height:30px;" onclick="window.toggleSelectAllBrokenLinks(true)">Pilih Semua</button>
+                  <button type="button" class="btn btn-secondary" style="width:auto; padding:4px 9px; font-size:11px; min-height:30px;" onclick="window.toggleSelectAllBrokenLinks(false)">Batal Pilih</button>
+                </div>
+              </div>
+              <div class="broken-link-actions">
+                <button type="button" class="btn btn-primary" onclick="window.bulkNotifyBrokenUploaders()">Beri Tahu Uploader (1/User)</button>
+                <button type="button" class="btn btn-secondary" onclick="window.bulkHideSelectedBroken(true)">Sembunyikan Sementara</button>
+                <button type="button" class="btn btn-success" onclick="window.bulkMarkSelectedHealthy()">Tandai Aktif</button>
+              </div>
+            </div>
             <div id="admin-broken-links-list" class="admin-list-stack">
               <p style="text-align:center; color:var(--text-muted); font-size:13px; padding:16px;">Tidak ada link bermasalah saat ini.</p>
             </div>
           </div>
         </section>
 
-        <!-- 6. TAB PENGATURAN (TINGKAT BADGE, CEK IZIN ADMIN, LOG AKTIVITAS) -->
+        <!-- 6. TAB PENGATURAN (DIAGNOSA, CADANGAN, PERBAIKAN DATA, PENGUMUMAN, BADGE, IZIN, LOG) -->
         <section id="admin-panel-pengaturan" class="admin-panel-section hidden">
+          <!-- Kartu 0A: Diagnosa Data Item (Baca-Saja) -->
+          <div class="admin-section-card" style="margin-bottom:14px;">
+            <div class="admin-card-head">
+              <h3 class="admin-card-title">Diagnosa Data Item (Baca-Saja)</h3>
+              <p class="admin-card-desc">Memindai seluruh node item secara bertahap tanpa mengubah data apa pun untuk menemukan item lama yang tidak tampil di Beranda, kehilangan field, atau file/link yang tidak bisa diunduh.</p>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <button type="button" id="btn-run-item-diagnostics" class="btn btn-primary" style="flex:1 1 160px; min-height:42px;" onclick="window.runItemDataDiagnostics()">Jalankan Diagnosa Data Item</button>
+              <button type="button" id="btn-copy-item-diagnostics" class="btn btn-secondary hidden" style="flex:0 1 auto; min-height:42px; padding:8px 12px; font-size:12px;" onclick="window.copyItemDiagnosticsReport()">Salin Laporan</button>
+            </div>
+            <div id="admin-diag-progress" class="hidden" style="margin-top:8px;">
+              <div class="badge-thin-track" style="height:6px;"><div id="admin-diag-bar" class="badge-thin-fill" style="width:0%;"></div></div>
+              <div id="admin-diag-status" style="font-size:11px; color:var(--text-muted); margin-top:4px;">Membaca node...</div>
+            </div>
+            <div id="admin-diag-output" class="hidden" style="margin-top:12px;"></div>
+          </div>
+
+          <!-- Kartu 0B: Ekspor Cadangan Data & Pemulihan -->
+          <div class="admin-section-card" style="margin-bottom:14px;">
+            <div class="admin-card-head">
+              <h3 class="admin-card-title">Ekspor Cadangan Data (JSON)</h3>
+              <p class="admin-card-desc">Wajib ekspor cadangan ke perangkat Anda sebelum menjalankan perbaikan massal. Paket Spark gratis tidak memiliki cadangan otomatis; lakukan juga ekspor berkala di Firebase Console &rarr; Realtime Database &rarr; menu titik tiga &rarr; Export JSON.</p>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+              <button type="button" id="btn-export-backup-json" class="btn btn-primary" style="flex:1 1 180px; min-height:42px;" onclick="window.exportDatabaseBackupJson()">Ekspor Cadangan Data</button>
+              <span id="admin-backup-last-status" style="font-size:11px; color:var(--text-muted); font-weight:600;">Belum ada cadangan sesi ini</span>
+            </div>
+            <div id="admin-backup-progress" class="hidden" style="margin-top:8px;">
+              <div class="badge-thin-track" style="height:6px;"><div id="admin-backup-bar" class="badge-thin-fill" style="width:0%;"></div></div>
+              <div id="admin-backup-status" style="font-size:11px; color:var(--text-muted); margin-top:4px;">Menyiapkan...</div>
+            </div>
+          </div>
+
+          <!-- Kartu 0C: Perbaiki Otomatis Data Lama -->
+          <div class="admin-section-card" style="margin-bottom:14px;">
+            <div class="admin-card-head">
+              <h3 class="admin-card-title">Perbaiki Otomatis Data Lama</h3>
+              <p class="admin-card-desc">Mengisi field yang kurang (createdAt dari push key, status, normalisasi kategori, uid) memakai update() per-field tanpa menimpa bintang, downloadCount, atau komentar. Wajib ekspor cadangan terlebih dahulu.</p>
+            </div>
+            <div class="admin-recalc-btn-row">
+              <button type="button" id="btn-autofix-dryrun" class="btn btn-secondary" style="flex:1; min-height:42px; font-size:12px;" onclick="window.runAutoFixOldItems(true)">Dry-Run Perbaikan</button>
+              <button type="button" id="btn-autofix-execute" class="btn btn-primary" style="flex:1; min-height:42px; font-size:12px;" onclick="window.runAutoFixOldItems(false)">Perbaiki Otomatis</button>
+            </div>
+            <div id="admin-autofix-progress" class="hidden" style="margin-top:8px;">
+              <div class="badge-thin-track" style="height:6px;"><div id="admin-autofix-bar" class="badge-thin-fill" style="width:0%;"></div></div>
+              <div id="admin-autofix-status" style="font-size:11px; color:var(--text-muted); margin-top:4px;">Memproses...</div>
+            </div>
+            <div id="admin-autofix-output" class="hidden" style="margin-top:10px;"></div>
+          </div>
+
+          <!-- Kartu 0D: Pengumuman Beranda Opsional (config/announcement) -->
+          <div class="admin-section-card" style="margin-bottom:14px;">
+            <div class="admin-card-head">
+              <h3 class="admin-card-title">Pengumuman Beranda (Opsional)</h3>
+              <p class="admin-card-desc">Menampilkan strip informasi tipis yang dapat ditutup di Beranda. Kosongkan teks bila tidak ingin menampilkan pengumuman.</p>
+            </div>
+            <div class="admin-tier-form-stack">
+              <div class="admin-field-row">
+                <label for="admin-announcement-text" class="admin-field-label">Teks Pengumuman (Maks 260 kar)</label>
+                <textarea id="admin-announcement-text" rows="2" maxlength="260" class="input-field text-selectable" placeholder="Contoh: Sebagian mod lama sedang dipulihkan, link mati bisa dilaporkan lewat tombol di halaman item." style="margin-bottom:0; resize:none;"></textarea>
+              </div>
+              <div class="admin-field-row">
+                <label for="admin-announcement-expire" class="admin-field-label">Tanggal Berakhir (Opsional)</label>
+                <input type="date" id="admin-announcement-expire" class="input-field" style="margin-bottom:0;">
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button type="button" id="btn-save-announcement" class="btn btn-primary" style="flex:1; min-height:40px;" onclick="window.saveHomeAnnouncementConfig()">Simpan Pengumuman</button>
+                <button type="button" class="btn btn-secondary" style="width:auto; min-height:40px; padding:8px 12px; color:var(--danger); border-color:var(--danger);" onclick="window.clearHomeAnnouncementConfig()">Hapus</button>
+              </div>
+            </div>
+          </div>
           <!-- Kartu A: Tingkat Badge & Hitung Ulang -->
           <div class="admin-section-card" style="margin-bottom:14px;">
             <div class="admin-card-head">
@@ -1317,7 +1439,7 @@
                     <h4 class="detail-section-title" data-i18n="description">Deskripsi</h4>
                     <button type="button" id="btn-translate-desc" class="detail-translate-btn" onclick="window.translateDesc()">
                         <svg class="icon" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>
-                        <span id="text-translate-desc">Translate</span>
+                        <span id="text-translate-desc" data-i18n="btn_translate">Terjemahkan</span>
                     </button>
                 </div>
                 <p id="detail-desc" class="detail-desc-text text-selectable"></p>
@@ -1997,6 +2119,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=41"></script>
+  <script type="module" src="app.js?v=42"></script>
 </body>
 </html>
