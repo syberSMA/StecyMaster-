@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, sendPasswordResetEmail, sendEmailVerification, GoogleAuthProvider, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { getDatabase, ref, onValue, onChildAdded, onChildChanged, onChildRemoved, off, set, get, update, remove, push, runTransaction, serverTimestamp, query, orderByChild, limitToLast, endBefore, equalTo } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+import { getDatabase, ref, onValue, onChildAdded, onChildChanged, onChildRemoved, off, set, get, update, remove, push, runTransaction, serverTimestamp, query, orderByChild, limitToLast, endBefore, endAt, equalTo } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
 import { staticItems } from "./data-static.js";
 import {
   TEMP_HOST_BLOCKLIST,
@@ -3302,9 +3302,16 @@ function isUidAdmin(uid) {
 }
 
 // Global non-blocking friendly toast
+let __lastToastMsg = '';
+let __lastToastAt = 0;
 window.showToast = (msg, type = 'info') => {
     const cont = document.getElementById('app-toast-container');
     if (!cont || !msg) return;
+    const msgStr = String(msg);
+    const nowTs = Date.now();
+    if (msgStr === __lastToastMsg && (nowTs - __lastToastAt) < 1800) return;
+    __lastToastMsg = msgStr;
+    __lastToastAt = nowTs;
     const div = document.createElement('div');
     div.className = `app-toast ${type === 'error' ? 'toast-error' : (type === 'success' ? 'toast-success' : '')}`;
     div.textContent = String(msg);
@@ -4100,7 +4107,7 @@ window.openAdminUserActionsSheet = (targetUid) => {
     const isSelfOrAdmin = (currentUser && targetUid === currentUser.uid) || isTargetAdmin;
     const isBanned = isUserCurrentlyBanned(targetUid);
     const isVer = pData.verified === true;
-    const safeUname = escapeHtml(uname).replace(/'/g, "\'");
+    const safeUname = escapeHtml(uname).replace(/'/g, "\\'");
 
     const avEl = document.getElementById('admin-uact-avatar');
     const nmEl = document.getElementById('admin-uact-name');
@@ -5511,7 +5518,7 @@ function updateHeaderAuthUI() {
         if (authSection) authSection.classList.remove('hidden');
         if (adminMenu) adminMenu.classList.add('hidden');
         if (adminToggle) adminToggle.classList.add('hidden');
-        if (profImg) profImg.src = "https://via.placeholder.com/60"; 
+        if (profImg) profImg.src = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Crect width='60' height='60' fill='%232A2D34'/%3E%3Ccircle cx='30' cy='22' r='10' fill='%238E939E'/%3E%3Cpath d='M12 52c0-10 8-16 18-16s18 6 18 16' fill='%238E939E'/%3E%3C/svg%3E"; 
         if (profName) profName.innerText = currentLang === 'id' ? "Akun" : "Account"; 
         if (profRole) profRole.innerHTML = "";
     }
@@ -5599,6 +5606,24 @@ window.retryAuthProfileSync = () => {
 
 let initialUserSnapshot = null;
 
+function withTimeout(promise, ms = 5500, label = 'TIMEOUT') {
+    return new Promise((resolve, reject) => {
+        let done = false;
+        const tid = setTimeout(() => {
+            if (!done) {
+                done = true;
+                const err = new Error(label);
+                err.code = 'TIMEOUT';
+                reject(err);
+            }
+        }, ms);
+        Promise.resolve(promise).then(
+            (val) => { if (!done) { done = true; clearTimeout(tid); resolve(val); } },
+            (err) => { if (!done) { done = true; clearTimeout(tid); reject(err); } }
+        );
+    });
+}
+
 function resolveAuthReadyOnce(user) {
     clearTimeout(authConnectTimer);
     if (!authResolved) {
@@ -5607,7 +5632,7 @@ function resolveAuthReadyOnce(user) {
     }
 }
 
-async function proceedToHome(user, pData) {
+async function proceedToHome(user, pData, adminAlreadyChecked = false) {
      try {
          currentUsername = pData.username || currentUsername || 'User';
          if (!parseTimestampMs(pData.joinedAt || pData.createdAt) && user && user.metadata && user.metadata.creationTime) {
@@ -5617,12 +5642,14 @@ async function proceedToHome(user, pData) {
                  update(ref(db, `profiles/${user.uid}`), { joinedAt: authCreatedMs }).catch(() => {});
              }
          }
-         let inAdminsNode = isAdmin;
-         try {
-             const admSnap = await get(ref(db, `admins/${user.uid}`));
-             inAdminsNode = admSnap.exists() && admSnap.val() === true;
-         } catch (e) {}
-         isAdmin = inAdminsNode;
+         if (!adminAlreadyChecked) {
+             let inAdminsNode = isAdmin;
+             try {
+                 const admSnap = await withTimeout(get(ref(db, `admins/${user.uid}`)), 4000, 'ADM_TIMEOUT');
+                 inAdminsNode = admSnap.exists() && admSnap.val() === true;
+             } catch (e) {}
+             isAdmin = inAdminsNode;
+         }
 
          resolveAuthReadyOnce(user);
          setAuthRetryBanner(false);
@@ -5663,9 +5690,9 @@ async function loadUserProfileWithRetry(user, attempt = 0) {
     try {
         // Baca banned, profiles/{uid}, dan admins/{uid} secara PARALEL untuk boot sesi super cepat
         const [banRes, profRes, admRes] = await Promise.allSettled([
-            get(ref(db, `banned/${user.uid}`)),
-            get(ref(db, `profiles/${user.uid}`)),
-            get(ref(db, `admins/${user.uid}`))
+            withTimeout(get(ref(db, `banned/${user.uid}`)), 5500, 'BAN_TIMEOUT'),
+            withTimeout(get(ref(db, `profiles/${user.uid}`)), 5500, 'PROF_TIMEOUT'),
+            withTimeout(get(ref(db, `admins/${user.uid}`)), 5500, 'ADM_TIMEOUT')
         ]);
 
         if (banRes.status === 'fulfilled' && banRes.value.exists()) {
@@ -5699,7 +5726,7 @@ async function loadUserProfileWithRetry(user, attempt = 0) {
             if (isGoogleUser && googleIntent === 'register') {
                 window.showToast('Akun sudah terdaftar, kamu langsung masuk.', 'success');
             }
-            await proceedToHome(user, pSnap.val());
+            await proceedToHome(user, pSnap.val(), admRes.status === 'fulfilled');
         } else {
             const uSnap = await get(ref(db, `users/${user.uid}/username`));
             if (uSnap.exists() && uSnap.val()) {
@@ -5741,8 +5768,10 @@ async function loadUserProfileWithRetry(user, attempt = 0) {
     }
 }
 
+let splashForceExitTimer = null;
+
 function bootstrapAuthAndApp() {
-    // Pastikan tema, bahasa, dan kategori selalu terpasang walau DOMContentLoaded sudah lewat
+    // Pastikan tema, bahasa, dan kategori selalu terpasang cepat
     try {
         window.applyTheme();
         window.setLang(currentLang);
@@ -5752,7 +5781,7 @@ function bootstrapAuthAndApp() {
         console.warn('[UIInit]', uiInitErr);
     }
 
-    // 1. Render awal optimistis bila ada snapshot user terakhir (aman karena seluruh deklarasi file sudah aktif)
+    // 1. Segera tampilkan Beranda + katalog dari cache (tanpa menunggu Firebase Auth selesai!)
     initialUserSnapshot = loadLastUserSnapshot();
     if (initialUserSnapshot) {
         try {
@@ -5770,60 +5799,35 @@ function bootstrapAuthAndApp() {
             }
             document.getElementById('btn-login-header')?.classList.add('hidden');
             document.getElementById('sidebar-auth-section')?.classList.add('hidden');
-            window.switchScreen('screen-home');
-            hideSplashScreen();
-            fetchAllItemsAndRender();
         } catch (bootErr) {
             console.warn('[OptimisticBoot]', bootErr);
         }
     }
+    window.switchScreen('screen-home');
+    fetchAllItemsAndRender();
+    hideSplashScreen();
 
-    // 2. Jika callback auth belum datang dalam 5 detik, tampilkan "Menyambungkan..." + tombol Coba Lagi (BUKAN form login)
+    // 2. Pengaman anti-macet: jika Auth lambat > 3 detik, tampilkan strip tipis (BUKAN splash / form login)
     clearTimeout(authConnectTimer);
+    clearTimeout(splashForceExitTimer);
     authConnectTimer = setTimeout(() => {
         if (authResolved) return;
         if (initialUserSnapshot) {
             setAuthRetryBanner(true, 'Menyambungkan sesi akun...');
-        } else {
-            const statusTxt = document.getElementById('splash-status-text');
-            const retryWrap = document.getElementById('splash-retry-wrap');
-            if (statusTxt) statusTxt.textContent = 'Menyambungkan...';
-            if (retryWrap) retryWrap.classList.remove('hidden');
         }
-    }, 5000);
+    }, 3000);
 
-    // 3. Persistensi lokal & redirect result diberi batas waktu aman agar tidak pernah menggantung splash
-    Promise.race([
-        setPersistence(auth, browserLocalPersistence),
-        new Promise(resolve => setTimeout(resolve, 2500))
-    ]).catch((e) => {
-        console.warn('[setPersistence]', e);
-    }).finally(async () => {
-        const isRedirectPending = sessionStorage.getItem('stecy_google_redirect_pending') === '1';
-        try {
-            await Promise.race([
-                getRedirectResult(auth),
-                new Promise(resolve => setTimeout(resolve, isRedirectPending ? 3500 : 1200))
-            ]);
-        } catch (redErr) {
-            if (redErr && redErr.code && redErr.code !== 'auth/no-current-user') {
-                const errEl = document.getElementById('login-error');
-                if (errEl) errEl.innerText = 'Login Google gagal: ' + redErr.message;
-            }
-        } finally {
-            sessionStorage.removeItem('stecy_google_redirect_pending');
-        }
-
-        if (authListenerInitialized) return;
+    // 3. Pasang onAuthStateChanged LANGSUNG (default Firebase Web v10 sudah lokal persistence!)
+    if (!authListenerInitialized) {
         authListenerInitialized = true;
-
         onAuthStateChanged(auth, async (user) => {
+            clearTimeout(authConnectTimer);
+            clearTimeout(splashForceExitTimer);
             if (user) {
                 currentUser = user;
                 updateHeaderAuthUI();
                 loadUserProfileWithRetry(user, 0);
             } else {
-                // Hanya kosongkan sesi bila benar-benar terkonfirmasi null oleh onAuthStateChanged
                 clearLastUserSnapshot();
                 setAuthRetryBanner(false);
                 currentUser = null;
@@ -5834,13 +5838,27 @@ function bootstrapAuthAndApp() {
                 fetchAllItemsAndRender();
                 if (activeScreenId === 'screen-profile' || activeScreenId === 'screen-add' || activeScreenId === 'screen-admin') {
                     window.switchScreen('screen-login');
-                } else if (document.getElementById('screen-home')?.classList.contains('hidden') && document.getElementById('screen-login')?.classList.contains('hidden')) {
-                    window.switchScreen('screen-home');
                 }
                 hideSplashScreen();
             }
         });
-    });
+    }
+
+    // 4. Jalankan setPersistence di latar belakang (non-blocking) & cek redirect Google HANYA jika memang pending
+    setPersistence(auth, browserLocalPersistence).catch(() => {});
+    if (sessionStorage.getItem('stecy_google_redirect_pending') === '1') {
+        Promise.race([
+            getRedirectResult(auth),
+            new Promise(resolve => setTimeout(resolve, 3500))
+        ]).catch((redErr) => {
+            if (redErr && redErr.code && redErr.code !== 'auth/no-current-user') {
+                const errEl = document.getElementById('login-error');
+                if (errEl) errEl.innerText = 'Login Google gagal: ' + redErr.message;
+            }
+        }).finally(() => {
+            sessionStorage.removeItem('stecy_google_redirect_pending');
+        });
+    }
 }
 
 // Verifikasi diam-diam saat tab kembali aktif tanpa mengubah layar atau berkedip
@@ -6630,7 +6648,7 @@ function hydrateCatalogFromCache() {
 
 function saveCatalogCache(items) {
     try {
-        const compact = (items || []).slice(0, 25).map(it => ({
+        const compact = (items || []).slice(0, 20).map(it => ({
             id: it.id,
             source: it.source || 'firebase',
             title: it.title,
@@ -6638,7 +6656,7 @@ function saveCatalogCache(items) {
             version: it.version || '',
             desc_id: it.desc_id || '',
             desc_short: it.desc_short || '',
-            url_img: (typeof it.url_img === 'string' && it.url_img.length < 32000) ? it.url_img : '',
+            url_img: (typeof it.url_img === 'string' && it.url_img.length < 16000) ? it.url_img : '',
             url_file: (typeof it.url_file === 'string' && !it.url_file.startsWith('data:') && it.url_file.length < 400) ? it.url_file : (isStoredFileRefUrl(it.url_file) ? it.url_file : ''),
             server_ip: it.server_ip || '',
             server_port: it.server_port || '',
@@ -7248,7 +7266,7 @@ function attachPublicItemsListeners() {
     };
 
     // 1. Muat halaman pertama sekali dengan get() -> cepat & hemat kuota
-    get(recentPubQuery).then((snap) => {
+    withTimeout(get(recentPubQuery), 5500, 'PUB_INIT_TIMEOUT').then((snap) => {
         let count = 0;
         const freshMap = new Map();
         if (snap.exists()) {
@@ -7300,12 +7318,40 @@ function attachPublicItemsListeners() {
 
     publicItemsUnsubscribers = [uAdded, uChanged, uRemoved];
 
-    // 3. Fallback non-blocking untuk memuat item lama (tanpa createdAt / ejaan kategori lama / >20 item)
-    const scheduleLegacyLoad = () => loadFullPublicCatalogFallback(false);
+    // 3. Fallback ringan berindeks: hanya ambil item lama tanpa createdAt (createdAt <= 1000) agar tidak mengunduh seluruh database
+    const scheduleLegacyLoad = () => loadMissingCreatedAtItemsLightweight();
     if (typeof requestIdleCallback === 'function') {
-        requestIdleCallback(scheduleLegacyLoad, { timeout: 2200 });
+        requestIdleCallback(scheduleLegacyLoad, { timeout: 3000 });
     } else {
-        setTimeout(scheduleLegacyLoad, 900);
+        setTimeout(scheduleLegacyLoad, 1600);
+    }
+}
+
+let missingCreatedAtChecked = false;
+async function loadMissingCreatedAtItemsLightweight() {
+    if (missingCreatedAtChecked || fullPublicCatalogLoaded) return;
+    missingCreatedAtChecked = true;
+    try {
+        // Dalam urutan RTDB: nilai null/hilang dan 0 berada sebelum 1000 -> hemat kuota & nol lag!
+        const qLegacy = query(ref(db, 'items_public'), orderByChild('createdAt'), endAt(1000), limitToLast(30));
+        const snap = await withTimeout(get(qLegacy), 4500, 'LEGACY_TIMEOUT');
+        let added = 0;
+        if (snap.exists()) {
+            snap.forEach(c => {
+                if (c.key && c.key.startsWith('_perm')) return;
+                const item = normalizeDynamicItem(c.key, c.val());
+                if (item && !dynamicItemsMap.has(item.id)) {
+                    dynamicItemsMap.set(item.id, item);
+                    added++;
+                }
+            });
+        }
+        if (added > 0) {
+            syncGlobalArraysFromDynamicMap(true);
+            renderItemsToUI(true);
+        }
+    } catch (err) {
+        console.warn('[legacyCreatedAtQuery]', err);
     }
 }
 
@@ -7640,13 +7686,23 @@ function executeServerPing(id, target) {
   const port = portRaw || '19132';
   const addr = `${host}:${port}`;
 
+  const fetchWithApiTimeout = async (url, ms = 3500) => {
+    const subCtrl = new AbortController();
+    const onOuterAbort = () => subCtrl.abort();
+    ctrl.signal.addEventListener('abort', onOuterAbort, { once: true });
+    const tid = setTimeout(() => subCtrl.abort(), ms);
+    try {
+      return await fetch(url, { cache: 'no-store', signal: subCtrl.signal });
+    } finally {
+      clearTimeout(tid);
+      ctrl.signal.removeEventListener('abort', onOuterAbort);
+    }
+  };
+
   const pingViaPublicApis = async () => {
     // 1. Utama: api.mcsrvstat.us (gratis, CORS terbuka, cocok untuk Cloudflare Workers)
     try {
-      const r1 = await fetch(`https://api.mcsrvstat.us/bedrock/3/${encodeURIComponent(addr)}`, {
-        cache: 'no-store',
-        signal: ctrl.signal
-      });
+      const r1 = await fetchWithApiTimeout(`https://api.mcsrvstat.us/bedrock/3/${encodeURIComponent(addr)}`, 3500);
       if (r1.ok) {
         const d1 = await r1.json();
         if (d1 && typeof d1.online === 'boolean') {
@@ -7664,10 +7720,7 @@ function executeServerPing(id, target) {
 
     // 2. Cadangan: api.mcstatus.io
     try {
-      const r2 = await fetch(`https://api.mcstatus.io/v2/status/bedrock/${encodeURIComponent(addr)}`, {
-        cache: 'no-store',
-        signal: ctrl.signal
-      });
+      const r2 = await fetchWithApiTimeout(`https://api.mcstatus.io/v2/status/bedrock/${encodeURIComponent(addr)}`, 3500);
       if (r2.ok) {
         const d2 = await r2.json();
         if (d2 && typeof d2.online === 'boolean') {
@@ -7685,10 +7738,7 @@ function executeServerPing(id, target) {
 
     // 3. Cadangan terakhir: /api/server (hanya bila host mendukung JSON proxy seperti Vercel)
     try {
-      const r3 = await fetch(`/api/server?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}`, {
-        cache: 'no-store',
-        signal: ctrl.signal
-      });
+      const r3 = await fetchWithApiTimeout(`/api/server?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}`, 3000);
       const ct3 = (r3.headers.get('content-type') || '').toLowerCase();
       if (r3.ok && ct3.includes('application/json')) {
         const d3 = await r3.json();
@@ -8055,7 +8105,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
   // KATEGORI SERVER: KARTU SERVER LENGKAP (TANPA "BY:" & TANPA HALAMAN DETAIL)
   if ((item.category || '').toLowerCase() === 'server') {
     const ipTarget = item.server_ip ? `${item.server_ip}:${item.server_port || 19132}` : (item.version || '-');
-    const safeIpJs = escapeHtml(ipTarget).replace(/'/g, "\'");
+    const safeIpJs = escapeHtml(ipTarget).replace(/'/g, "\\'");
     const countryFlag = item.country
       ? `<div class="server-flag-badge"><img src="https://flagcdn.com/${flagIcons[item.country] || 'id'}.svg" alt="${escapeHtml(item.country)}" loading="lazy" decoding="async"></div>`
       : '';
@@ -8075,7 +8125,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
 
     const shortDescText = item.desc_short ? String(item.desc_short).trim().slice(0, 100) : '';
     const canManageSrv = (isAdmin && adminModeActive) || (currentUser && item.uid && item.uid === currentUser.uid);
-    const safeSrvTitle = escapeHtml(item.title || ipTarget).replace(/'/g, "\'");
+    const safeSrvTitle = escapeHtml(item.title || ipTarget).replace(/'/g, "\\'");
     const srvOwnerActions = canManageSrv
       ? `<div class="server-owner-actions">
             <button type="button" class="btn btn-secondary btn-server-row-action" onclick="event.stopPropagation(); window.openAdminEdit('${item.id}')">Edit</button>
@@ -9892,7 +9942,7 @@ window.openAdminContentActionsSheet = (itemId) => {
     const optEl = document.getElementById('admin-cact-options');
     if (tEl) tEl.textContent = it.title || 'Item';
     if (sEl) sEl.textContent = `${it.category || ''} • ${formatShortDateOnly(it.createdAt)}`;
-    const safeTitle = escapeHtml(it.title || '').replace(/'/g, "\'");
+    const safeTitle = escapeHtml(it.title || '').replace(/'/g, "\\'");
     if (optEl) {
         optEl.innerHTML = `
           ${!isSrv ? `<button type="button" class="admin-sheet-action-item" onclick="window.closeAdminContentActionsSheet(); window.openDetail('${it.id}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span>Lihat Halaman Detail</span></button>` : ''}
@@ -9915,7 +9965,7 @@ function renderAdminArticlesManageList() {
     const allArt = [...dynamicArticlesList, ...mcpeArticlesData];
     cont.innerHTML = allArt.map(art => {
         const cov = art.isDynamic ? art.coverImageUrl : getArticleCover(art);
-        const safeT = escapeHtml(art.title || '').replace(/'/g, "\'");
+        const safeT = escapeHtml(art.title || '').replace(/'/g, "\\'");
         const actBtn = art.isDynamic
             ? `<button type="button" class="btn btn-danger" style="width:auto; padding:6px 10px; font-size:11px; min-height:38px;" onclick="window.deleteAdminArticle('${art.id}', '${safeT}', event)">Hapus</button>`
             : `<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; min-height:38px;" onclick="window.openEditArticleCover('${art.id}', event)">Edit Foto</button>`;
@@ -10838,8 +10888,8 @@ async function renderFlatCommentsInto(listEl, commentNodeKey, allComments, isArt
     for (const rootC of rootComments) {
         const { avatarUrl, roleBadge, verifiedBadge } = await resolveCommentAuthorProfile(rootC.uid, rootC.username);
         const isOwner = currentUser && (currentUser.uid === rootC.uid || isAdmin);
-        const safeUnameArg = String(rootC.username || 'User').replace(/'/g, "\'");
-        const safeUidArg = String(rootC.uid || '').replace(/'/g, "\'");
+        const safeUnameArg = String(rootC.username || 'User').replace(/'/g, "\\'");
+        const safeUidArg = String(rootC.uid || '').replace(/'/g, "\\'");
 
         const replyBtnHtml = currentUser
             ? `<button type="button" class="comment-inline-action" onclick="window.${replyFnName}('${rootC.id}', '${rootC.id}', '${safeUidArg}', '${safeUnameArg}')">${replyIconSVG} <span>Balas</span></button>`
@@ -10858,8 +10908,8 @@ async function renderFlatCommentsInto(listEl, commentNodeKey, allComments, isArt
             for (const rep of flatReplies) {
                 const repProf = await resolveCommentAuthorProfile(rep.uid, rep.username);
                 const repIsOwner = currentUser && (currentUser.uid === rep.uid || isAdmin);
-                const rUnameArg = String(rep.username || 'User').replace(/'/g, "\'");
-                const rUidArg = String(rep.uid || '').replace(/'/g, "\'");
+                const rUnameArg = String(rep.username || 'User').replace(/'/g, "\\'");
+                const rUidArg = String(rep.uid || '').replace(/'/g, "\\'");
                 const mentionTarget = rep.replyToUsername || '';
                 const repReplyBtn = currentUser
                     ? `<button type="button" class="comment-inline-action" onclick="window.${replyFnName}('${rep.id}', '${rootC.id}', '${rUidArg}', '${rUnameArg}')">${replyIconSVG} <span>Balas</span></button>`
@@ -11155,7 +11205,7 @@ window.translateDesc = async () => {
     const ctrl = new AbortController();
     const tid = setTimeout(() => ctrl.abort(), 2500);
     try {
-      const res = await fetch('/favicon.ico?ping=' + now, {
+      const res = await fetch('/manifest.json?ping=' + now, {
         method: 'GET',
         cache: 'no-store',
         signal: ctrl.signal
@@ -13383,7 +13433,7 @@ function renderBulkOwnerPickerSheetOptions(keepSearch = false) {
         : allUsers;
 
     const listHtml = filtered.slice(0, 50).map(u => {
-        const safeName = escapeHtml(u.username).replace(/'/g, "\'");
+        const safeName = escapeHtml(u.username).replace(/'/g, "\\'");
         const isSelf = currentUser && u.uid === currentUser.uid;
         return `<button type="button" class="sheet-option" onclick="window.selectBulkOwnerOption('${u.uid}','${safeName}')"><span>@${escapeHtml(u.username)}${isSelf ? ' (Admin)' : ''}</span></button>`;
     }).join('') || `<p style="text-align:center; color:var(--text-muted); font-size:12px; padding:12px;">${t('Pengguna tidak ditemukan.', 'No user found.')}</p>`;
