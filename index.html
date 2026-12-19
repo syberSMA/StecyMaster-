@@ -91,7 +91,13 @@
   <link rel="preconnect" href="https://stetecymasterfire-default-rtdb.asia-southeast1.firebasedatabase.app">
   <link rel="preconnect" href="https://files.catbox.moe">
   <link rel="preconnect" href="https://flagcdn.com">
-  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
+  <link rel="modulepreload" href="app.js?v=43">
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap">
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="style.css?v=28">
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
@@ -1510,7 +1516,7 @@
   <div id="side-drawer" class="side-drawer drawer-left">
     <div style="text-align:center; padding-bottom:15px; border-bottom:1px solid var(--border-color); margin-bottom:16px;">
       <div class="avatar-container skeleton" style="width:60px; height:60px; border:2px solid var(--primary); margin:0 auto;" id="sidebar-avatar-wrap">
-          <img id="sidebar-profile-img" src="https://via.placeholder.com/60" class="lazy-img" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
+          <img id="sidebar-profile-img" src="data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Crect width='60' height='60' fill='%232A2D34'/%3E%3Ccircle cx='30' cy='22' r='10' fill='%238E939E'/%3E%3Cpath d='M12 52c0-10 8-16 18-16s18 6 18 16' fill='%238E939E'/%3E%3C/svg%3E" class="lazy-img" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
       </div>
       <h3 id="sidebar-name" style="margin-top:10px; font-size:16px;">Akun</h3>
       <div id="sidebar-role"></div>
@@ -2109,16 +2115,34 @@
   <!-- SPLASH SCREEN FIXED OVERLAY (ZERO JITTER) -->
   <div id="screen-splash" class="splash-container">
     <div class="splash-brand-wrap">
-      <img src="https://files.catbox.moe/f7cz1u.png" alt="Logo Ikon StecyMaster Forum" class="logo-img-header" width="52" height="52" style="width:52px; height:52px; object-fit:contain; border-radius:8px; transform: rotate(-12deg);">
-      <img src="https://files.catbox.moe/afblza.png" alt="Teks Logo StecyMaster Forum" class="logo-img-header" width="180" height="32" style="height:32px; width:auto; object-fit:contain; filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.4));">
+      <img src="https://files.catbox.moe/f7cz1u.png" alt="Logo Ikon StecyMaster Forum" class="logo-img-header" width="52" height="52" fetchpriority="high" decoding="async" style="width:52px; height:52px; object-fit:contain; border-radius:8px; transform: rotate(-12deg);">
+      <img src="https://files.catbox.moe/afblza.png" alt="Teks Logo StecyMaster Forum" class="logo-img-header" width="180" height="32" fetchpriority="high" decoding="async" style="height:32px; width:auto; object-fit:contain; filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.4));">
     </div>
     <div class="loader"></div>
-    <p id="splash-status-text" style="color: var(--text-muted); margin-top: 18px; font-size: 13px; font-weight: 600;">Memeriksa sesi akun...</p>
-    <div id="splash-retry-wrap" class="hidden" style="margin-top: 14px;">
-      <button type="button" class="btn btn-primary" style="width:auto; padding:8px 18px; font-size:12.5px;" onclick="window.retryInitialAuthCheck()">Coba Lagi</button>
+    <p id="splash-status-text" style="color: var(--text-muted); margin-top: 18px; font-size: 13px; font-weight: 600;">Memuat aplikasi...</p>
+    <div id="splash-retry-wrap" class="hidden" style="margin-top: 14px; display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+      <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 14px; font-size:12.5px;" onclick="window.skipSplashToHome()">Buka Beranda</button>
+      <button type="button" class="btn btn-primary" style="width:auto; padding:8px 16px; font-size:12.5px;" onclick="window.retryInitialAuthCheck()">Coba Lagi</button>
     </div>
   </div>
 
-  <script type="module" src="app.js?v=42"></script>
+  <script type="module" src="app.js?v=43"></script>
+  <script>
+    setTimeout(function () {
+      var sp = document.getElementById('screen-splash');
+      if (sp && !sp.classList.contains('hidden') && !sp.classList.contains('splash-fade-out')) {
+        var txt = document.getElementById('splash-status-text');
+        var rw = document.getElementById('splash-retry-wrap');
+        if (txt) txt.textContent = 'Koneksi lambat, menyiapkan tampilan...';
+        if (rw) rw.classList.remove('hidden');
+      }
+    }, 3000);
+    window.skipSplashToHome = function () {
+      var sp = document.getElementById('screen-splash');
+      var hm = document.getElementById('screen-home');
+      if (hm) hm.classList.remove('hidden');
+      if (sp) { sp.classList.add('splash-fade-out', 'hidden'); }
+    };
+  </script>
 </body>
 </html>
