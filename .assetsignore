@@ -1,0 +1,6 @@
+.git
+.wrangler
+api
+database.rules.json
+varcel.json
+vercel.json
