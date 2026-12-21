@@ -1,17 +1,18 @@
-// File: functions/api/download.js
-// Cloudflare Pages Function untuk resolve & proxy file kecil (< 4 MB) StecyMaster
-// - Hanya menerima http/https ke host publik (anti-SSRF)
-// - Batas waktu pendek (7 detik)
-// - Mode ?resolve=1 mengembalikan JSON kecil { ok, mode, url, filename, size, hostType, error, code }
-// - File besar (>= 4 MB) TIDAK pernah disalurkan lewat Function -> diarahkan langsung ke browser
+// File: functions/api/download.js (v2)
+// Cloudflare Worker / Pages Function untuk resolve & proxy file kecil (< 4 MB) StecyMaster
+// - ?ping=1 -> health check cepat { ok: true, service: 'stecymaster-download', v: 2 }
+// - ?resolve=1 -> JSON kecil { ok, mode, url, filename, size, hostType, error, code, hint }
+// - ?resolve=1&fast=1 -> lewati HEAD probe untuk host langsung (Catbox/GitHub/GDrive/Dropbox) agar 0ms lag
+// - Tanpa resolve=1 -> proxy header khusus HANYA untuk file < 4 MB; file >= 4 MB langsung 302 Redirect ke browser!
 
-const MAX_PROXY_BYTES = 4 * 1024 * 1024; // ~4 MB
-const FETCH_TIMEOUT_MS = 7000;
-const BROWSER_UA = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+const MAX_PROXY_BYTES = 4 * 1024 * 1024; // 4 MB
+const FETCH_TIMEOUT_MS = 5500;
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
 
 const TEMP_HOST_LIST = [
   'tmpfiles.org',
   'litterbox.catbox.moe',
+  'litter.catbox.moe',
   'file.io',
   '0x0.st',
   'transfer.sh',
@@ -87,7 +88,6 @@ function isPrivateOrBlockedHost(hostname) {
   ) {
     return true;
   }
-  // IPv4 private/loopback/link-local
   const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4) {
     const a = Number(ipv4[1]);
@@ -99,7 +99,6 @@ function isPrivateOrBlockedHost(hostname) {
     if (a === 100 && b >= 64 && b <= 127) return true;
     if (a >= 224) return true;
   }
-  // IPv6 private/link-local
   if (h.includes(':')) {
     if (h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80') || h === '::' || h === '::1') {
       return true;
@@ -136,7 +135,6 @@ function sanitizeFileName(rawName, fallbackExt = '') {
   const ext = String(fallbackExt || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   if (!clean) clean = ext ? `download_stecymaster.${ext}` : 'download_stecymaster.bin';
   if (ext && !clean.toLowerCase().endsWith('.' + ext)) {
-    // Hindari ekstensi berubah menjadi .zip/.html bila ekstensi asli sudah ditentukan
     clean = clean.replace(/\.(html?|php|aspx?)$/i, '');
     if (!clean.toLowerCase().endsWith('.' + ext)) {
       clean = `${clean}.${ext}`;
@@ -177,6 +175,7 @@ async function timedFetch(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
       ...options,
       headers: {
         'User-Agent': BROWSER_UA,
+        'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
         ...(options.headers || {})
       },
       signal: ctrl.signal
@@ -215,6 +214,16 @@ function toDropboxDirectUrl(u) {
   return next.toString();
 }
 
+function normalizeMediaFirePageUrl(parsedUrl) {
+  const u = new URL(parsedUrl.toString());
+  const h = u.hostname.toLowerCase();
+  if (h === 'm.mediafire.com' || h === 'mediafire.com') {
+    u.hostname = 'www.mediafire.com';
+  }
+  u.protocol = 'https:';
+  return u.toString();
+}
+
 function parseMediaFireHtml(html, fallbackUrl) {
   const low = html.toLowerCase();
   if (
@@ -222,12 +231,19 @@ function parseMediaFireHtml(html, fallbackUrl) {
     low.includes('file removed for violation') ||
     low.includes('dangerous file blocked') ||
     low.includes('the key you provided for file access was invalid') ||
-    low.includes('this file is no longer available')
+    low.includes('this file is no longer available') ||
+    low.includes('permission denied.') ||
+    low.includes('something appears to be missing')
   ) {
-    return { error: 'File tidak ditemukan atau sudah dihapus di MediaFire', code: 'FILE_NOT_FOUND' };
+    return { ok: false, dead: true, error: 'File tidak ditemukan atau sudah dihapus di MediaFire', code: 'FILE_NOT_FOUND' };
   }
-  if (low.includes('just a moment...') || low.includes('cf-browser-verification') || low.includes('attention required! | cloudflare')) {
-    return { error: 'Host menolak unduhan otomatis (proteksi anti-bot)', code: 'HOST_BLOCKED' };
+  if (
+    low.includes('just a moment...') ||
+    low.includes('cf-browser-verification') ||
+    low.includes('attention required! | cloudflare') ||
+    low.includes('checking your browser')
+  ) {
+    return { ok: false, manual: true, error: 'MediaFire meminta verifikasi browser di halaman aslinya', code: 'HOST_BLOCKED' };
   }
 
   let directUrl = '';
@@ -235,7 +251,9 @@ function parseMediaFireHtml(html, fallbackUrl) {
     /<a[^>]+id=["']downloadButton["'][^>]+href=["'](https?:\/\/[^"']+)["']/i,
     /<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]+id=["']downloadButton["']/i,
     /aria-label=["']Download file["'][^>]+href=["'](https?:\/\/[^"']+)["']/i,
-    /href=["'](https?:\/\/download\d*\.mediafire\.com\/[^"']+)["']/i
+    /href=["'](https?:\/\/download\d*\.mediafire\.com\/[^"']+)["']/i,
+    /window\.location\.href\s*=\s*["'](https?:\/\/download\d*\.mediafire\.com\/[^"']+)["']/i,
+    /<meta[^>]+http-equiv=["']refresh["'][^>]+url=(https?:\/\/download\d*\.mediafire\.com\/[^"';>\s]+)/i
   ];
   for (const re of patterns) {
     const m = html.match(re);
@@ -245,7 +263,6 @@ function parseMediaFireHtml(html, fallbackUrl) {
     }
   }
 
-  // Fallback data-scrambled-url (base64) milik MediaFire
   if (!directUrl) {
     const scr = html.match(/data-scrambled-url=["']([A-Za-z0-9+/=]+)["']/i);
     if (scr && scr[1]) {
@@ -257,7 +274,7 @@ function parseMediaFireHtml(html, fallbackUrl) {
   }
 
   if (!directUrl) {
-    return { error: 'Host menolak unduhan otomatis atau tombol unduh tidak ditemukan', code: 'HOST_BLOCKED' };
+    return { ok: false, manual: true, error: 'MediaFire memerlukan klik unduh langsung di halaman aslinya', code: 'HOST_BLOCKED' };
   }
 
   let filename = '';
@@ -296,7 +313,7 @@ async function probeDirectUrl(targetUrl) {
   return { status: res.status, ok: res.ok, contentType: ct, size: size > 0 ? size : null, filename, finalUrl: res.url || targetUrl };
 }
 
-async function resolveDownloadTarget(parsedUrl, hintName = '', hintExt = '') {
+async function resolveDownloadTarget(parsedUrl, hintName = '', hintExt = '', fastMode = false) {
   const rawUrl = parsedUrl.toString();
   const host = parsedUrl.hostname.toLowerCase();
 
@@ -324,19 +341,23 @@ async function resolveDownloadTarget(parsedUrl, hintName = '', hintExt = '') {
     };
   }
 
-  // 3. Link langsung yang dikenal (Catbox, GitHub Raw, GitHub Releases)
+  // 3. Link langsung yang dikenal (Catbox, GitHub Raw, GitHub Releases, download*.mediafire.com)
   if (isKnownDirectHost(parsedUrl)) {
+    if (fastMode) {
+      return {
+        ok: true,
+        mode: 'direct',
+        hostType: 'direct',
+        url: rawUrl,
+        filename: hintName || extractFilenameFromHeaders(new Headers(), rawUrl),
+        size: null
+      };
+    }
     try {
       const p = await probeDirectUrl(rawUrl);
-      if (p.status === 410) {
-        return { ok: false, code: 'LINK_EXPIRED', hostType: 'direct', url: rawUrl, error: 'Link kedaluwarsa' };
-      }
-      if (p.status === 404) {
-        return { ok: false, code: 'FILE_NOT_FOUND', hostType: 'direct', url: rawUrl, error: 'File tidak ditemukan' };
-      }
-      if (p.status === 403 || p.status === 429) {
-        return { ok: false, code: 'HOST_BLOCKED', hostType: 'direct', url: rawUrl, error: 'Host menolak unduhan otomatis' };
-      }
+      if (p.status === 410) return { ok: false, code: 'LINK_EXPIRED', hostType: 'direct', url: rawUrl, error: 'Link kedaluwarsa' };
+      if (p.status === 404) return { ok: false, code: 'FILE_NOT_FOUND', hostType: 'direct', url: rawUrl, error: 'File tidak ditemukan' };
+      if (p.status === 403 || p.status === 429) return { ok: false, code: 'HOST_BLOCKED', hostType: 'direct', url: rawUrl, error: 'Host menolak unduhan otomatis' };
       return {
         ok: true,
         mode: 'direct',
@@ -346,7 +367,6 @@ async function resolveDownloadTarget(parsedUrl, hintName = '', hintExt = '') {
         size: p.size
       };
     } catch {
-      // Bila probe timeout/error jaringan sesaat, tetap kembalikan link langsung agar browser bisa mencoba langsung
       return {
         ok: true,
         mode: 'direct',
@@ -358,18 +378,35 @@ async function resolveDownloadTarget(parsedUrl, hintName = '', hintExt = '') {
     }
   }
 
-  // 4. MediaFire -> ekstrak link tombol unduh asli
+  // 4. MediaFire -> ekstrak URL tombol unduh asli (fallback manual_tab bila ada anti-bot!)
   if (host === 'mediafire.com' || host.endsWith('.mediafire.com')) {
+    const mfUrl = normalizeMediaFirePageUrl(parsedUrl);
     try {
-      const res = await timedFetch(rawUrl, { method: 'GET', headers: { Accept: 'text/html,*/*' } });
+      const res = await timedFetch(mfUrl, {
+        method: 'GET',
+        headers: {
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Sec-Fetch-Dest': 'document',
+          'Sec-Fetch-Mode': 'navigate',
+          'Upgrade-Insecure-Requests': '1'
+        }
+      });
       if (res.status === 410) {
         return { ok: false, code: 'LINK_EXPIRED', hostType: 'mediafire', url: rawUrl, error: 'Link kedaluwarsa' };
       }
       if (res.status === 404) {
         return { ok: false, code: 'FILE_NOT_FOUND', hostType: 'mediafire', url: rawUrl, error: 'File tidak ditemukan di MediaFire' };
       }
-      if (res.status === 403 || res.status === 429) {
-        return { ok: false, code: 'HOST_BLOCKED', hostType: 'mediafire', url: rawUrl, error: 'Host menolak unduhan otomatis' };
+      if (res.status === 403 || res.status === 429 || res.status === 503) {
+        return {
+          ok: true,
+          mode: 'manual_tab',
+          hostType: 'mediafire',
+          url: rawUrl,
+          filename: hintName || extractFilenameFromHeaders(new Headers(), rawUrl),
+          size: null,
+          hint: 'MediaFire meminta verifikasi di halaman aslinya. Membuka halaman MediaFire...'
+        };
       }
       const ct = (res.headers.get('content-type') || '').toLowerCase();
       if (!ct.includes('text/html') && res.ok) {
@@ -378,19 +415,38 @@ async function resolveDownloadTarget(parsedUrl, hintName = '', hintExt = '') {
           ok: true,
           mode: 'direct',
           hostType: 'mediafire',
-          url: res.url || rawUrl,
-          filename: extractFilenameFromHeaders(res.headers, res.url || rawUrl) || hintName,
+          url: res.url || mfUrl,
+          filename: extractFilenameFromHeaders(res.headers, res.url || mfUrl) || hintName,
           size
         };
       }
       const html = await res.text();
-      const parsed = parseMediaFireHtml(html, rawUrl);
+      const parsed = parseMediaFireHtml(html, mfUrl);
       if (!parsed.ok) {
-        return { ok: false, code: parsed.code || 'HOST_BLOCKED', hostType: 'mediafire', url: rawUrl, error: parsed.error };
+        if (parsed.dead) {
+          return { ok: false, code: parsed.code || 'FILE_NOT_FOUND', hostType: 'mediafire', url: rawUrl, error: parsed.error };
+        }
+        return {
+          ok: true,
+          mode: 'manual_tab',
+          hostType: 'mediafire',
+          url: rawUrl,
+          filename: hintName || extractFilenameFromHeaders(new Headers(), rawUrl),
+          size: null,
+          hint: parsed.error || 'Membuka halaman MediaFire asli agar Anda dapat menekan tombol Download.'
+        };
       }
       const resolvedUrlObj = parsePublicHttpUrl(parsed.url);
       if (!resolvedUrlObj) {
-        return { ok: false, code: 'HOST_BLOCKED', hostType: 'mediafire', url: rawUrl, error: 'URL hasil MediaFire tidak valid' };
+        return {
+          ok: true,
+          mode: 'manual_tab',
+          hostType: 'mediafire',
+          url: rawUrl,
+          filename: parsed.filename || hintName || '',
+          size: null,
+          hint: 'Membuka halaman MediaFire asli...'
+        };
       }
       return {
         ok: true,
@@ -400,19 +456,20 @@ async function resolveDownloadTarget(parsedUrl, hintName = '', hintExt = '') {
         filename: parsed.filename || hintName || '',
         size: parsed.sizeText || null
       };
-    } catch (err) {
-      const isAbort = err && err.name === 'AbortError';
+    } catch {
       return {
-        ok: false,
-        code: isAbort ? 'TIMEOUT' : 'HOST_BLOCKED',
+        ok: true,
+        mode: 'manual_tab',
         hostType: 'mediafire',
         url: rawUrl,
-        error: isAbort ? 'Batas waktu koneksi habis saat membuka MediaFire' : 'Host menolak unduhan otomatis'
+        filename: hintName || extractFilenameFromHeaders(new Headers(), rawUrl),
+        size: null,
+        hint: 'MediaFire lambat merespons otomatis. Membuka halaman MediaFire secara langsung...'
       };
     }
   }
 
-  // 5. Google Drive -> uc?export=download&id=ID
+  // 5. Google Drive -> uc?export=download&id=ID&confirm=t
   if (host === 'drive.google.com' || host === 'docs.google.com' || host === 'drive.usercontent.google.com') {
     const fileId = extractGoogleDriveId(parsedUrl);
     if (!fileId) {
@@ -426,77 +483,51 @@ async function resolveDownloadTarget(parsedUrl, hintName = '', hintExt = '') {
         hint: 'Format link Google Drive tidak memuat ID file. Halaman dibuka di tab baru.'
       };
     }
-    const directUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+    const directUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}&confirm=t`;
+    if (fastMode) {
+      return { ok: true, mode: 'direct', hostType: 'gdrive', url: directUrl, filename: hintName || '', size: null };
+    }
     try {
       const p = await probeDirectUrl(directUrl);
-      if (p.status === 404) {
-        return { ok: false, code: 'FILE_NOT_FOUND', hostType: 'gdrive', url: rawUrl, error: 'File tidak ditemukan di Google Drive' };
-      }
-      if (p.status === 403 || p.status === 401) {
-        return { ok: false, code: 'HOST_BLOCKED', hostType: 'gdrive', url: rawUrl, error: 'File Google Drive dikunci privat atau melebihi kuota unduh' };
-      }
-      return {
-        ok: true,
-        mode: 'direct',
-        hostType: 'gdrive',
-        url: directUrl,
-        filename: p.filename || hintName || '',
-        size: p.size
-      };
+      if (p.status === 404) return { ok: false, code: 'FILE_NOT_FOUND', hostType: 'gdrive', url: rawUrl, error: 'File tidak ditemukan di Google Drive' };
+      if (p.status === 403 || p.status === 401) return { ok: false, code: 'HOST_BLOCKED', hostType: 'gdrive', url: rawUrl, error: 'File Google Drive dikunci privat atau melebihi kuota unduh' };
+      return { ok: true, mode: 'direct', hostType: 'gdrive', url: directUrl, filename: p.filename || hintName || '', size: p.size };
     } catch {
-      return {
-        ok: true,
-        mode: 'direct',
-        hostType: 'gdrive',
-        url: directUrl,
-        filename: hintName || '',
-        size: null
-      };
+      return { ok: true, mode: 'direct', hostType: 'gdrive', url: directUrl, filename: hintName || '', size: null };
     }
   }
 
   // 6. Dropbox -> dl=1
   if (host === 'dropbox.com' || host.endsWith('.dropbox.com') || host === 'dl.dropboxusercontent.com') {
     const directUrl = toDropboxDirectUrl(parsedUrl);
+    if (fastMode) {
+      return { ok: true, mode: 'direct', hostType: 'dropbox', url: directUrl, filename: hintName || '', size: null };
+    }
     try {
       const p = await probeDirectUrl(directUrl);
-      if (p.status === 404) {
-        return { ok: false, code: 'FILE_NOT_FOUND', hostType: 'dropbox', url: rawUrl, error: 'File tidak ditemukan di Dropbox' };
-      }
-      if (p.status === 410) {
-        return { ok: false, code: 'LINK_EXPIRED', hostType: 'dropbox', url: rawUrl, error: 'Link Dropbox sudah kedaluwarsa' };
-      }
-      return {
-        ok: true,
-        mode: 'direct',
-        hostType: 'dropbox',
-        url: directUrl,
-        filename: p.filename || hintName || '',
-        size: p.size
-      };
+      if (p.status === 404) return { ok: false, code: 'FILE_NOT_FOUND', hostType: 'dropbox', url: rawUrl, error: 'File tidak ditemukan di Dropbox' };
+      if (p.status === 410) return { ok: false, code: 'LINK_EXPIRED', hostType: 'dropbox', url: rawUrl, error: 'Link Dropbox sudah kedaluwarsa' };
+      return { ok: true, mode: 'direct', hostType: 'dropbox', url: directUrl, filename: p.filename || hintName || '', size: p.size };
     } catch {
-      return {
-        ok: true,
-        mode: 'direct',
-        hostType: 'dropbox',
-        url: directUrl,
-        filename: hintName || '',
-        size: null
-      };
+      return { ok: true, mode: 'direct', hostType: 'dropbox', url: directUrl, filename: hintName || '', size: null };
     }
   }
 
   // 7. Host HTTP/HTTPS umum lainnya -> probe cepat
   try {
     const p = await probeDirectUrl(rawUrl);
-    if (p.status === 410) {
-      return { ok: false, code: 'LINK_EXPIRED', hostType: 'other', url: rawUrl, error: 'Link kedaluwarsa' };
-    }
-    if (p.status === 404) {
-      return { ok: false, code: 'FILE_NOT_FOUND', hostType: 'other', url: rawUrl, error: 'File tidak ditemukan' };
-    }
+    if (p.status === 410) return { ok: false, code: 'LINK_EXPIRED', hostType: 'other', url: rawUrl, error: 'Link kedaluwarsa' };
+    if (p.status === 404) return { ok: false, code: 'FILE_NOT_FOUND', hostType: 'other', url: rawUrl, error: 'File tidak ditemukan' };
     if (p.status === 403 || p.status === 429) {
-      return { ok: false, code: 'HOST_BLOCKED', hostType: 'other', url: rawUrl, error: 'Host menolak unduhan otomatis' };
+      return {
+        ok: true,
+        mode: 'manual_tab',
+        hostType: 'webpage',
+        url: rawUrl,
+        filename: hintName || '',
+        size: null,
+        hint: 'Host membatasi akses otomatis. Membuka halaman asli di tab baru...'
+      };
     }
     if (p.contentType.includes('text/html') && String(hintExt || '').toLowerCase() !== 'html') {
       return {
@@ -517,14 +548,15 @@ async function resolveDownloadTarget(parsedUrl, hintName = '', hintExt = '') {
       filename: p.filename || hintName || '',
       size: p.size
     };
-  } catch (err) {
-    const isAbort = err && err.name === 'AbortError';
+  } catch {
     return {
-      ok: false,
-      code: isAbort ? 'TIMEOUT' : 'HOST_BLOCKED',
-      hostType: 'other',
+      ok: true,
+      mode: 'manual_tab',
+      hostType: 'webpage',
       url: rawUrl,
-      error: isAbort ? 'Batas waktu pemeriksaan link habis' : 'Host menolak unduhan otomatis'
+      filename: hintName || '',
+      size: null,
+      hint: 'Membuka link asli secara langsung di browser...'
     };
   }
 }
@@ -538,8 +570,13 @@ export async function handleDownloadRequest(request) {
   }
 
   const reqUrl = new URL(request.url);
+  if (reqUrl.searchParams.get('ping') === '1') {
+    return jsonResp({ ok: true, service: 'stecymaster-download', v: 2 }, 200);
+  }
+
   const rawTarget = (reqUrl.searchParams.get('url') || '').trim();
   const isResolveMode = reqUrl.searchParams.get('resolve') === '1';
+  const isFastMode = reqUrl.searchParams.get('fast') === '1';
   const hintName = (reqUrl.searchParams.get('name') || '').trim();
   const hintExt = (reqUrl.searchParams.get('ext') || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -548,30 +585,23 @@ export async function handleDownloadRequest(request) {
     return jsonResp({ ok: false, code: 'INVALID_URL', error: 'URL harus berupa http/https ke host publik yang valid' }, 400);
   }
 
-  // MODE 1: RESOLVE (JSON kecil {url, filename, size}, TIDAK menyalurkan file)
+  // MODE 1: RESOLVE (JSON kecil { ok, mode, url, filename, size })
   if (isResolveMode) {
-    const result = await resolveDownloadTarget(parsedUrl, hintName, hintExt);
+    const result = await resolveDownloadTarget(parsedUrl, hintName, hintExt, isFastMode);
     return jsonResp(result, 200);
   }
 
-  // MODE 2: PROXY HEADER KHUSUS HANYA UNTUK FILE KECIL (< 4 MB)
-  const resolved = await resolveDownloadTarget(parsedUrl, hintName, hintExt);
+  // MODE 2: PROXY HEADER KHUSUS HANYA UNTUK FILE KECIL (< 4 MB); FILE BESAR LANGSUNG 302 REDIRECT!
+  const resolved = await resolveDownloadTarget(parsedUrl, hintName, hintExt, true);
   if (!resolved.ok) {
     const status = resolved.code === 'FILE_NOT_FOUND' ? 404 : (resolved.code === 'LINK_EXPIRED' ? 410 : 502);
     return jsonResp(resolved, status);
   }
   if (resolved.mode === 'manual_tab') {
-    return jsonResp(resolved, 200);
+    return Response.redirect(resolved.url || parsedUrl.toString(), 302);
   }
   if (typeof resolved.size === 'number' && resolved.size > MAX_PROXY_BYTES) {
-    return jsonResp({
-      ok: false,
-      code: 'TOO_LARGE_FOR_PROXY',
-      directUrl: resolved.url,
-      filename: resolved.filename,
-      size: resolved.size,
-      error: 'File terlalu besar untuk proxy, buka langsung di browser'
-    }, 413);
+    return Response.redirect(resolved.url, 302);
   }
 
   const finalTargetUrl = parsePublicHttpUrl(resolved.url);
@@ -581,40 +611,26 @@ export async function handleDownloadRequest(request) {
 
   try {
     const upstream = await timedFetch(finalTargetUrl.toString(), { method: 'GET' }, FETCH_TIMEOUT_MS);
-    if (upstream.status === 410) {
-      return jsonResp({ ok: false, code: 'LINK_EXPIRED', error: 'Link kedaluwarsa' }, 410);
-    }
-    if (upstream.status === 404) {
-      return jsonResp({ ok: false, code: 'FILE_NOT_FOUND', error: 'File tidak ditemukan' }, 404);
-    }
-    if (upstream.status === 403 || upstream.status === 429) {
-      return jsonResp({ ok: false, code: 'HOST_BLOCKED', error: 'Host menolak unduhan otomatis' }, 403);
-    }
+    if (upstream.status === 410) return jsonResp({ ok: false, code: 'LINK_EXPIRED', error: 'Link kedaluwarsa' }, 410);
+    if (upstream.status === 404) return jsonResp({ ok: false, code: 'FILE_NOT_FOUND', error: 'File tidak ditemukan' }, 404);
     if (!upstream.ok) {
-      return jsonResp({ ok: false, code: 'UPSTREAM_ERROR', error: `Server file bermasalah (HTTP ${upstream.status})` }, 502);
+      return Response.redirect(finalTargetUrl.toString(), 302);
     }
 
     const cl = parseInt(upstream.headers.get('content-length') || '0', 10) || 0;
     if (cl > MAX_PROXY_BYTES) {
-      return jsonResp({
-        ok: false,
-        code: 'TOO_LARGE_FOR_PROXY',
-        directUrl: finalTargetUrl.toString(),
-        size: cl,
-        error: 'File terlalu besar untuk proxy, buka langsung di browser'
-      }, 413);
+      try { upstream.body && upstream.body.cancel(); } catch {}
+      return Response.redirect(finalTargetUrl.toString(), 302);
     }
 
     const upstreamCt = (upstream.headers.get('content-type') || '').toLowerCase();
     if (upstreamCt.includes('text/html') && hintExt !== 'html') {
-      return jsonResp({ ok: false, code: 'HOST_BLOCKED', error: 'Host mengembalikan halaman HTML, bukan file' }, 502);
+      return Response.redirect(parsedUrl.toString(), 302);
     }
 
-    // Baca dengan batas keras 4 MB agar Function tidak pernah mem-proxy file besar
     const reader = upstream.body ? upstream.body.getReader() : null;
-    if (!reader) {
-      return jsonResp({ ok: false, code: 'EMPTY_BODY', error: 'File kosong' }, 502);
-    }
+    if (!reader) return Response.redirect(finalTargetUrl.toString(), 302);
+
     const chunks = [];
     let total = 0;
     while (true) {
@@ -623,12 +639,7 @@ export async function handleDownloadRequest(request) {
       total += value.byteLength;
       if (total > MAX_PROXY_BYTES) {
         try { await reader.cancel(); } catch {}
-        return jsonResp({
-          ok: false,
-          code: 'TOO_LARGE_FOR_PROXY',
-          directUrl: finalTargetUrl.toString(),
-          error: 'File terlalu besar untuk proxy, buka langsung di browser'
-        }, 413);
+        return Response.redirect(finalTargetUrl.toString(), 302);
       }
       chunks.push(value);
     }
@@ -652,13 +663,8 @@ export async function handleDownloadRequest(request) {
         'X-Content-Type-Options': 'nosniff'
       })
     });
-  } catch (err) {
-    const isAbort = err && err.name === 'AbortError';
-    return jsonResp({
-      ok: false,
-      code: isAbort ? 'TIMEOUT' : 'HOST_BLOCKED',
-      error: isAbort ? 'Batas waktu unduhan habis' : 'Gagal menghubungi server file'
-    }, 504);
+  } catch {
+    return Response.redirect(finalTargetUrl.toString(), 302);
   }
 }
 
