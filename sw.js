@@ -1,17 +1,12 @@
 // File: sw.js
-// Service Worker StecyMaster v28:
-// - Stale-While-Revalidate untuk aset statis & file berversi (?v=...) -> muat instan, anti-lag!
-// - Network-First dengan batas waktu 2.5 detik untuk navigasi HTML (tidak pernah menggantung)
-// - Pemasangan aman (Promise.allSettled) agar satu file gagal tidak membatalkan instalasi SW
-// - Tidak pernah meng-cache API (/api/*), ping server eksternal, atau Firebase Auth/RTDB
-const CACHE_NAME = 'stecymaster-static-v28';
+// Service Worker StecyMaster v29:
+// - Network-First (timeout 2.5 detik) untuk HTML, JS, dan CSS agar update GitHub/Cloudflare LANGSUNG tampil tanpa terjebak cache lama!
+// - Cache-First hanya untuk ikon/gambar statis
+// - Tidak pernah meng-cache /api/*, ping server, atau Firebase Auth/RTDB
+const CACHE_NAME = 'stecymaster-static-v29';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
-  '/style.css',
-  '/app.js',
-  '/link-policy.js',
-  '/data-static.js',
   '/manifest.json',
   '/icons/icon.png'
 ];
@@ -66,7 +61,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Jangan pernah cache API, proxy download, ping status, atau Firebase realtime/auth
+  // Jangan pernah intercept /api/*, Firebase, atau external API
   if (
     url.pathname.startsWith('/api/') ||
     url.searchParams.has('ping') ||
@@ -79,8 +74,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigasi HTML: Network-First dengan batas waktu 2.5 detik -> fallback cache (anti layar putih)
-  if (url.origin === self.location.origin && (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html'))) {
+  if (url.origin !== self.location.origin) return;
+
+  // HTML, JS, CSS: Network-First (2.5s timeout) -> selalu dapat update terbaru!
+  const isAppCode = req.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css');
+
+  if (isAppCode) {
     event.respondWith(
       fetchWithTimeout(req, 2500)
         .then((res) => {
@@ -90,27 +93,22 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((r) => r || caches.match('/index.html')))
+        .catch(() => caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('/index.html') : undefined)))
     );
     return;
   }
 
-  // File JS/CSS & aset statis milik origin sendiri: Stale-While-Revalidate (cepat & tetap segar)
-  if (url.origin === self.location.origin) {
-    const isVersionedAsset = url.searchParams.has('v');
-    event.respondWith(
-      caches.match(req).then((cached) => {
-        const netPromise = fetchWithTimeout(req, isVersionedAsset ? 5000 : 3500)
-          .then((res) => {
-            if (res && res.ok) {
-              const copy = res.clone();
-              caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
-            }
-            return res;
-          })
-          .catch(() => cached);
-        return cached || netPromise;
-      })
-    );
-  }
+  // Gambar & aset ikon statis: Cache-First lalu network
+  event.respondWith(
+    caches.match(req).then((cached) => {
+      if (cached) return cached;
+      return fetchWithTimeout(req, 4000).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      });
+    })
+  );
 });

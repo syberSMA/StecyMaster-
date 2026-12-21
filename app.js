@@ -1719,8 +1719,83 @@ window.__onNativeDownloadProgress = (cbId, pct, status, infoMsg) => {
 // GLOBAL BACKGROUND DOWNLOAD MANAGER (REAL BYTES, MB & SPEED)
 // ==========================================================
 const DownloadManager = (() => {
-    const tasks = new Map(); // id -> task object
-    const order = []; // newest first
+    const DL_HISTORY_KEY = 'stecy_dl_history_v1';
+    const tasks = new Map();
+    const order = [];
+    let apiDownloadStatus = 'unknown'; // 'unknown' | 'up' | 'down'
+
+    function loadPersistedHistory() {
+        try {
+            const raw = sessionStorage.getItem(DL_HISTORY_KEY);
+            if (!raw) return;
+            const arr = JSON.parse(raw);
+            if (!Array.isArray(arr)) return;
+            arr.slice(0, 20).forEach(item => {
+                if (!item || !item.id) return;
+                // Tidak pernah merestorasi task dalam status 'downloading' agar tidak macet 0.0 MB
+                const restored = {
+                    ...item,
+                    status: item.status === 'downloading' ? 'done' : (item.status || 'done'),
+                    pct: item.status === 'error' || item.status === 'cancelled' ? 0 : 100,
+                    speed: 0,
+                    abortFn: null
+                };
+                tasks.set(restored.id, restored);
+                order.push(restored.id);
+            });
+        } catch {}
+    }
+
+    function persistHistory() {
+        try {
+            const compact = order.slice(0, 20).map(id => {
+                const t = tasks.get(id);
+                if (!t) return null;
+                return {
+                    id: t.id,
+                    itemId: t.itemId,
+                    rawUrl: t.rawUrl,
+                    finalUrl: t.finalUrl,
+                    fileName: t.fileName,
+                    loaded: t.loaded,
+                    total: t.total,
+                    pct: t.pct,
+                    status: t.status,
+                    errorMsg: t.errorMsg || '',
+                    startedAt: t.startedAt || Date.now()
+                };
+            }).filter(Boolean);
+            sessionStorage.setItem(DL_HISTORY_KEY, JSON.stringify(compact));
+        } catch {}
+    }
+
+    async function probeApiDownloadOnce() {
+        if (apiDownloadStatus !== 'unknown') return apiDownloadStatus === 'up';
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 2200);
+        try {
+            const res = await fetch('/api/download?ping=1', { method: 'GET', cache: 'no-store', signal: ctrl.signal });
+            const ct = (res.headers.get('content-type') || '').toLowerCase();
+            if (res.ok && ct.includes('application/json')) {
+                const j = await res.json().catch(() => null);
+                if (j && j.ok && j.service === 'stecymaster-download') {
+                    apiDownloadStatus = 'up';
+                    return true;
+                }
+            }
+            apiDownloadStatus = 'down';
+            return false;
+        } catch {
+            apiDownloadStatus = 'down';
+            return false;
+        } finally {
+            clearTimeout(tid);
+        }
+    }
+
+    // Cek ketersediaan /api/download secara diam-diam di latar belakang saat aplikasi dibuka
+    setTimeout(() => { probeApiDownloadOnce().catch(() => {}); }, 700);
+    loadPersistedHistory();
 
     function formatMB(bytes) {
         if (!bytes || bytes <= 0) return '0.00 MB';
@@ -1729,33 +1804,8 @@ const DownloadManager = (() => {
 
     function formatSpeed(bytesPerSec) {
         if (!bytesPerSec || bytesPerSec <= 0) return '0 KB/s';
-        if (bytesPerSec >= 1024 * 1024) {
-            return (bytesPerSec / (1024 * 1024)).toFixed(2) + ' MB/s';
-        }
+        if (bytesPerSec >= 1024 * 1024) return (bytesPerSec / (1024 * 1024)).toFixed(2) + ' MB/s';
         return Math.max(1, Math.round(bytesPerSec / 1024)) + ' KB/s';
-    }
-
-    function guessMimeByFilename(name) {
-        const info = extractFileInfoFromUrlOrName(name);
-        return CLIENT_MIME_BY_EXT[info.fileExt] || 'application/octet-stream';
-    }
-
-    function saveBlobImmediately(chunksOrBlob, downloadName) {
-        const properMime = guessMimeByFilename(downloadName);
-        const blob = Array.isArray(chunksOrBlob)
-            ? new Blob(chunksOrBlob, { type: properMime })
-            : new Blob([chunksOrBlob], { type: properMime });
-        const blobUrl = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.style.display = 'none';
-        a.href = blobUrl;
-        a.setAttribute('download', downloadName);
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-            window.URL.revokeObjectURL(blobUrl);
-            if (a.parentNode) a.parentNode.removeChild(a);
-        }, 1200);
     }
 
     function updateHeaderAndBadges() {
@@ -1765,14 +1815,8 @@ const DownloadManager = (() => {
         const sideBadge = document.getElementById('sidebar-dl-badge');
 
         if (activeList.length > 0) {
-            const first = activeList[0];
             if (pill) pill.classList.remove('hidden');
-            if (pillTxt) {
-                const label = first.total > 0
-                    ? `${first.pct}%`
-                    : formatMB(first.loaded);
-                pillTxt.innerText = activeList.length > 1 ? `${activeList.length} • ${label}` : label;
-            }
+            if (pillTxt) pillTxt.innerText = activeList.length > 1 ? `${activeList.length} • ${t('Siapkan...', 'Preparing...')}` : t('Menyiapkan...', 'Preparing...');
             if (sideBadge) {
                 sideBadge.innerText = String(activeList.length);
                 sideBadge.classList.remove('hidden');
@@ -1791,18 +1835,8 @@ const DownloadManager = (() => {
             if (task.status === 'downloading') {
                 if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
                 btn.classList.add('dl-btn-downloading');
-                const pctWidth = task.total > 0 ? Math.max(4, task.pct) : 35;
-                let textStr = '';
-                if (isCompact) {
-                    textStr = task.total > 0 ? `${task.pct}%` : `${(task.loaded / (1024 * 1024)).toFixed(1)}M`;
-                } else {
-                    const sizePart = task.total > 0
-                        ? `${(task.loaded / (1024 * 1024)).toFixed(1)}/${(task.total / (1024 * 1024)).toFixed(1)} MB`
-                        : `${(task.loaded / (1024 * 1024)).toFixed(1)} MB`;
-                    const spdPart = task.speed > 0 ? ` • ${formatSpeed(task.speed)}` : '';
-                    textStr = task.total > 0 ? `${task.pct}% (${sizePart}${spdPart})` : `${sizePart}${spdPart}`;
-                }
-                btn.innerHTML = `<div class="dl-progress-fill" style="width:${pctWidth}%;"></div><span class="dl-progress-label">${textStr}</span>`;
+                const lbl = isCompact ? '...' : t('Menyiapkan link...', 'Preparing link...');
+                btn.innerHTML = `<div class="dl-progress-fill" style="width:45%;"></div><span class="dl-progress-label">${lbl}</span>`;
             } else if (btn.dataset.origHtml) {
                 btn.classList.remove('dl-btn-downloading');
                 btn.innerHTML = btn.dataset.origHtml;
@@ -1813,49 +1847,44 @@ const DownloadManager = (() => {
 
     function renderDownloadsScreen() {
         updateHeaderAndBadges();
+        persistHistory();
         const listEl = document.getElementById('downloads-manager-list');
         if (!listEl) return;
         if (order.length === 0) {
-            listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:30px 10px;">Belum ada aktivitas unduhan.</p>`;
+            listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:30px 10px;">${t('Belum ada aktivitas unduhan.', 'No download activity yet.')}</p>`;
             return;
         }
         let html = '';
         order.forEach(tid => {
-            const t = tasks.get(tid);
-            if (!t) return;
-            const statusText = t.status === 'downloading'
-                ? (t.total > 0 ? `${t.pct}%` : 'Mengunduh...')
-                : (t.status === 'done' ? 'Selesai' : (t.status === 'cancelled' ? 'Dibatalkan' : 'Gagal'));
-            const statusColor = t.status === 'done' ? 'var(--success)' : (t.status === 'error' || t.status === 'cancelled' ? 'var(--danger)' : 'var(--primary)');
-            const barClass = t.status === 'done' ? 'done' : (t.status === 'error' || t.status === 'cancelled' ? 'error' : '');
-            const pctWidth = t.status === 'done' ? 100 : (t.total > 0 ? t.pct : (t.status === 'downloading' ? 35 : 0));
-            const sizeLine = t.total > 0
-                ? `${formatMB(t.loaded)} / ${formatMB(t.total)}`
-                : `${formatMB(t.loaded)}`;
-            const speedLine = t.status === 'downloading'
-                ? formatSpeed(t.speed)
-                : (t.errorMsg ? escapeHtml(t.errorMsg) : formatDate(t.startedAt));
-
-            const safeDirectHref = isHttpLink(t.finalUrl) ? t.finalUrl : '#';
-            const directBtn = isHttpLink(t.finalUrl)
-                ? `<a href="${escapeHtml(safeDirectHref)}" target="_blank" rel="noopener noreferrer" download="${escapeHtml(t.fileName)}" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; text-decoration:none;">${t('Langsung', 'Direct')}</a>`
+            const taskObj = tasks.get(tid);
+            if (!taskObj) return;
+            const statusText = taskObj.status === 'downloading'
+                ? t('Menyiapkan...', 'Preparing...')
+                : (taskObj.status === 'done' ? t('Dimulai di Browser', 'Started in Browser') : (taskObj.status === 'cancelled' ? t('Dibatalkan', 'Cancelled') : t('Gagal', 'Failed')));
+            const statusColor = taskObj.status === 'done' ? 'var(--success)' : (taskObj.status === 'error' || taskObj.status === 'cancelled' ? 'var(--danger)' : 'var(--primary)');
+            const barClass = taskObj.status === 'done' ? 'done' : (taskObj.status === 'error' || taskObj.status === 'cancelled' ? 'error' : '');
+            const pctWidth = taskObj.status === 'done' ? 100 : (taskObj.status === 'downloading' ? 50 : 0);
+            const metaRight = taskObj.errorMsg ? escapeHtml(taskObj.errorMsg) : formatDate(taskObj.startedAt);
+            const directHref = isHttpLink(taskObj.finalUrl) ? taskObj.finalUrl : (isHttpLink(taskObj.rawUrl) ? taskObj.rawUrl : '#');
+            const openBtn = directHref !== '#'
+                ? `<a href="${escapeHtml(directHref)}" target="_blank" rel="noopener noreferrer" download="${escapeHtml(taskObj.fileName)}" class="btn btn-primary" style="width:auto; padding:6px 11px; font-size:11px; text-decoration:none;">${t('Unduh / Buka', 'Download / Open')}</a>`
                 : '';
-            const actionBtn = t.status === 'downloading'
-                ? `${directBtn}<button type="button" class="btn btn-danger" style="width:auto; padding:6px 12px; font-size:11px;" onclick="window.DownloadManager.cancel('${t.id}')">Batalkan</button>`
-                : `${directBtn}<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 12px; font-size:11px;" onclick="window.DownloadManager.retry('${t.id}')">Unduh Ulang</button>`;
+            const actionBtn = taskObj.status === 'downloading'
+                ? `<button type="button" class="btn btn-danger" style="width:auto; padding:6px 12px; font-size:11px;" onclick="window.DownloadManager.cancel('${taskObj.id}')">${t('Batalkan', 'Cancel')}</button>`
+                : `${openBtn}<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 12px; font-size:11px;" onclick="window.DownloadManager.retry('${taskObj.id}')">${t('Coba Lagi', 'Retry')}</button>`;
 
             html += `
             <div class="dl-manager-card">
                 <div class="dl-manager-head">
-                    <div class="dl-manager-title">${escapeHtml(t.fileName)}</div>
+                    <div class="dl-manager-title">${escapeHtml(taskObj.fileName)}</div>
                     <span style="font-size:11px; font-weight:700; color:${statusColor}; white-space:nowrap;">${statusText}</span>
                 </div>
                 <div class="dl-manager-bar-track">
                     <div class="dl-manager-bar-fill ${barClass}" style="width:${pctWidth}%;"></div>
                 </div>
                 <div class="dl-manager-meta">
-                    <span>${sizeLine}</span>
-                    <span>${speedLine}</span>
+                    <span>${taskObj.total > 0 ? formatMB(taskObj.total) : t('Unduhan native browser', 'Native browser download')}</span>
+                    <span>${metaRight}</span>
                 </div>
                 <div class="dl-manager-actions">${actionBtn}</div>
             </div>`;
@@ -1863,216 +1892,70 @@ const DownloadManager = (() => {
         listEl.innerHTML = html;
     }
 
-    function openTabWithPopupGuard(targetUrl) {
+    function showDownloadReadyDialog(targetUrl, titleOrName, messageText = '') {
+        const msgEl = document.getElementById('dialog-dl-ready-msg');
+        const linkEl = document.getElementById('dialog-dl-ready-link');
+        if (msgEl) {
+            msgEl.textContent = messageText || t(
+                `Link unduhan untuk "${titleOrName || 'file'}" siap. Ketuk tombol di bawah untuk mengunduh langsung.`,
+                `Download link for "${titleOrName || 'file'}" is ready. Tap below to download.`
+            );
+        }
+        if (linkEl) {
+            linkEl.href = targetUrl;
+            linkEl.textContent = t('Unduh / Buka Link Sekarang', 'Download / Open Link Now');
+        }
+        window.openDialog('dialog-download-ready');
+    }
+
+    function openNewTabWithFallback(targetUrl, titleOrName, hintText = '') {
         try {
             const win = window.open(targetUrl, '_blank', 'noopener,noreferrer');
-            if (!win || win.closed || typeof win.closed === 'undefined') {
-                window.showModalAlert(
-                    currentLang === 'id'
-                        ? 'Browser memblokir pop-up, silakan izinkan pop-up untuk situs ini atau tap tombol download sekali lagi.'
-                        : 'Browser blocked the pop-up, please allow pop-ups for this site or tap the download button again.'
-                );
-                return false;
+            if (win && !win.closed && typeof win.closed !== 'undefined') {
+                return true;
             }
-            return true;
-        } catch (popErr) {
-            window.showModalAlert(
-                currentLang === 'id'
-                    ? 'Browser memblokir pop-up, silakan izinkan pop-up untuk situs ini atau tap tombol download sekali lagi.'
-                    : 'Browser blocked the pop-up, please allow pop-ups for this site or tap the download button again.'
-            );
-            return false;
-        }
+        } catch {}
+        // Jika Chrome Android memblokir pop-up (misalnya setelah async resolve), tampilkan tombol 1-tap yang pasti jalan
+        showDownloadReadyDialog(targetUrl, titleOrName, hintText);
+        return false;
     }
 
-    async function streamFetchReal(targetUrl, task, rawExt) {
-        const ctrl = new AbortController();
-        task.abortFn = () => ctrl.abort();
-        const fetchOpts = { signal: ctrl.signal };
-        if (targetUrl.includes('/api/download') && task.authToken) {
-            fetchOpts.headers = { 'Authorization': 'Bearer ' + task.authToken };
-        }
-        const res = await fetch(targetUrl, fetchOpts);
-        if (res.status === 410) {
-            const expErr = new Error(t('Link kedaluwarsa', 'Link expired'));
-            expErr.code = 'LINK_DEAD';
-            throw expErr;
-        }
-        if (res.status === 404) {
-            const nfErr = new Error(t('File tidak ditemukan', 'File not found'));
-            nfErr.code = 'LINK_DEAD';
-            throw nfErr;
-        }
-        if (res.status === 429 || res.status === 503 || res.status === 502) {
-            const busyErr = new Error(t('Server file sedang sibuk', 'File server is busy'));
-            busyErr.code = 'SERVER_BUSY';
-            throw busyErr;
-        }
-        if (!res.ok) {
+    // Trigger unduhan file native browser:
+    // - useIframe = true cocok untuk URL yang mengirim Content-Disposition: attachment (seperti download*.mediafire.com atau /api/download) -> TIDAK terblokir popup blocker & TIDAK keluar dari halaman!
+    // - useNewTab = true cocok untuk host halaman/link eksternal (Catbox, GitHub, GDrive, Dropbox, MEGA) pada klik sinkron
+    function triggerNativeBrowserDownload(targetUrl, downloadName, { useIframe = false, useNewTab = true } = {}) {
+        if (!targetUrl) return;
+        if (useIframe) {
             try {
-                const errClone = res.clone();
-                const errJson = await errClone.json();
-                if (errJson && errJson.code === 'LINK_DEAD') {
-                    const deadErr = new Error(errJson.error || t('File tidak ditemukan', 'File not found'));
-                    deadErr.code = 'LINK_DEAD';
-                    throw deadErr;
-                }
-            } catch {}
-            throw new Error(t(`Gagal mengunduh (HTTP ${res.status})`, `Download failed (HTTP ${res.status})`));
-        }
-        const contentType = (res.headers.get('content-type') || '').toLowerCase();
-        const total = parseInt(res.headers.get('content-length') || '0', 10) || 0;
-        task.total = total;
-
-        if (res.body && typeof res.body.getReader === 'function') {
-            const reader = res.body.getReader();
-            const chunks = [];
-            let loaded = 0;
-            let lastTime = performance.now();
-            let lastBytes = 0;
-            let lastUiEmit = 0;
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                if (task.cancelled) {
-                    try { reader.cancel(); } catch {}
-                    throw new Error('CANCELLED');
-                }
-                chunks.push(value);
-                loaded += value.length;
-
-                const now = performance.now();
-                const dtSec = (now - lastTime) / 1000;
-                if (dtSec >= 0.25) {
-                    task.speed = (loaded - lastBytes) / dtSec;
-                    lastTime = now;
-                    lastBytes = loaded;
-                }
-                task.loaded = loaded;
-                task.pct = total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : 0;
-
-                if (now - lastUiEmit >= 160) {
-                    lastUiEmit = now;
-                    syncBoundButtons(task);
-                    renderDownloadsScreen();
-                }
-            }
-
-            if (loaded === 0) throw new Error('File kosong (0 byte)');
-            const headText = new TextDecoder('utf-8', { fatal: false }).decode(chunks[0].slice(0, 260)).trim().toLowerCase();
-            const extLow = String(rawExt || '').toLowerCase();
-            const isStaticProxyLeak = targetUrl.includes('/api/download') && (headText.includes('export default') || headText.includes('module.exports'));
-            const isVercelPaused = headText.includes('this deployment is temporarily paused') || headText.includes('deployment_paused');
-            const isHtmlOrJsonErr =
-                isStaticProxyLeak ||
-                isVercelPaused ||
-                ((headText.startsWith('<!doctype html') || headText.startsWith('<html') || headText.startsWith('<head')) && extLow !== 'html') ||
-                (contentType.includes('text/html') && extLow !== 'html' && (looksLikeDeadHtmlText(headText) || !headText)) ||
-                (headText.startsWith('{"error":') && extLow !== 'json');
-            if (isHtmlOrJsonErr) {
-                const deadErr = new Error(
-                    isVercelPaused
-                        ? t('Server file sedang sibuk', 'File server is busy')
-                        : (safeIsTempHostUrl(targetUrl) ? t('Link kedaluwarsa', 'Link expired') : t('File tidak ditemukan', 'File not found'))
-                );
-                deadErr.code = (isStaticProxyLeak || isVercelPaused) ? 'SERVER_BUSY' : 'LINK_DEAD';
-                throw deadErr;
-            }
-
-            task.loaded = loaded;
-            task.total = total > 0 ? total : loaded;
-            task.pct = 100;
-            task.status = 'done';
-            task.speed = 0;
-            syncBoundButtons(task);
-            renderDownloadsScreen();
-            saveBlobImmediately(chunks, task.fileName);
-            return true;
-        } else {
-            return await streamXhrReal(targetUrl, task, rawExt);
-        }
-    }
-
-    function streamXhrReal(targetUrl, task, rawExt) {
-        return new Promise((resolve, reject) => {
-            const xhr = new XMLHttpRequest();
-            task.abortFn = () => xhr.abort();
-            xhr.open('GET', targetUrl, true);
-            xhr.responseType = 'arraybuffer';
-            xhr.timeout = 180000;
-
-            let lastTime = performance.now();
-            let lastBytes = 0;
-            let lastUiEmit = 0;
-
-            xhr.onprogress = (ev) => {
-                if (task.cancelled) {
-                    xhr.abort();
+                const iframe = document.getElementById('download-iframe');
+                if (iframe) {
+                    iframe.src = 'about:blank';
+                    setTimeout(() => { iframe.src = targetUrl; }, 30);
                     return;
                 }
-                const now = performance.now();
-                const dtSec = (now - lastTime) / 1000;
-                if (dtSec >= 0.25) {
-                    task.speed = (ev.loaded - lastBytes) / dtSec;
-                    lastTime = now;
-                    lastBytes = ev.loaded;
-                }
-                task.loaded = ev.loaded;
-                task.total = ev.lengthComputable && ev.total > 0 ? ev.total : task.total;
-                task.pct = task.total > 0 ? Math.min(99, Math.round((task.loaded / task.total) * 100)) : 0;
-                if (now - lastUiEmit >= 160) {
-                    lastUiEmit = now;
-                    syncBoundButtons(task);
-                    renderDownloadsScreen();
-                }
-            };
-            xhr.onload = () => {
-                if (xhr.status >= 200 && xhr.status < 300 && xhr.response && xhr.response.byteLength > 0) {
-                    const bytes = new Uint8Array(xhr.response);
-                    const head = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 220)).trim().toLowerCase();
-                    if ((head.startsWith('<!doctype html') || head.startsWith('<html')) && rawExt.toLowerCase() !== 'html') {
-                        reject(new Error('HTML response'));
-                        return;
-                    }
-                    task.loaded = bytes.byteLength;
-                    task.total = bytes.byteLength;
-                    task.pct = 100;
-                    task.status = 'done';
-                    task.speed = 0;
-                    syncBoundButtons(task);
-                    renderDownloadsScreen();
-                    saveBlobImmediately([bytes], task.fileName);
-                    resolve(true);
-                } else {
-                    reject(new Error('XHR HTTP ' + xhr.status));
-                }
-            };
-            xhr.onabort = () => reject(new Error('CANCELLED'));
-            xhr.onerror = () => reject(new Error('XHR error'));
-            xhr.ontimeout = () => reject(new Error('XHR timeout'));
-            xhr.send();
-        });
-    }
-
-    function triggerDirectBrowserDownload(targetUrl, downloadName, openNewTab = false) {
-        if (!targetUrl) return;
-        if (openNewTab) {
-            openTabWithPopupGuard(targetUrl);
+            } catch {}
+            // Fallback anchor tanpa target="_blank" (karena attachment tidak memindah halaman)
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = targetUrl;
+            if (downloadName) a.setAttribute('download', downloadName);
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { if (a.parentNode) a.parentNode.removeChild(a); }, 800);
             return;
         }
         try {
             const a = document.createElement('a');
             a.style.display = 'none';
             a.href = targetUrl;
-            a.target = '_blank';
+            if (useNewTab) a.target = '_blank';
             a.rel = 'noopener noreferrer';
             if (downloadName) a.setAttribute('download', downloadName);
             document.body.appendChild(a);
             a.click();
             setTimeout(() => { if (a.parentNode) a.parentNode.removeChild(a); }, 800);
         } catch {
-            openTabWithPopupGuard(targetUrl);
+            openNewTabWithFallback(targetUrl, downloadName);
         }
     }
 
@@ -2099,7 +1982,7 @@ const DownloadManager = (() => {
             if (h === 'drive.google.com' || h === 'docs.google.com' || h === 'drive.usercontent.google.com') {
                 const m = u.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/) || u.pathname.match(/\/d\/([a-zA-Z0-9_-]{10,})/);
                 const id = (m && m[1]) || u.searchParams.get('id') || '';
-                const directUrl = id ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}` : rawUrl;
+                const directUrl = id ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}&confirm=t` : rawUrl;
                 return { kind: 'gdrive', directUrl, hasId: !!id, label: t('Google Drive (unduh langsung)', 'Google Drive (direct download)'), badgeClass: 'is-ok' };
             }
             if (h === 'dropbox.com' || h.endsWith('.dropbox.com') || h === 'dl.dropboxusercontent.com') {
@@ -2121,11 +2004,11 @@ const DownloadManager = (() => {
     }
     window.classifyHttpDownloadHost = classifyHttpDownloadHost;
 
-    async function callResolveEndpoint(rawUrl, downloadName, rawExt) {
+    async function callResolveEndpoint(rawUrl, downloadName, rawExt, fastMode = false) {
         const ctrl = new AbortController();
-        const tid = setTimeout(() => ctrl.abort(), 7500);
+        const tid = setTimeout(() => ctrl.abort(), 5800);
         try {
-            const qs = `?resolve=1&url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(downloadName || '')}&ext=${encodeURIComponent(rawExt || '')}`;
+            const qs = `?resolve=1${fastMode ? '&fast=1' : ''}&url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(downloadName || '')}&ext=${encodeURIComponent(rawExt || '')}`;
             const res = await fetch('/api/download' + qs, {
                 method: 'GET',
                 cache: 'no-store',
@@ -2133,8 +2016,10 @@ const DownloadManager = (() => {
             });
             const ct = (res.headers.get('content-type') || '').toLowerCase();
             if (!ct.includes('application/json')) {
+                apiDownloadStatus = 'down';
                 return { unavailable: true };
             }
+            apiDownloadStatus = 'up';
             const json = await res.json().catch(() => null);
             return json || { unavailable: true };
         } catch (err) {
@@ -2146,7 +2031,35 @@ const DownloadManager = (() => {
             clearTimeout(tid);
         }
     }
-    window.resolveDownloadLinkMeta = callResolveEndpoint;
+    window.resolveDownloadLinkMeta = (u, n, e) => callResolveEndpoint(u, n, e, false);
+
+    function registerCompletedTask(itemId, rawUrl, finalUrl, downloadName) {
+        const taskId = 'dl_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const task = {
+            id: taskId,
+            itemId: itemId || taskId,
+            rawUrl,
+            finalUrl,
+            fileName: downloadName,
+            loaded: 0,
+            total: 0,
+            pct: 100,
+            speed: 0,
+            status: 'done',
+            cancelled: false,
+            errorMsg: '',
+            startedAt: Date.now(),
+            abortFn: null
+        };
+        tasks.set(taskId, task);
+        order.unshift(taskId);
+        if (order.length > 25) {
+            const old = order.pop();
+            if (old) tasks.delete(old);
+        }
+        renderDownloadsScreen();
+        return task;
+    }
 
     async function start(url, itemId, triggerBtn, forceDownload = false) {
         if (isDirectStoredFile(url)) {
@@ -2173,7 +2086,7 @@ const DownloadManager = (() => {
         const rawExt = resolvedInfo.fileExt;
         const downloadName = resolvedInfo.downloadName;
 
-        // Hosting sementara: tampilkan error spesifik & opsi buka link asli bila tetap dipaksa
+        // Hosting sementara: tampilkan error spesifik
         if (hostInfo.kind === 'temp_host' && !forceDownload) {
             window.showDeadLinkModal(
                 itemId,
@@ -2184,14 +2097,83 @@ const DownloadManager = (() => {
             return;
         }
 
+        // Native APK bridge
+        if (window.AndroidBridge && typeof window.AndroidBridge.startStreamDownload === 'function') {
+            const tObj = registerCompletedTask(itemId, rawUrl, hostInfo.directUrl || rawUrl, downloadName);
+            window.AndroidBridge.startStreamDownload(hostInfo.directUrl || rawUrl, downloadName, tObj.id);
+            return;
+        }
+
+        // =========================================================================
+        // JALUR SINKRON 0ms (ZERO AWAIT, ZERO HANG 0.0 MB, ZERO POPUP-BLOCK!)
+        // =========================================================================
+
+        // 1. LINK LANGSUNG DIKENAL (Catbox, GitHub Raw, GitHub Releases, download*.mediafire.com)
+        if (hostInfo.kind === 'direct') {
+            // Cek ekstensi EKSPLISIT dari URL atau metadata item (bukan tebakan kategori Mod->js!)
+            const explicitUrlExt = extractFileInfoFromUrlOrName(rawUrl).fileExt;
+            const explicitItemExt = normalizeFileExt(matchedItem && matchedItem.fileExt);
+            const explicitExt = explicitUrlExt || explicitItemExt;
+            const isExplicitTextScript = ['js', 'json', 'txt'].includes(explicitExt);
+
+            if (isExplicitTextScript && apiDownloadStatus === 'up') {
+                // Gunakan /api/download agar .js terunduh dengan nama & ekstensi asli (file >= 4 MB otomatis 302 Redirect!)
+                const attachUrl = `/api/download?url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(downloadName)}&ext=${encodeURIComponent(explicitExt)}`;
+                registerCompletedTask(itemId, rawUrl, attachUrl, downloadName);
+                triggerNativeBrowserDownload(attachUrl, downloadName, { useIframe: true });
+                window.showToast(t('Unduhan dimulai di browser.', 'Download started in browser.'), 'success');
+                return;
+            }
+
+            // Semua file biner/besar (.modpkg, .mcpack, .mcworld, .zip, .apk, Catbox, GitHub Releases) -> LANGSUNG buka URL asli!
+            registerCompletedTask(itemId, rawUrl, rawUrl, downloadName);
+            triggerNativeBrowserDownload(rawUrl, downloadName, { useIframe: false, useNewTab: true });
+            window.showToast(t('Unduhan dimulai di browser.', 'Download started in browser.'), 'success');
+            return;
+        }
+
+        // 2. GOOGLE DRIVE -> uc?export=download&id=ID&confirm=t (SINKRON 0ms)
+        if (hostInfo.kind === 'gdrive') {
+            const gUrl = hostInfo.directUrl || rawUrl;
+            registerCompletedTask(itemId, rawUrl, gUrl, downloadName);
+            triggerNativeBrowserDownload(gUrl, downloadName, { useIframe: false, useNewTab: true });
+            window.showToast(t('Memulai unduhan Google Drive di browser.', 'Starting Google Drive download in browser.'), 'success');
+            return;
+        }
+
+        // 3. DROPBOX -> dl=1 (SINKRON 0ms)
+        if (hostInfo.kind === 'dropbox') {
+            const dbxUrl = hostInfo.directUrl || rawUrl;
+            registerCompletedTask(itemId, rawUrl, dbxUrl, downloadName);
+            triggerNativeBrowserDownload(dbxUrl, downloadName, { useIframe: false, useNewTab: true });
+            window.showToast(t('Memulai unduhan Dropbox di browser.', 'Starting Dropbox download in browser.'), 'success');
+            return;
+        }
+
+        // 4. MEGA / TERABOX / HOST MANUAL -> BUKA TAB BARU SINKRON + PETUNJUK (0ms)
+        if (hostInfo.kind === 'manual_tab') {
+            registerCompletedTask(itemId, rawUrl, rawUrl, downloadName);
+            window.showToast(t('Host ini memerlukan unduhan langsung di halaman aslinya. Halaman dibuka di tab baru.', 'This host requires downloading on its own page. Opening in a new tab.'), 'info');
+            openNewTabWithFallback(rawUrl, matchedItem ? matchedItem.title : downloadName);
+            return;
+        }
+
+        // =========================================================================
+        // 5. MEDIAFIRE & HOST HALAMAN LAINNYA -> RESOLVE VIA /api/download?resolve=1
+        //    (Jika Function belum aktif di Cloudflare, langsung buka tab sinkron 0ms!)
+        // =========================================================================
+        if (apiDownloadStatus === 'down') {
+            registerCompletedTask(itemId, rawUrl, rawUrl, downloadName);
+            window.showToast(t('Membuka halaman unduhan asli di tab baru.', 'Opening original download page in a new tab.'), 'info');
+            openNewTabWithFallback(rawUrl, matchedItem ? matchedItem.title : downloadName);
+            return;
+        }
+
+        // Cegah double-tap saat resolve sedang berjalan (maks 6 detik)
         const existingActive = Array.from(tasks.values()).find(
             t => t.status === 'downloading' && (String(t.itemId) === String(itemId) || t.rawUrl === rawUrl)
         );
-        if (existingActive) {
-            syncBoundButtons(existingActive);
-            window.openDownloadsScreen();
-            return;
-        }
+        if (existingActive) return;
 
         const taskId = 'dl_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
         const task = {
@@ -2216,175 +2198,115 @@ const DownloadManager = (() => {
         syncBoundButtons(task);
         renderDownloadsScreen();
 
-        // Native APK bridge
-        if (window.AndroidBridge && typeof window.AndroidBridge.startStreamDownload === 'function') {
-            window.__nativeDownloadCallbacks[taskId] = {
-                onProgress: (p) => {
-                    task.pct = Math.max(0, Math.min(100, p));
-                    task.total = 100;
-                    task.loaded = task.pct;
+        // Watchdog anti-macet 8 detik: task TIDAK PERNAH bisa terjebak di 'downloading' selamanya
+        const safetyTimer = setTimeout(() => {
+            if (task.status === 'downloading') {
+                task.status = 'done';
+                task.pct = 100;
+                syncBoundButtons(task);
+                renderDownloadsScreen();
+            }
+        }, 8000);
+
+        try {
+            const resolved = await callResolveEndpoint(rawUrl, downloadName, rawExt, true);
+            clearTimeout(safetyTimer);
+            if (task.cancelled) return;
+
+            if (resolved && !resolved.unavailable) {
+                if (!resolved.ok) {
+                    task.status = 'error';
+                    const errCode = String(resolved.code || '');
+                    const errText = errCode === 'LINK_EXPIRED'
+                        ? t('Link kedaluwarsa.', 'Link expired.')
+                        : (errCode === 'FILE_NOT_FOUND'
+                            ? t('File tidak ditemukan di server hosting.', 'File not found on hosting server.')
+                            : (resolved.error || t('Host menolak unduhan otomatis.', 'Host rejected automated download.')));
+                    task.errorMsg = errText;
                     syncBoundButtons(task);
                     renderDownloadsScreen();
-                },
-                onDone: () => {
+                    if (errCode === 'FILE_NOT_FOUND' || errCode === 'LINK_EXPIRED') {
+                        flagItemBrokenFromClient(task.itemId, errText);
+                    }
+                    window.showDeadLinkModal(task.itemId, matchedItem ? matchedItem.title : task.fileName, errText, rawUrl);
+                    return;
+                }
+
+                if (resolved.mode === 'manual_tab') {
+                    task.finalUrl = resolved.url || rawUrl;
                     task.pct = 100;
                     task.status = 'done';
                     syncBoundButtons(task);
                     renderDownloadsScreen();
-                },
-                onError: (errMsg) => {
-                    task.status = 'error';
-                    task.errorMsg = errMsg || t('Gagal mengunduh', 'Download failed');
-                    syncBoundButtons(task);
-                    renderDownloadsScreen();
-                    window.showDeadLinkModal(task.itemId, matchedItem ? matchedItem.title : task.fileName, task.errorMsg, rawUrl);
-                }
-            };
-            window.AndroidBridge.startStreamDownload(hostInfo.directUrl || rawUrl, downloadName, taskId);
-            return;
-        }
-
-        // JALUR A: LINK LANGSUNG YANG DIKENAL (Catbox, GitHub Raw, GitHub Releases) -> LANGSUNG DI BROWSER (TANPA PROXY FILE BESAR!)
-        if (hostInfo.kind === 'direct') {
-            const extLow = String(rawExt || '').toLowerCase();
-            // File skrip teks kecil (.js/.json/.txt) bisa dicoba unduh dengan nama asli agar tidak terbuka sebagai teks di tab; bila CORS/besar langsung buka URL
-            if (['js', 'json', 'txt'].includes(extLow)) {
-                try {
-                    const smallProxyUrl = `/api/download?url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(downloadName)}&ext=${encodeURIComponent(extLow)}`;
-                    await streamFetchReal(rawUrl, task, extLow);
+                    openNewTabWithFallback(task.finalUrl, matchedItem ? matchedItem.title : task.fileName, resolved.hint || '');
                     return;
-                } catch {
-                    try {
-                        await streamFetchReal(`/api/download?url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(downloadName)}&ext=${encodeURIComponent(extLow)}`, task, extLow);
-                        return;
-                    } catch {}
                 }
-            }
-            task.finalUrl = rawUrl;
-            task.pct = 100;
-            task.status = 'done';
-            syncBoundButtons(task);
-            renderDownloadsScreen();
-            triggerDirectBrowserDownload(rawUrl, downloadName, false);
-            window.showToast(t('Unduhan dimulai di browser.', 'Download started in browser.'), 'success');
-            return;
-        }
 
-        // JALUR B: MEGA / HOST YANG TIDAK BISA DISELESAIKAN OTOMATIS -> BUKA HALAMAN ASLI DI TAB BARU + PETUNJUK
-        if (hostInfo.kind === 'manual_tab') {
-            task.finalUrl = rawUrl;
-            task.pct = 100;
-            task.status = 'done';
-            syncBoundButtons(task);
-            renderDownloadsScreen();
-            window.showToast(t('Host ini memerlukan unduhan langsung di halaman aslinya. Halaman dibuka di tab baru.', 'This host requires downloading on its own page. Opening in a new tab.'), 'info');
-            openTabWithPopupGuard(rawUrl);
-            return;
-        }
-
-        // JALUR C: HALAMAN HOSTING (MediaFire, Google Drive, Dropbox, lainnya) -> RESOLVE JSON KECIL (/api/download?resolve=1)
-        const resolved = await callResolveEndpoint(rawUrl, downloadName, rawExt);
-
-        // Jika Function resolve berhasil mengembalikan JSON
-        if (resolved && !resolved.unavailable) {
-            if (!resolved.ok) {
-                task.status = 'error';
-                const errCode = String(resolved.code || '');
-                const errText = errCode === 'LINK_EXPIRED'
-                    ? t('Link kedaluwarsa.', 'Link expired.')
-                    : (errCode === 'FILE_NOT_FOUND'
-                        ? t('File tidak ditemukan di server hosting.', 'File not found on hosting server.')
-                        : (resolved.error || t('Host menolak unduhan otomatis.', 'Host rejected automated download.')));
-                task.errorMsg = errText;
-                syncBoundButtons(task);
-                renderDownloadsScreen();
-                if (errCode === 'FILE_NOT_FOUND' || errCode === 'LINK_EXPIRED') {
-                    flagItemBrokenFromClient(task.itemId, errText);
-                }
-                window.showDeadLinkModal(task.itemId, matchedItem ? matchedItem.title : task.fileName, errText, rawUrl);
-                return;
-            }
-
-            if (resolved.mode === 'manual_tab') {
-                task.finalUrl = resolved.url || rawUrl;
+                // Sukses resolve link langsung (contoh: https://downloadXXXX.mediafire.com/...)!
+                const finalDirectUrl = resolved.url || rawUrl;
+                const bestName = resolved.filename
+                    ? resolveItemDownloadInfo({ ...(matchedItem || {}), fileName: resolved.filename, fileExt: rawExt }, finalDirectUrl).downloadName
+                    : downloadName;
+                task.finalUrl = finalDirectUrl;
+                task.fileName = bestName;
                 task.pct = 100;
                 task.status = 'done';
                 syncBoundButtons(task);
                 renderDownloadsScreen();
-                window.showToast(resolved.hint || t('Membuka halaman unduhan asli di tab baru.', 'Opening original download page in a new tab.'), 'info');
-                openTabWithPopupGuard(task.finalUrl);
+
+                // download*.mediafire.com mengirim Content-Disposition: attachment -> gunakan hidden iframe (TIDAK terblokir popup blocker Chrome Android!)
+                const isAttachmentHost = /^https?:\/\/download\d*\.mediafire\.com\//i.test(finalDirectUrl);
+                if (isAttachmentHost) {
+                    triggerNativeBrowserDownload(finalDirectUrl, bestName, { useIframe: true });
+                    window.showToast(t('Unduhan MediaFire dimulai di browser!', 'MediaFire download started in browser!'), 'success');
+                } else {
+                    openNewTabWithFallback(finalDirectUrl, bestName);
+                }
                 return;
             }
 
-            const finalDirectUrl = resolved.url || hostInfo.directUrl || rawUrl;
-            const bestName = resolved.filename
-                ? resolveItemDownloadInfo({ ...(matchedItem || {}), fileName: resolved.filename, fileExt: rawExt }, finalDirectUrl).downloadName
-                : downloadName;
-            task.finalUrl = finalDirectUrl;
-            task.fileName = bestName;
-
-            // Hanya salurkan lewat Function proxy untuk file skrip kecil (< 4 MB) bila butuh header nama/ekstensi khusus
-            const isSmallByMeta = typeof resolved.size === 'number' && resolved.size > 0 && resolved.size < 3.8 * 1024 * 1024;
-            const needsSpecialHeader = ['js', 'json', 'txt'].includes(String(rawExt || '').toLowerCase());
-            if (needsSpecialHeader && (isSmallByMeta || resolved.size === null)) {
-                try {
-                    const smallProxy = `/api/download?url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(bestName)}&ext=${encodeURIComponent(rawExt)}`;
-                    await streamFetchReal(smallProxy, task, rawExt);
-                    return;
-                } catch {}
-            }
-
-            // File besar / umum -> browser LANGSUNG membuka link hasil resolve (ZERO proxy bottleneck!)
+            // Fallback bila /api/download tidak aktif: buka link asli via 1-tap modal bila popup terblokir
+            task.finalUrl = rawUrl;
             task.pct = 100;
             task.status = 'done';
             syncBoundButtons(task);
             renderDownloadsScreen();
-            triggerDirectBrowserDownload(finalDirectUrl, bestName, false);
-            window.showToast(t('Link unduhan siap — memulai unduhan di browser.', 'Download link resolved — starting download in browser.'), 'success');
-            return;
-        }
-
-        // FALLBACK BILA /api/download BELUM TERPASANG DI CLOUDFLARE:
-        // Selesaikan Google Drive & Dropbox di klien, atau buka halaman asli MediaFire/lainnya di tab baru
-        const clientResolvedUrl = hostInfo.directUrl || rawUrl;
-        task.finalUrl = clientResolvedUrl;
-        task.pct = 100;
-        task.status = 'done';
-        syncBoundButtons(task);
-        renderDownloadsScreen();
-        if (hostInfo.kind === 'gdrive' || hostInfo.kind === 'dropbox') {
-            triggerDirectBrowserDownload(clientResolvedUrl, downloadName, false);
-            window.showToast(t('Memulai unduhan langsung di browser.', 'Starting direct download in browser.'), 'success');
-        } else {
-            window.showToast(t('Membuka halaman download asli di tab baru.', 'Opening original download page in a new tab.'), 'info');
-            openTabWithPopupGuard(rawUrl);
+            openNewTabWithFallback(rawUrl, matchedItem ? matchedItem.title : downloadName, t('Ketuk tombol di bawah untuk membuka halaman unduhan asli.', 'Tap below to open the original download page.'));
+        } catch {
+            clearTimeout(safetyTimer);
+            task.finalUrl = rawUrl;
+            task.pct = 100;
+            task.status = 'done';
+            syncBoundButtons(task);
+            renderDownloadsScreen();
+            openNewTabWithFallback(rawUrl, matchedItem ? matchedItem.title : downloadName);
         }
     }
 
     function cancel(taskId) {
-        const t = tasks.get(taskId);
-        if (!t) return;
-        t.cancelled = true;
-        t.status = 'cancelled';
-        t.errorMsg = 'Dibatalkan';
-        if (typeof t.abortFn === 'function') {
-            try { t.abortFn(); } catch {}
+        const taskObj = tasks.get(taskId);
+        if (!taskObj) return;
+        taskObj.cancelled = true;
+        taskObj.status = 'cancelled';
+        taskObj.errorMsg = t('Dibatalkan', 'Cancelled');
+        if (typeof taskObj.abortFn === 'function') {
+            try { taskObj.abortFn(); } catch {}
         }
-        syncBoundButtons(t);
+        syncBoundButtons(taskObj);
         renderDownloadsScreen();
     }
 
     function retry(taskId) {
-        const t = tasks.get(taskId);
-        if (!t) return;
-        start(t.rawUrl, t.itemId, null);
+        const taskObj = tasks.get(taskId);
+        if (!taskObj) return;
+        start(taskObj.rawUrl, taskObj.itemId, null, true);
     }
 
     function clearFinished() {
         for (let i = order.length - 1; i >= 0; i--) {
             const tid = order[i];
-            const t = tasks.get(tid);
-            if (!t || t.status !== 'downloading') {
+            const taskObj = tasks.get(tid);
+            if (!taskObj || taskObj.status !== 'downloading') {
                 tasks.delete(tid);
                 order.splice(i, 1);
             }
@@ -2393,25 +2315,25 @@ const DownloadManager = (() => {
     }
 
     function syncAllVisibleButtons() {
-        tasks.forEach(t => {
-            if (t.status === 'downloading') syncBoundButtons(t);
+        tasks.forEach(taskObj => {
+            if (taskObj.status === 'downloading') syncBoundButtons(taskObj);
         });
     }
 
-    function pruneExpiredFinished(maxAgeMs = 24 * 60 * 60 * 1000, maxKeep = 25) {
+    function pruneExpiredFinished(maxAgeMs = 24 * 60 * 60 * 1000, maxKeep = 20) {
         const now = Date.now();
         let keptFinished = 0;
         let removedAny = false;
         for (let i = 0; i < order.length; ) {
             const tid = order[i];
-            const t = tasks.get(tid);
-            if (!t) {
+            const taskObj = tasks.get(tid);
+            if (!taskObj) {
                 order.splice(i, 1);
                 continue;
             }
-            if (t.status !== 'downloading') {
+            if (taskObj.status !== 'downloading') {
                 keptFinished++;
-                if ((now - (t.startedAt || 0) > maxAgeMs) || keptFinished > maxKeep) {
+                if ((now - (taskObj.startedAt || 0) > maxAgeMs) || keptFinished > maxKeep) {
                     tasks.delete(tid);
                     order.splice(i, 1);
                     removedAny = true;
@@ -2423,7 +2345,7 @@ const DownloadManager = (() => {
         if (removedAny) renderDownloadsScreen();
     }
 
-    return { start, cancel, retry, clearFinished, pruneExpiredFinished, renderDownloadsScreen, syncAllVisibleButtons };
+    return { start, cancel, retry, clearFinished, pruneExpiredFinished, renderDownloadsScreen, syncAllVisibleButtons, probeApiDownloadOnce };
 })();
 window.DownloadManager = DownloadManager;
 
@@ -2813,11 +2735,20 @@ window.switchScreen = (id) => {
 };
 
 window.requireLoginAndSwitch = async (id) => {
+    // Jika user sudah login atau snapshot sesi lokal ada, langsung buka halaman 0ms tanpa menunggu RTDB!
+    if (currentUser || initialUserSnapshot) {
+        window.switchScreen(id);
+        return;
+    }
     if (!authResolved) {
         TopLoader.start();
-        try { await authReady; } finally { TopLoader.done(); }
+        try {
+            await Promise.race([authReady, new Promise(r => setTimeout(r, 1500))]);
+        } finally {
+            TopLoader.done();
+        }
     }
-    if (currentUser) {
+    if (currentUser || initialUserSnapshot) {
         window.switchScreen(id);
     } else {
         window.showModalAlert(currentLang === 'id' ? "Silakan masuk untuk mengakses halaman ini." : "Please login to access this page.");
@@ -4099,8 +4030,14 @@ function updateCurrentUserProfileDisplay(pData) {
         uid,
         username: pData.username || currentUsername || 'User',
         avatar: pData.avatar || '',
+        bio: pData.bio || '',
         role: roleLabel,
-        isAdmin: isUidAdmin(uid)
+        isAdmin: isUidAdmin(uid),
+        verified: pData.verified === true,
+        approvedCount: Math.max(0, Number(pData.approvedCount) || 0),
+        badges: (pData.badges && typeof pData.badges === 'object') ? pData.badges : {},
+        equippedBadge: pData.equippedBadge !== undefined ? pData.equippedBadge : null,
+        pinnedItems: pData.pinnedItems || null
     });
     renderCreatorJourneyAndCollection(pData);
     renderProfilePinnedSection(pData);
@@ -5788,8 +5725,14 @@ function saveLastUserSnapshot(snapObj) {
             uid: String(snapObj.uid),
             username: String(snapObj.username || 'User'),
             avatar: typeof snapObj.avatar === 'string' && snapObj.avatar.length < 150000 ? snapObj.avatar : '',
+            bio: typeof snapObj.bio === 'string' ? snapObj.bio.slice(0, 100) : '',
             role: String(snapObj.role || 'Anggota'),
             isAdmin: !!snapObj.isAdmin,
+            verified: !!snapObj.verified,
+            approvedCount: Math.max(0, Number(snapObj.approvedCount) || 0),
+            badges: (snapObj.badges && typeof snapObj.badges === 'object') ? snapObj.badges : {},
+            equippedBadge: snapObj.equippedBadge !== undefined ? snapObj.equippedBadge : null,
+            pinnedItems: snapObj.pinnedItems || null,
             savedAt: Date.now()
         }));
     } catch {}
@@ -5918,12 +5861,16 @@ async function proceedToHome(user, pData, adminAlreadyChecked = false) {
 async function loadUserProfileWithRetry(user, attempt = 0) {
     if (!user || !currentUser || currentUser.uid !== user.uid) return;
     clearTimeout(profileRetryTimer);
+    // Pastikan authReady LANGSUNG selesai agar tombol Profil / Upload tidak pernah menggantung
+    resolveAuthReadyOnce(user);
+    hideSplashScreen();
+
     try {
-        // Baca banned, profiles/{uid}, dan admins/{uid} secara PARALEL untuk boot sesi super cepat
+        // Jalankan cek banned & admins di jalur paralel ringan (timeout cepat 3 detik)
         const [banRes, profRes, admRes] = await Promise.allSettled([
-            withTimeout(get(ref(db, `banned/${user.uid}`)), 5500, 'BAN_TIMEOUT'),
-            withTimeout(get(ref(db, `profiles/${user.uid}`)), 5500, 'PROF_TIMEOUT'),
-            withTimeout(get(ref(db, `admins/${user.uid}`)), 5500, 'ADM_TIMEOUT')
+            withTimeout(get(ref(db, `banned/${user.uid}`)), 3000, 'BAN_TIMEOUT'),
+            withTimeout(get(ref(db, `profiles/${user.uid}`)), 3200, 'PROF_TIMEOUT'),
+            withTimeout(get(ref(db, `admins/${user.uid}`)), 3000, 'ADM_TIMEOUT')
         ]);
 
         if (banRes.status === 'fulfilled' && banRes.value.exists()) {
@@ -5935,29 +5882,32 @@ async function loadUserProfileWithRetry(user, attempt = 0) {
                 if (rEl) rEl.textContent = t('Alasan: ', 'Reason: ') + (bVal.reason || t('Melanggar aturan komunitas.', 'Community guideline violation.'));
                 if (uEl) uEl.textContent = until === 0 ? t('Durasi: Permanen', 'Duration: Permanent') : (t('Berakhir pada: ', 'Ends at: ') + formatDate(until));
                 clearLastUserSnapshot();
+                document.documentElement.classList.remove('has-auth-snap');
                 await signOut(auth);
-                resolveAuthReadyOnce(null);
                 window.switchScreen('screen-banned');
-                hideSplashScreen();
                 return;
             }
         }
         if (admRes.status === 'fulfilled') {
             isAdmin = admRes.value.exists() && admRes.value.val() === true;
             if (isAdmin) allAdminsMap[user.uid] = true;
+            updateHeaderAuthUI();
         }
         if (profRes.status === 'rejected') throw profRes.reason;
         const pSnap = profRes.value;
         const googleIntent = sessionStorage.getItem('stecy_google_intent') || '';
         const isGoogleUser = Array.isArray(user.providerData) && user.providerData.some(p => p.providerId === 'google.com');
-        bindOwnProfileRealtimeListener(user.uid);
 
         if (pSnap.exists() && pSnap.val().username) {
             sessionStorage.removeItem('stecy_google_intent');
+            allProfilesMap[user.uid] = pSnap.val();
+            globalProfilesCache[user.uid] = pSnap.val();
             if (isGoogleUser && googleIntent === 'register') {
-                window.showToast('Akun sudah terdaftar, kamu langsung masuk.', 'success');
+                window.showToast(t('Akun sudah terdaftar, kamu langsung masuk.', 'Account already registered, signed in directly.'), 'success');
             }
             await proceedToHome(user, pSnap.val(), admRes.status === 'fulfilled');
+            // Pasang listener live SETELAH tampilan profil siap agar tidak memperlambat boot
+            bindOwnProfileRealtimeListener(user.uid);
         } else {
             const uSnap = await get(ref(db, `users/${user.uid}/username`));
             if (uSnap.exists() && uSnap.val()) {
@@ -5970,29 +5920,23 @@ async function loadUserProfileWithRetry(user, attempt = 0) {
                 updates[`usernames/${oldUserLower}`] = user.uid;
                 await update(ref(db), updates);
                 await proceedToHome(user, updates[`profiles/${user.uid}`]);
+                bindOwnProfileRealtimeListener(user.uid);
             } else if (isGoogleUser && googleIntent === 'login') {
-                resolveAuthReadyOnce(user);
                 window.switchScreen('screen-login');
-                hideSplashScreen();
                 window.openDialog('dialog-google-unregistered');
             } else {
                 sessionStorage.removeItem('stecy_google_intent');
-                resolveAuthReadyOnce(user);
                 window.switchScreen('screen-username');
-                hideSplashScreen();
             }
         }
     } catch (err) {
-        // Kegagalan sementara (jaringan, token timeout, permission_denied) TIDAK PERNAH dianggap logout!
         console.warn('[loadUserProfileWithRetry] Transient error, keeping session:', err);
-        resolveAuthReadyOnce(user);
-        hideSplashScreen();
-        if (activeScreenId === 'screen-login' || document.getElementById('screen-home')?.classList.contains('hidden')) {
-            window.switchScreen('screen-home');
+        // Tetap tampilkan profil dari snapshot lokal, coba sinkron diam-diam di latar belakang
+        bindOwnProfileRealtimeListener(user.uid);
+        if (attempt >= 1) {
+            setAuthRetryBanner(true, t('Menyinkronkan profil di latar belakang...', 'Syncing profile in background...'));
         }
-        fetchAllItemsAndRender();
-        setAuthRetryBanner(true, 'Gagal memuat profil sementara. Mencoba ulang...');
-        const delays = [2000, 4000, 8000, 15000];
+        const delays = [1500, 3500, 7000];
         if (attempt < delays.length) {
             profileRetryTimer = setTimeout(() => loadUserProfileWithRetry(user, attempt + 1), delays[attempt]);
         }
@@ -6002,7 +5946,6 @@ async function loadUserProfileWithRetry(user, attempt = 0) {
 let splashForceExitTimer = null;
 
 function bootstrapAuthAndApp() {
-    // Pastikan tema, bahasa, dan kategori selalu terpasang cepat
     try {
         window.applyTheme();
         window.setLang(currentLang);
@@ -6012,24 +5955,51 @@ function bootstrapAuthAndApp() {
         console.warn('[UIInit]', uiInitErr);
     }
 
-    // 1. Segera tampilkan Beranda + katalog dari cache (tanpa menunggu Firebase Auth selesai!)
+    // 1. Hydrate instan (0ms) seluruh UI Profil, Sidebar & Beranda dari snapshot lokal!
     initialUserSnapshot = loadLastUserSnapshot();
     if (initialUserSnapshot) {
         try {
             currentUsername = initialUserSnapshot.username;
             isAdmin = !!initialUserSnapshot.isAdmin;
-            const pName = document.getElementById('profile-name');
-            const sName = document.getElementById('sidebar-name');
+            if (isAdmin && initialUserSnapshot.uid) allAdminsMap[initialUserSnapshot.uid] = true;
+            const cachedProfile = {
+                username: initialUserSnapshot.username,
+                avatar: initialUserSnapshot.avatar || '',
+                bio: initialUserSnapshot.bio || '',
+                verified: !!initialUserSnapshot.verified,
+                approvedCount: Number(initialUserSnapshot.approvedCount) || 0,
+                badges: initialUserSnapshot.badges || {},
+                equippedBadge: initialUserSnapshot.equippedBadge !== undefined ? initialUserSnapshot.equippedBadge : null,
+                pinnedItems: initialUserSnapshot.pinnedItems || null
+            };
+            if (initialUserSnapshot.uid) {
+                allProfilesMap[initialUserSnapshot.uid] = cachedProfile;
+                globalProfilesCache[initialUserSnapshot.uid] = cachedProfile;
+            }
             const pImg = document.getElementById('profile-img');
             const sImg = document.getElementById('sidebar-profile-img');
-            if (pName) pName.textContent = currentUsername;
-            if (sName) sName.textContent = currentUsername;
-            if (initialUserSnapshot.avatar) {
-                if (pImg) pImg.src = initialUserSnapshot.avatar;
-                if (sImg) sImg.src = initialUserSnapshot.avatar;
-            }
+            const dp = cachedProfile.avatar || generateDefaultAvatar(currentUsername);
+            if (pImg) pImg.src = dp;
+            if (sImg) sImg.src = dp;
+            const iUserEl = document.getElementById('input-self-username');
+            if (iUserEl) iUserEl.value = currentUsername;
+            const iBio = document.getElementById('input-self-bio');
+            if (iBio) iBio.value = cachedProfile.bio || '';
+
             document.getElementById('btn-login-header')?.classList.add('hidden');
             document.getElementById('sidebar-auth-section')?.classList.add('hidden');
+            // Render nama, role, badge, progress bar profil langsung dari snapshot
+            const profNameEl = document.getElementById('profile-name');
+            const sideNameEl = document.getElementById('sidebar-name');
+            const bHtml = renderEquippedBadgeForProfile(cachedProfile, 'sm', initialUserSnapshot.uid);
+            if (profNameEl) profNameEl.innerHTML = `${escapeHtml(currentUsername)}${bHtml}`;
+            if (sideNameEl) sideNameEl.innerHTML = `${escapeHtml(currentUsername)}${bHtml}`;
+            const roleSub = `<span style="font-size:11px; color:var(--text-muted); font-weight:600;">${escapeHtml(initialUserSnapshot.role || 'Anggota')}</span>`;
+            const prb = document.getElementById('profile-role-badge');
+            const srb = document.getElementById('sidebar-role');
+            if (prb) prb.innerHTML = roleSub;
+            if (srb) srb.innerHTML = roleSub;
+            renderCreatorJourneyAndCollection(cachedProfile);
         } catch (bootErr) {
             console.warn('[OptimisticBoot]', bootErr);
         }
@@ -6038,17 +6008,7 @@ function bootstrapAuthAndApp() {
     fetchAllItemsAndRender();
     hideSplashScreen();
 
-    // 2. Pengaman anti-macet: jika Auth lambat > 3 detik, tampilkan strip tipis (BUKAN splash / form login)
-    clearTimeout(authConnectTimer);
-    clearTimeout(splashForceExitTimer);
-    authConnectTimer = setTimeout(() => {
-        if (authResolved) return;
-        if (initialUserSnapshot) {
-            setAuthRetryBanner(true, 'Menyambungkan sesi akun...');
-        }
-    }, 3000);
-
-    // 3. Pasang onAuthStateChanged LANGSUNG (default Firebase Web v10 sudah lokal persistence!)
+    // 2. Pasang onAuthStateChanged LANGSUNG (resolve authReady seketika tanpa tunggu RTDB!)
     if (!authListenerInitialized) {
         authListenerInitialized = true;
         onAuthStateChanged(auth, async (user) => {
@@ -6056,9 +6016,12 @@ function bootstrapAuthAndApp() {
             clearTimeout(splashForceExitTimer);
             if (user) {
                 currentUser = user;
+                resolveAuthReadyOnce(user);
                 updateHeaderAuthUI();
+                updateMyProfileStats();
                 loadUserProfileWithRetry(user, 0);
             } else {
+                initialUserSnapshot = null;
                 clearLastUserSnapshot();
                 document.documentElement.classList.remove('has-auth-snap');
                 setAuthRetryBanner(false);
@@ -6076,7 +6039,6 @@ function bootstrapAuthAndApp() {
         });
     }
 
-    // 4. Jalankan setPersistence di latar belakang (non-blocking) & cek redirect Google HANYA jika memang pending
     setPersistence(auth, browserLocalPersistence).catch(() => {});
     if (sessionStorage.getItem('stecy_google_redirect_pending') === '1') {
         Promise.race([
@@ -6218,7 +6180,7 @@ window.loadMyContent = () => {
     const approvedIds = new Set(myItems.map(i => i.id));
     optimisticPendingItems = optimisticPendingItems.filter(op => !approvedIds.has(op.id));
     
-    get(ref(db, 'items_pending')).then(snap => {
+    get(query(ref(db, 'items_pending'), orderByChild('uid'), equalTo(currentUser.uid))).then(snap => {
         const seenPending = new Set();
         if (snap.exists()) {
             snap.forEach(child => {
@@ -6405,7 +6367,7 @@ function loadNotifications(forceRebind = false) {
         try { off(notifListenerRef); } catch (e) {}
     }
     notifListenerUid = currentUser.uid;
-    notifListenerRef = ref(db, `notifications/${currentUser.uid}`);
+    notifListenerRef = query(ref(db, `notifications/${currentUser.uid}`), limitToLast(30));
 
     onValue(
         notifListenerRef,
@@ -6944,59 +6906,47 @@ function rebuildAllItems(persistCache = true) {
 }
 
 let profilesListenerBound = false;
-async function startProfilesRealtimeListener() {
-  if (profilesListenerBound) return;
-  profilesListenerBound = true;
-  // Muat admins + config secara PARALEL sekali via get() (bukan listener permanen penuh)
-  const [admRes, tiersRes, perksRes, limitsRes, annRes] = await Promise.allSettled([
-    get(ref(db, 'admins')),
-    get(ref(db, 'config/badgeTiers')),
-    get(ref(db, 'config/badgePerks')),
-    get(ref(db, 'config/uploadLimits')),
-    get(ref(db, 'config/announcement'))
-  ]);
+const APP_CONFIG_CACHE_KEY = 'stecy_app_config_cache_v1';
+const APP_CONFIG_TTL_MS = 10 * 60 * 1000;
 
-  if (admRes.status === 'fulfilled' && admRes.value.exists()) {
-    allAdminsMap = admRes.value.val() || {};
+function applyLoadedAppConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') return;
+  if (cfg.admins && typeof cfg.admins === 'object') {
+    allAdminsMap = { ...allAdminsMap, ...cfg.admins };
     if (currentUser) {
       isAdmin = isUidAdmin(currentUser.uid);
       updateHeaderAuthUI();
     }
   }
-  if (tiersRes.status === 'fulfilled' && tiersRes.value.exists()) {
-    const val = tiersRes.value.val();
-    if (val && typeof val === 'object') {
-      badgeTierConfig = {
-        tier1: Number(val.tier1) || 11,
-        tier2: Number(val.tier2) || 21,
-        tier3: Number(val.tier3) || 30
-      };
-    }
+  if (cfg.badgeTiers && typeof cfg.badgeTiers === 'object') {
+    badgeTierConfig = {
+      tier1: Number(cfg.badgeTiers.tier1) || 11,
+      tier2: Number(cfg.badgeTiers.tier2) || 21,
+      tier3: Number(cfg.badgeTiers.tier3) || 30
+    };
   }
-  if (perksRes.status === 'fulfilled' && perksRes.value.exists()) {
-    const val = perksRes.value.val();
-    if (val && typeof val === 'object') {
-      badgePerksConfig = {
-        baseCommentLimit: Number(val.baseCommentLimit) || 160,
-        tier1CommentLimit: Number(val.tier1CommentLimit) || 300,
-        baseUsernameChangesPerMonth: Number(val.baseUsernameChangesPerMonth) || 1,
-        tier1UsernameChangesPerMonth: Number(val.tier1UsernameChangesPerMonth) || 2,
-        baseDailyUploadLimit: Number(val.baseDailyUploadLimit) || 5,
-        tier2DailyUploadLimit: Number(val.tier2DailyUploadLimit) || 15,
-        tier2MaxPinned: Number(val.tier2MaxPinned) || 1,
-        tier3MaxPinned: Number(val.tier3MaxPinned) || 3
-      };
-    }
+  if (cfg.badgePerks && typeof cfg.badgePerks === 'object') {
+    const val = cfg.badgePerks;
+    badgePerksConfig = {
+      baseCommentLimit: Number(val.baseCommentLimit) || 160,
+      tier1CommentLimit: Number(val.tier1CommentLimit) || 300,
+      baseUsernameChangesPerMonth: Number(val.baseUsernameChangesPerMonth) || 1,
+      tier1UsernameChangesPerMonth: Number(val.tier1UsernameChangesPerMonth) || 2,
+      baseDailyUploadLimit: Number(val.baseDailyUploadLimit) || 5,
+      tier2DailyUploadLimit: Number(val.tier2DailyUploadLimit) || 15,
+      tier2MaxPinned: Number(val.tier2MaxPinned) || 1,
+      tier3MaxPinned: Number(val.tier3MaxPinned) || 3
+    };
   }
-  if (limitsRes.status === 'fulfilled' && limitsRes.value.exists()) {
-    const val = limitsRes.value.val();
-    if (val && typeof val === 'object') {
-      uploadLimitsConfig = {
-        maxFileMB: Math.min(20, Math.max(1, Number(val.maxFileMB) || 5)),
-        maxImageMB: Math.min(20, Math.max(1, Number(val.maxImageMB) || 5)),
-        maxServerBannerMB: Math.min(20, Math.max(1, Number(val.maxServerBannerMB) || 8))
-      };
-    }
+  if (cfg.uploadLimits && typeof cfg.uploadLimits === 'object') {
+    uploadLimitsConfig = {
+      maxFileMB: Math.min(20, Math.max(1, Number(cfg.uploadLimits.maxFileMB) || 5)),
+      maxImageMB: Math.min(20, Math.max(1, Number(cfg.uploadLimits.maxImageMB) || 5)),
+      maxServerBannerMB: Math.min(20, Math.max(1, Number(cfg.uploadLimits.maxServerBannerMB) || 8))
+    };
+  }
+  if (cfg.announcement && typeof cfg.announcement === 'object') {
+    homeAnnouncementConfig = cfg.announcement;
   }
 
   const syncField = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = String(v); };
@@ -7010,15 +6960,56 @@ async function startProfilesRealtimeListener() {
   syncField('perk-t3-pin', badgePerksConfig.tier3MaxPinned);
   syncField('limit-max-file-mb', uploadLimitsConfig.maxFileMB);
   syncField('limit-max-img-mb', uploadLimitsConfig.maxImageMB);
-  if (annRes.status === 'fulfilled' && annRes.value.exists()) {
-    homeAnnouncementConfig = annRes.value.val() || { text: '', expiresAt: 0 };
-  }
   syncHomeAnnouncementUI();
   updateCommentInputMaxLength();
   updateUsernameSettingsLabelForRole();
   if (currentUser && allProfilesMap[currentUser.uid]) {
     renderCreatorJourneyAndCollection(allProfilesMap[currentUser.uid]);
     renderProfilePinnedSection(allProfilesMap[currentUser.uid]);
+  }
+}
+
+async function startProfilesRealtimeListener() {
+  if (profilesListenerBound) return;
+  profilesListenerBound = true;
+
+  // 1. Terapkan config dari cache lokal secara instan (0ms) agar WebSocket RTDB tidak antre saat boot login!
+  let cacheFresh = false;
+  try {
+    const raw = localStorage.getItem(APP_CONFIG_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        applyLoadedAppConfig(parsed);
+        cacheFresh = (Date.now() - (Number(parsed.savedAt) || 0)) < APP_CONFIG_TTL_MS;
+      }
+    }
+  } catch {}
+
+  // 2. Refresh config diam-diam setelah boot selesai (1 request get('config') + 1 get('admins'), bukan 5 request terpisah!)
+  const refreshRemoteConfig = async () => {
+    const [admRes, cfgRes] = await Promise.allSettled([
+      withTimeout(get(ref(db, 'admins')), 4000, 'ADM_CFG_TIMEOUT'),
+      withTimeout(get(ref(db, 'config')), 4000, 'CFG_TIMEOUT')
+    ]);
+    const nextCfg = { savedAt: Date.now() };
+    if (admRes.status === 'fulfilled' && admRes.value.exists()) nextCfg.admins = admRes.value.val() || {};
+    if (cfgRes.status === 'fulfilled' && cfgRes.value.exists()) {
+      const cVal = cfgRes.value.val() || {};
+      if (cVal.badgeTiers) nextCfg.badgeTiers = cVal.badgeTiers;
+      if (cVal.badgePerks) nextCfg.badgePerks = cVal.badgePerks;
+      if (cVal.uploadLimits) nextCfg.uploadLimits = cVal.uploadLimits;
+      if (cVal.announcement) nextCfg.announcement = cVal.announcement;
+    }
+    applyLoadedAppConfig(nextCfg);
+    try { localStorage.setItem(APP_CONFIG_CACHE_KEY, JSON.stringify(nextCfg)); } catch {}
+  };
+
+  if (cacheFresh) {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(refreshRemoteConfig, { timeout: 4000 });
+    else setTimeout(refreshRemoteConfig, 2000);
+  } else {
+    setTimeout(refreshRemoteConfig, 450);
   }
 }
 
@@ -12920,7 +12911,9 @@ window.handleServerShortDescInput = (el, counterId, errId) => {
 // ==========================================================
 if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(() => {});
+        navigator.serviceWorker.register('/sw.js').then((reg) => {
+            if (reg && typeof reg.update === 'function') reg.update().catch(() => {});
+        }).catch(() => {});
     });
 }
 

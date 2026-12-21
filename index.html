@@ -94,7 +94,7 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
-  <link rel="modulepreload" href="app.js?v=44">
+  <link rel="modulepreload" href="app.js?v=45">
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
@@ -1866,6 +1866,18 @@
       </div>
     </div>
 
+    <!-- DIALOG SIAP DIUNDUH (1-TAP ANTI POP-UP BLOCKER CHROME ANDROID) -->
+    <div id="dialog-download-ready" class="dialog-box" style="max-width: 400px;">
+      <h3 class="text-primary font-bold" style="margin-bottom: 8px;">Siap Diunduh</h3>
+      <p id="dialog-dl-ready-msg" style="color:var(--text-main); font-size:13px; margin-bottom:14px; line-height:1.5;">
+        Ketuk tombol di bawah untuk langsung mengunduh file.
+      </p>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <a id="dialog-dl-ready-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="text-decoration:none; padding:11px; font-size:13px;" onclick="setTimeout(()=>window.closeDialog('dialog-download-ready'), 250)">Unduh / Buka Link</a>
+        <button type="button" class="btn btn-secondary" style="padding:9px; font-size:12px;" onclick="window.closeDialog('dialog-download-ready')" data-i18n="btn_close">Tutup</button>
+      </div>
+    </div>
+
     <!-- DIALOG LINK DOWNLOAD BERMASALAH (HANYA UNTUK LINK HTTP/HTTPS, DENGAN OPSI TETAP UNDUH & BUKA LINK ASLI) -->
     <div id="dialog-dead-link" class="dialog-box" style="max-width: 410px;">
       <h3 id="dialog-dead-link-title" class="text-danger font-bold" style="margin-bottom: 10px;" data-i18n="dead_link_title">Link Bermasalah</h3>
@@ -2144,7 +2156,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=44"></script>
+  <script type="module" src="app.js?v=45"></script>
   <script>
     setTimeout(function () {
       var sp = document.getElementById('screen-splash');
