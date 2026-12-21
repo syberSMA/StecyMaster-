@@ -1180,9 +1180,7 @@ function hideSplashScreen() {
     }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    // Splash tetap tampil hingga onAuthStateChanged selesai agar form login tidak berkedip saat refresh
-});
+// Splash diatur oleh bootstrapAuthAndApp()
 
 window.setTheme = (mode) => {
     currentTheme = (mode === 'dark') ? 'dark' : 'manga';
@@ -1203,7 +1201,7 @@ const uiTranslations = {
         "edit_item": "Edit Item", "edit_category_lbl": "Kategori:", "edit_title_lbl": "Judul / Nama Item:", "edit_desc_lbl": "Deskripsi Item:",
         "edit_server_ip_lbl": "IP Server*:", "edit_server_port_lbl": "Port*:", "edit_server_short_lbl": "Deskripsi Singkat Server (Maks 100 kar):",
         "edit_img_url": "URL Gambar Preview:", "edit_file_url": "URL File Download:", "edit_file_name_lbl": "Nama File Asli:", "edit_file_ext_lbl": "Ekstensi:",
-        "save_update": "Simpan Perubahan", "btn_pick_file": "Pilih File", "btn_replace": "Ganti", "btn_remove": "Hapus", "btn_close": "Tutup", "btn_open_picker": "Buka Pemilih File", "btn_repick": "Pilih Ulang", "btn_use_url": "Gunakan Link URL", "bulk_on_behalf": "Atas nama:", "bulk_clear_drafts": "Hapus Semua Draf", "bulk_apply_all_title": "Terapkan ke Semua (Opsional)", "bulk_apply_all_desc": "Terapkan kategori, versi MCPE, atau akun uploader ke semua form yang belum diubah manual.", "bulk_apply_btn": "Terapkan ke Form Belum Diubah", "bulk_add_item": "+ Tambah Item", "bulk_pub_direct": "Langsung publik", "bulk_pub_pending": "Pending", "bulk_publish_all": "Upload Semua & Terbitkan", "bulk_inc_title": "Sebagian Form Belum Lengkap", "bulk_inc_continue": "Lanjutkan hanya yang siap", "bulk_inc_fix": "Perbaiki dulu", "stored_file_badge": "File tersimpan langsung", "dead_link_title": "Link Bermasalah", "btn_force_download": "Tetap Unduh", "btn_report_dead": "Laporkan Link Mati", "btn_clean_dataurl": "Bersihkan Laporan Data URL", "btn_translate": "Terjemahkan", "status_approved": "Disetujui", "status_pending": "Menunggu", "dl_err_expired": "Link kedaluwarsa", "dl_err_not_found": "File tidak ditemukan", "dl_err_busy": "Server file sedang sibuk",
+        "save_update": "Simpan Perubahan", "btn_pick_file": "Pilih File", "btn_replace": "Ganti", "btn_remove": "Hapus", "btn_close": "Tutup", "btn_open_picker": "Buka Pemilih File", "btn_repick": "Pilih Ulang", "btn_use_url": "Gunakan Link URL", "bulk_on_behalf": "Atas nama:", "bulk_clear_drafts": "Hapus Semua Draf", "bulk_apply_all_title": "Terapkan ke Semua (Opsional)", "bulk_apply_all_desc": "Terapkan kategori, versi MCPE, atau akun uploader ke semua form yang belum diubah manual.", "bulk_apply_btn": "Terapkan ke Form Belum Diubah", "bulk_add_item": "+ Tambah Item", "bulk_pub_direct": "Langsung publik", "bulk_pub_pending": "Menunggu", "bulk_publish_all": "Upload Semua & Terbitkan", "bulk_inc_title": "Sebagian Form Belum Lengkap", "bulk_inc_continue": "Lanjutkan hanya yang siap", "bulk_inc_fix": "Perbaiki dulu", "stored_file_badge": "File tersimpan langsung", "dead_link_title": "Link Bermasalah", "btn_force_download": "Tetap Unduh", "btn_report_dead": "Laporkan Link Mati", "btn_clean_dataurl": "Bersihkan Laporan Data URL", "btn_test_link": "Uji Link", "btn_open_orig_link": "Buka Link Asli", "btn_translate": "Terjemahkan", "status_approved": "Disetujui", "status_pending": "Menunggu", "dl_err_expired": "Link kedaluwarsa", "dl_err_not_found": "File tidak ditemukan", "dl_err_busy": "Server file sedang sibuk",
         "loading_sys": "Memuat sistem...", "error_title": "Terjadi Kesalahan", "error_msg": "Gagal memuat akun, coba lagi.", "try_again": "Coba Lagi",
         "select_option": "Pilih Opsi", "by": "Oleh:", "description": "Deskripsi", "comments": "Komentar", "comment_placeholder": "Tulis komentar...", "send_comment": "Kirim",
         "login_comment_prompt": "Silakan masuk untuk memberikan komentar.", "loading_comments": "Memuat...", "nav_admin": "Panel Admin", "mode_admin": "Mode Admin",
@@ -1226,7 +1224,7 @@ const uiTranslations = {
         "edit_item": "Edit Item", "edit_category_lbl": "Category:", "edit_title_lbl": "Item Title / Name:", "edit_desc_lbl": "Item Description:",
         "edit_server_ip_lbl": "Server IP*:", "edit_server_port_lbl": "Port*:", "edit_server_short_lbl": "Short Server Description (Max 100 chars):",
         "edit_img_url": "Preview Image URL:", "edit_file_url": "Download File URL:", "edit_file_name_lbl": "Original File Name:", "edit_file_ext_lbl": "Extension:",
-        "save_update": "Save Changes", "btn_pick_file": "Choose File", "btn_replace": "Replace", "btn_remove": "Remove", "btn_close": "Close", "btn_open_picker": "Open File Picker", "btn_repick": "Re-select", "btn_use_url": "Use Download Link", "bulk_on_behalf": "On behalf of:", "bulk_clear_drafts": "Clear All Drafts", "bulk_apply_all_title": "Apply to All (Optional)", "bulk_apply_all_desc": "Apply category, MCPE version, or uploader account to all forms not manually edited.", "bulk_apply_btn": "Apply to Unmodified Forms", "bulk_add_item": "+ Add Item", "bulk_pub_direct": "Direct Publish", "bulk_pub_pending": "Pending", "bulk_publish_all": "Upload All & Publish", "bulk_inc_title": "Some Forms Incomplete", "bulk_inc_continue": "Continue with ready items only", "bulk_inc_fix": "Fix first", "stored_file_badge": "Directly stored file", "dead_link_title": "Broken Link", "btn_force_download": "Download Anyway", "btn_report_dead": "Report Dead Link", "btn_clean_dataurl": "Clean Data URL Reports", "btn_translate": "Translate", "status_approved": "Approved", "status_pending": "Pending", "dl_err_expired": "Link expired", "dl_err_not_found": "File not found", "dl_err_busy": "File server is busy",
+        "save_update": "Save Changes", "btn_pick_file": "Choose File", "btn_replace": "Replace", "btn_remove": "Remove", "btn_close": "Close", "btn_open_picker": "Open File Picker", "btn_repick": "Re-select", "btn_use_url": "Use Download Link", "bulk_on_behalf": "On behalf of:", "bulk_clear_drafts": "Clear All Drafts", "bulk_apply_all_title": "Apply to All (Optional)", "bulk_apply_all_desc": "Apply category, MCPE version, or uploader account to all forms not manually edited.", "bulk_apply_btn": "Apply to Unmodified Forms", "bulk_add_item": "+ Add Item", "bulk_pub_direct": "Direct Publish", "bulk_pub_pending": "Pending", "bulk_publish_all": "Upload All & Publish", "bulk_inc_title": "Some Forms Incomplete", "bulk_inc_continue": "Continue with ready items only", "bulk_inc_fix": "Fix first", "stored_file_badge": "Directly stored file", "dead_link_title": "Broken Link", "btn_force_download": "Download Anyway", "btn_report_dead": "Report Dead Link", "btn_clean_dataurl": "Clean Data URL Reports", "btn_test_link": "Test Link", "btn_open_orig_link": "Open Original Link", "btn_translate": "Translate", "status_approved": "Approved", "status_pending": "Pending", "dl_err_expired": "Link expired", "dl_err_not_found": "File not found", "dl_err_busy": "File server is busy",
         "loading_sys": "Loading system...", "error_title": "An Error Occurred", "error_msg": "Failed to load account, try again.", "try_again": "Try Again",
         "select_option": "Select Option", "by": "By:", "description": "Description", "comments": "Comments", "comment_placeholder": "Write a comment...", "send_comment": "Send",
         "login_comment_prompt": "Please login to comment.", "loading_comments": "Loading...", "nav_admin": "Admin Panel", "mode_admin": "Admin Mode",
@@ -1496,11 +1494,7 @@ function renderCategoryChips() {
     });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    window.applyTheme();
-    window.setLang(currentLang); 
-    renderCategoryChips();
-});
+// Tema, bahasa, dan kategori diinisialisasi terpusat di bootstrapAuthAndApp()
 
 let activeDialogs = [];
 const NESTED_DIALOG_IDS = new Set(['dialog-alert', 'dialog-confirm', 'dialog-cropper']);
@@ -2061,6 +2055,99 @@ const DownloadManager = (() => {
         });
     }
 
+    function triggerDirectBrowserDownload(targetUrl, downloadName, openNewTab = false) {
+        if (!targetUrl) return;
+        if (openNewTab) {
+            openTabWithPopupGuard(targetUrl);
+            return;
+        }
+        try {
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = targetUrl;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            if (downloadName) a.setAttribute('download', downloadName);
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { if (a.parentNode) a.parentNode.removeChild(a); }, 800);
+        } catch {
+            openTabWithPopupGuard(targetUrl);
+        }
+    }
+
+    function classifyHttpDownloadHost(rawUrl) {
+        try {
+            const u = new URL(String(rawUrl || '').trim());
+            const h = u.hostname.toLowerCase();
+            if (safeIsTempHostUrl(rawUrl)) {
+                return { kind: 'temp_host', label: t('Hosting sementara (kedaluwarsa / ditolak)', 'Temporary host (expired / blocked)'), badgeClass: 'is-err' };
+            }
+            if (
+                h === 'files.catbox.moe' ||
+                h === 'raw.githubusercontent.com' ||
+                h === 'objects.githubusercontent.com' ||
+                h === 'codeload.github.com' ||
+                (h === 'github.com' && /\/releases\/download\//i.test(u.pathname)) ||
+                /^download\d+\.mediafire\.com$/i.test(h)
+            ) {
+                return { kind: 'direct', label: t('Link langsung (Catbox / GitHub)', 'Direct link (Catbox / GitHub)'), badgeClass: 'is-ok' };
+            }
+            if (h === 'mediafire.com' || h.endsWith('.mediafire.com')) {
+                return { kind: 'mediafire', label: t('Halaman MediaFire (resolve otomatis)', 'MediaFire page (auto-resolve)'), badgeClass: 'is-ok' };
+            }
+            if (h === 'drive.google.com' || h === 'docs.google.com' || h === 'drive.usercontent.google.com') {
+                const m = u.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/) || u.pathname.match(/\/d\/([a-zA-Z0-9_-]{10,})/);
+                const id = (m && m[1]) || u.searchParams.get('id') || '';
+                const directUrl = id ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}` : rawUrl;
+                return { kind: 'gdrive', directUrl, hasId: !!id, label: t('Google Drive (unduh langsung)', 'Google Drive (direct download)'), badgeClass: 'is-ok' };
+            }
+            if (h === 'dropbox.com' || h.endsWith('.dropbox.com') || h === 'dl.dropboxusercontent.com') {
+                const next = new URL(u.toString());
+                next.searchParams.set('dl', '1');
+                return { kind: 'dropbox', directUrl: next.toString(), label: t('Dropbox (dl=1 otomatis)', 'Dropbox (auto dl=1)'), badgeClass: 'is-ok' };
+            }
+            if (
+                h === 'mega.nz' || h.endsWith('.mega.nz') || h === 'mega.co.nz' ||
+                h.includes('terabox') || h.includes('linkvertise') || h.includes('work.ink') ||
+                h.includes('safelinku') || h.includes('pixeldrain')
+            ) {
+                return { kind: 'manual_tab', label: t('Buka halaman asli di tab baru (MEGA / host manual)', 'Opens original page in new tab (MEGA / manual host)'), badgeClass: 'is-warn' };
+            }
+            return { kind: 'other', label: t('Link eksternal (akan diuji / resolve)', 'External link (resolve / direct)'), badgeClass: 'is-warn' };
+        } catch {
+            return { kind: 'invalid', label: t('Format URL tidak valid', 'Invalid URL format'), badgeClass: 'is-err' };
+        }
+    }
+    window.classifyHttpDownloadHost = classifyHttpDownloadHost;
+
+    async function callResolveEndpoint(rawUrl, downloadName, rawExt) {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 7500);
+        try {
+            const qs = `?resolve=1&url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(downloadName || '')}&ext=${encodeURIComponent(rawExt || '')}`;
+            const res = await fetch('/api/download' + qs, {
+                method: 'GET',
+                cache: 'no-store',
+                signal: ctrl.signal
+            });
+            const ct = (res.headers.get('content-type') || '').toLowerCase();
+            if (!ct.includes('application/json')) {
+                return { unavailable: true };
+            }
+            const json = await res.json().catch(() => null);
+            return json || { unavailable: true };
+        } catch (err) {
+            if (err && err.name === 'AbortError') {
+                return { ok: false, code: 'TIMEOUT', error: t('Batas waktu pemeriksaan link habis', 'Link resolve timed out') };
+            }
+            return { unavailable: true };
+        } finally {
+            clearTimeout(tid);
+        }
+    }
+    window.resolveDownloadLinkMeta = callResolveEndpoint;
+
     async function start(url, itemId, triggerBtn, forceDownload = false) {
         if (isDirectStoredFile(url)) {
             return window.handleDownload(url, itemId, null, true);
@@ -2070,16 +2157,35 @@ const DownloadManager = (() => {
             window.showModalAlert(t('Item ini disembunyikan oleh admin dan tidak dapat diunduh.', 'This item is hidden by admin and cannot be downloaded.'));
             return;
         }
-        if (!forceDownload && targetItem && (targetItem.linkStatus === 'dead' || targetItem.linkStatus === 'broken')) {
-            window.showDeadLinkModal(targetItem.id, targetItem.title);
+        if (!forceDownload && targetItem && targetItem.linkStatus === 'dead') {
+            window.showDeadLinkModal(targetItem.id, targetItem.title, targetItem.linkLastError || '', url);
             return;
         }
         if (!isValidDownloadUrl(url)) {
-            window.showModalAlert(currentLang === 'id' ? 'File tidak tersedia.' : 'File is not available.');
+            window.showModalAlert(t('File tidak tersedia.', 'File is not available.'));
             return;
         }
+
+        const rawUrl = String(url).trim();
+        const hostInfo = classifyHttpDownloadHost(rawUrl);
+        const matchedItem = globalAllItems.find(i => String(i.id) === String(itemId) || i.url_file === url);
+        const resolvedInfo = resolveItemDownloadInfo(matchedItem, rawUrl);
+        const rawExt = resolvedInfo.fileExt;
+        const downloadName = resolvedInfo.downloadName;
+
+        // Hosting sementara: tampilkan error spesifik & opsi buka link asli bila tetap dipaksa
+        if (hostInfo.kind === 'temp_host' && !forceDownload) {
+            window.showDeadLinkModal(
+                itemId,
+                matchedItem ? matchedItem.title : downloadName,
+                t('Link kedaluwarsa (hosting sementara), menunggu perbaikan uploader.', 'Link expired (temporary hosting), waiting for uploader update.'),
+                rawUrl
+            );
+            return;
+        }
+
         const existingActive = Array.from(tasks.values()).find(
-            t => t.status === 'downloading' && (String(t.itemId) === String(itemId) || t.rawUrl === url)
+            t => t.status === 'downloading' && (String(t.itemId) === String(itemId) || t.rawUrl === rawUrl)
         );
         if (existingActive) {
             syncBoundButtons(existingActive);
@@ -2087,27 +2193,12 @@ const DownloadManager = (() => {
             return;
         }
 
-        let finalUrl = String(url).trim();
-        if (finalUrl.toLowerCase().includes('dropbox.com')) {
-            finalUrl = finalUrl.replace('?dl=0', '?dl=1');
-            if (!finalUrl.includes('?dl=1')) finalUrl += (finalUrl.includes('?') ? '&dl=1' : '?dl=1');
-        }
-        if (finalUrl.includes('tmpfiles.org/') && !finalUrl.includes('tmpfiles.org/dl/')) {
-            finalUrl = finalUrl.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
-        }
-
-        const isMediaFireUrl = /https?:\/\/([^/]+\.)?mediafire\.com\//i.test(finalUrl);
-        const matchedItem = globalAllItems.find(i => String(i.id) === String(itemId) || i.url_file === url);
-        const resolvedInfo = resolveItemDownloadInfo(matchedItem, finalUrl);
-        const rawExt = resolvedInfo.fileExt;
-        const downloadName = resolvedInfo.downloadName;
-
         const taskId = 'dl_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
         const task = {
             id: taskId,
             itemId: itemId || taskId,
-            rawUrl: url,
-            finalUrl,
+            rawUrl,
+            finalUrl: rawUrl,
             fileName: downloadName,
             loaded: 0,
             total: 0,
@@ -2121,14 +2212,11 @@ const DownloadManager = (() => {
         };
         tasks.set(taskId, task);
         order.unshift(taskId);
-
-        if (triggerBtn) {
-            triggerBtn.setAttribute('data-dl-item-id', String(task.itemId));
-        }
+        if (triggerBtn) triggerBtn.setAttribute('data-dl-item-id', String(task.itemId));
         syncBoundButtons(task);
         renderDownloadsScreen();
 
-        // Native APK bridge path
+        // Native APK bridge
         if (window.AndroidBridge && typeof window.AndroidBridge.startStreamDownload === 'function') {
             window.__nativeDownloadCallbacks[taskId] = {
                 onProgress: (p) => {
@@ -2146,93 +2234,130 @@ const DownloadManager = (() => {
                 },
                 onError: (errMsg) => {
                     task.status = 'error';
-                    task.errorMsg = errMsg || 'Gagal mengunduh';
+                    task.errorMsg = errMsg || t('Gagal mengunduh', 'Download failed');
                     syncBoundButtons(task);
                     renderDownloadsScreen();
-                    window.showModalAlert((currentLang === 'id' ? 'Gagal mengunduh file: ' : 'Download failed: ') + task.errorMsg);
+                    window.showDeadLinkModal(task.itemId, matchedItem ? matchedItem.title : task.fileName, task.errorMsg, rawUrl);
                 }
             };
-            window.AndroidBridge.startStreamDownload(finalUrl, downloadName, taskId);
+            window.AndroidBridge.startStreamDownload(hostInfo.directUrl || rawUrl, downloadName, taskId);
             return;
         }
 
-        let authToken = '';
-        if (currentUser && typeof currentUser.getIdToken === 'function') {
-            try { authToken = await currentUser.getIdToken(); } catch {}
-        }
-        task.authToken = authToken;
-
-        const proxyQuery = '?url=' + encodeURIComponent(finalUrl) + '&name=' + encodeURIComponent(downloadName) + '&ext=' + encodeURIComponent(rawExt) + '&itemId=' + encodeURIComponent(String(task.itemId || ''));
-        const localProxyUrl = '/api/download' + proxyQuery;
-        const remoteVercelProxyUrl = 'https://stecymaster.vercel.app/api/download' + proxyQuery;
-        const mustForceProxy = isMediaFireUrl || FORCE_PROXY_EXTENSIONS.has(String(rawExt || '').toLowerCase());
-
-        // Paksa lewat proxy untuk MediaFire serta ekstensi teks/skrip/modpkg/mcpack agar header Content-Type & nama file persis asli
-        const isTempLinkNow = safeIsTempHostUrl(finalUrl);
-        if (isTempLinkNow && !forceDownload) {
-            task.status = 'error';
-            task.errorMsg = t('Link kedaluwarsa, menunggu perbaikan uploader', 'Link expired, waiting for uploader fix');
-            syncBoundButtons(task);
-            renderDownloadsScreen();
-            window.showModalAlert(t('Link hosting sementara pada item ini sudah kedaluwarsa. Menunggu uploader memperbarui link.', 'This temporary hosting link has expired. Waiting for the uploader to update it.'));
-            return;
-        }
-        const candidates = mustForceProxy
-            ? [localProxyUrl, remoteVercelProxyUrl, finalUrl]
-            : [finalUrl, localProxyUrl, remoteVercelProxyUrl];
-
-        let succeeded = false;
-        let lastErr = null;
-        for (const candidateUrl of candidates) {
-            if (task.cancelled) break;
-            task.loaded = 0;
-            task.total = 0;
-            task.pct = 0;
-            task.speed = 0;
-            try {
-                await streamFetchReal(candidateUrl, task, rawExt);
-                succeeded = true;
-                break;
-            } catch (err) {
-                if (err && err.message === 'CANCELLED') {
-                    task.status = 'cancelled';
-                    task.errorMsg = 'Dibatalkan pengguna';
-                    syncBoundButtons(task);
-                    renderDownloadsScreen();
+        // JALUR A: LINK LANGSUNG YANG DIKENAL (Catbox, GitHub Raw, GitHub Releases) -> LANGSUNG DI BROWSER (TANPA PROXY FILE BESAR!)
+        if (hostInfo.kind === 'direct') {
+            const extLow = String(rawExt || '').toLowerCase();
+            // File skrip teks kecil (.js/.json/.txt) bisa dicoba unduh dengan nama asli agar tidak terbuka sebagai teks di tab; bila CORS/besar langsung buka URL
+            if (['js', 'json', 'txt'].includes(extLow)) {
+                try {
+                    const smallProxyUrl = `/api/download?url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(downloadName)}&ext=${encodeURIComponent(extLow)}`;
+                    await streamFetchReal(rawUrl, task, extLow);
                     return;
+                } catch {
+                    try {
+                        await streamFetchReal(`/api/download?url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(downloadName)}&ext=${encodeURIComponent(extLow)}`, task, extLow);
+                        return;
+                    } catch {}
                 }
-                lastErr = err;
             }
-        }
-
-        if (!succeeded && !task.cancelled) {
-            task.status = 'error';
-            const isTempExp = safeIsTempHostUrl(finalUrl);
-            const isConfirmedDead = Boolean(
-                (lastErr && lastErr.code === 'LINK_DEAD') ||
-                isTempExp
-            );
-            const isBusy = Boolean(lastErr && lastErr.code === 'SERVER_BUSY');
-            task.errorMsg = isTempExp
-                ? t('Link kedaluwarsa', 'Link expired')
-                : (isConfirmedDead
-                    ? ((lastErr && lastErr.message) || t('File tidak ditemukan', 'File not found'))
-                    : (isBusy ? t('Server file sedang sibuk', 'File server is busy') : ((lastErr && lastErr.message) ? lastErr.message : t('Gagal mengunduh', 'Download failed'))));
+            task.finalUrl = rawUrl;
+            task.pct = 100;
+            task.status = 'done';
             syncBoundButtons(task);
             renderDownloadsScreen();
+            triggerDirectBrowserDownload(rawUrl, downloadName, false);
+            window.showToast(t('Unduhan dimulai di browser.', 'Download started in browser.'), 'success');
+            return;
+        }
 
-            if (isTempExp) {
-                flagItemBrokenFromClient(task.itemId, 'Link kedaluwarsa (hosting sementara)');
-                window.showModalAlert(t('Link kedaluwarsa, menunggu perbaikan uploader.', 'Link expired, waiting for uploader update.'));
-            } else if (isConfirmedDead) {
-                flagItemBrokenFromClient(task.itemId, task.errorMsg);
-                window.showDeadLinkModal(task.itemId, matchedItem ? matchedItem.title : task.fileName);
-            } else if (isBusy) {
-                window.showModalAlert(t('Server file sedang sibuk. Coba lagi nanti atau buka link langsung.', 'File server is busy. Try again later or open the direct link.'));
-                openTabWithPopupGuard(finalUrl);
-            } else {
-                openTabWithPopupGuard(finalUrl);
+        // JALUR B: MEGA / HOST YANG TIDAK BISA DISELESAIKAN OTOMATIS -> BUKA HALAMAN ASLI DI TAB BARU + PETUNJUK
+        if (hostInfo.kind === 'manual_tab') {
+            task.finalUrl = rawUrl;
+            task.pct = 100;
+            task.status = 'done';
+            syncBoundButtons(task);
+            renderDownloadsScreen();
+            window.showToast(t('Host ini memerlukan unduhan langsung di halaman aslinya. Halaman dibuka di tab baru.', 'This host requires downloading on its own page. Opening in a new tab.'), 'info');
+            openTabWithPopupGuard(rawUrl);
+            return;
+        }
+
+        // JALUR C: HALAMAN HOSTING (MediaFire, Google Drive, Dropbox, lainnya) -> RESOLVE JSON KECIL (/api/download?resolve=1)
+        const resolved = await callResolveEndpoint(rawUrl, downloadName, rawExt);
+
+        // Jika Function resolve berhasil mengembalikan JSON
+        if (resolved && !resolved.unavailable) {
+            if (!resolved.ok) {
+                task.status = 'error';
+                const errCode = String(resolved.code || '');
+                const errText = errCode === 'LINK_EXPIRED'
+                    ? t('Link kedaluwarsa.', 'Link expired.')
+                    : (errCode === 'FILE_NOT_FOUND'
+                        ? t('File tidak ditemukan di server hosting.', 'File not found on hosting server.')
+                        : (resolved.error || t('Host menolak unduhan otomatis.', 'Host rejected automated download.')));
+                task.errorMsg = errText;
+                syncBoundButtons(task);
+                renderDownloadsScreen();
+                if (errCode === 'FILE_NOT_FOUND' || errCode === 'LINK_EXPIRED') {
+                    flagItemBrokenFromClient(task.itemId, errText);
+                }
+                window.showDeadLinkModal(task.itemId, matchedItem ? matchedItem.title : task.fileName, errText, rawUrl);
+                return;
             }
+
+            if (resolved.mode === 'manual_tab') {
+                task.finalUrl = resolved.url || rawUrl;
+                task.pct = 100;
+                task.status = 'done';
+                syncBoundButtons(task);
+                renderDownloadsScreen();
+                window.showToast(resolved.hint || t('Membuka halaman unduhan asli di tab baru.', 'Opening original download page in a new tab.'), 'info');
+                openTabWithPopupGuard(task.finalUrl);
+                return;
+            }
+
+            const finalDirectUrl = resolved.url || hostInfo.directUrl || rawUrl;
+            const bestName = resolved.filename
+                ? resolveItemDownloadInfo({ ...(matchedItem || {}), fileName: resolved.filename, fileExt: rawExt }, finalDirectUrl).downloadName
+                : downloadName;
+            task.finalUrl = finalDirectUrl;
+            task.fileName = bestName;
+
+            // Hanya salurkan lewat Function proxy untuk file skrip kecil (< 4 MB) bila butuh header nama/ekstensi khusus
+            const isSmallByMeta = typeof resolved.size === 'number' && resolved.size > 0 && resolved.size < 3.8 * 1024 * 1024;
+            const needsSpecialHeader = ['js', 'json', 'txt'].includes(String(rawExt || '').toLowerCase());
+            if (needsSpecialHeader && (isSmallByMeta || resolved.size === null)) {
+                try {
+                    const smallProxy = `/api/download?url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(bestName)}&ext=${encodeURIComponent(rawExt)}`;
+                    await streamFetchReal(smallProxy, task, rawExt);
+                    return;
+                } catch {}
+            }
+
+            // File besar / umum -> browser LANGSUNG membuka link hasil resolve (ZERO proxy bottleneck!)
+            task.pct = 100;
+            task.status = 'done';
+            syncBoundButtons(task);
+            renderDownloadsScreen();
+            triggerDirectBrowserDownload(finalDirectUrl, bestName, false);
+            window.showToast(t('Link unduhan siap — memulai unduhan di browser.', 'Download link resolved — starting download in browser.'), 'success');
+            return;
+        }
+
+        // FALLBACK BILA /api/download BELUM TERPASANG DI CLOUDFLARE:
+        // Selesaikan Google Drive & Dropbox di klien, atau buka halaman asli MediaFire/lainnya di tab baru
+        const clientResolvedUrl = hostInfo.directUrl || rawUrl;
+        task.finalUrl = clientResolvedUrl;
+        task.pct = 100;
+        task.status = 'done';
+        syncBoundButtons(task);
+        renderDownloadsScreen();
+        if (hostInfo.kind === 'gdrive' || hostInfo.kind === 'dropbox') {
+            triggerDirectBrowserDownload(clientResolvedUrl, downloadName, false);
+            window.showToast(t('Memulai unduhan langsung di browser.', 'Starting direct download in browser.'), 'success');
+        } else {
+            window.showToast(t('Membuka halaman download asli di tab baru.', 'Opening original download page in a new tab.'), 'info');
+            openTabWithPopupGuard(rawUrl);
         }
     }
 
@@ -2923,6 +3048,109 @@ window.selectFileExtOption = (ext) => {
     window.closeBottomSheet();
 };
 
+function updateLinkDetectBar(target, rawVal) {
+    const barId = target === 'admin_edit' ? 'edit-link-detect-bar' : (target === 'owner_edit' ? 'owner-link-detect-bar' : 'add-link-detect-bar');
+    const txtId = target === 'admin_edit' ? 'edit-link-detect-text' : (target === 'owner_edit' ? 'owner-link-detect-text' : 'add-link-detect-text');
+    const btnId = target === 'admin_edit' ? 'btn-test-edit-link' : (target === 'owner_edit' ? 'btn-test-owner-link' : 'btn-test-add-link');
+    const bar = document.getElementById(barId);
+    const txt = document.getElementById(txtId);
+    const btn = document.getElementById(btnId);
+    if (!bar || !txt) return;
+
+    const s = String(rawVal || '').trim();
+    if (!s || isDirectStoredFile(s)) {
+        bar.classList.add('hidden');
+        return;
+    }
+    if (!isHttpLink(s)) {
+        bar.classList.add('hidden');
+        return;
+    }
+    const info = typeof window.classifyHttpDownloadHost === 'function'
+        ? window.classifyHttpDownloadHost(s)
+        : { kind: 'other', label: t('Link eksternal', 'External link'), badgeClass: 'is-warn' };
+    bar.classList.remove('hidden');
+    txt.className = `link-detect-badge ${info.badgeClass || ''}`;
+    txt.textContent = info.label;
+    if (btn) btn.classList.toggle('hidden', info.kind === 'temp_host');
+}
+
+window.testFormDownloadLink = async (target = 'add') => {
+    const inputId = target === 'admin_edit' ? 'edit-file-url' : (target === 'owner_edit' ? 'owner-edit-file-url' : 'add-file');
+    const txtId = target === 'admin_edit' ? 'edit-link-detect-text' : (target === 'owner_edit' ? 'owner-link-detect-text' : 'add-link-detect-text');
+    const btnId = target === 'admin_edit' ? 'btn-test-edit-link' : (target === 'owner_edit' ? 'btn-test-owner-link' : 'btn-test-add-link');
+    const rawUrl = (document.getElementById(inputId)?.value || '').trim();
+    const txtEl = document.getElementById(txtId);
+    const btnEl = document.getElementById(btnId);
+
+    if (!isHttpLink(rawUrl)) {
+        window.showToast(t('Tempel URL http/https yang valid terlebih dahulu.', 'Paste a valid http/https URL first.'), 'info');
+        return;
+    }
+    if (safeIsTempHostUrl(rawUrl)) {
+        if (txtEl) { txtEl.className = 'link-detect-badge is-err'; txtEl.textContent = TEMP_HOST_ERROR_MESSAGE; }
+        return;
+    }
+
+    setButtonLoading(btnEl, true, t('Menguji...', 'Testing...'));
+    try {
+        const res = await window.resolveDownloadLinkMeta(rawUrl, '', '');
+        if (!res || res.unavailable) {
+            const localInfo = window.classifyHttpDownloadHost(rawUrl);
+            if (txtEl) {
+                txtEl.className = `link-detect-badge ${localInfo.badgeClass}`;
+                txtEl.textContent = `${localInfo.label} (${t('format valid', 'valid format')})`;
+            }
+            return;
+        }
+        if (!res.ok) {
+            if (txtEl) {
+                txtEl.className = 'link-detect-badge is-err';
+                txtEl.textContent = `${t('Gagal:', 'Failed:')} ${res.error || t('Link bermasalah', 'Link issue')}`;
+            }
+            return;
+        }
+        const sizeNote = typeof res.size === 'number' && res.size > 0
+            ? ` (${formatBytesLocalized(res.size)})`
+            : (typeof res.size === 'string' && res.size ? ` (${res.size})` : '');
+        const fnNote = res.filename ? ` • ${res.filename}` : '';
+        if (txtEl) {
+            txtEl.className = `link-detect-badge ${res.mode === 'manual_tab' ? 'is-warn' : 'is-ok'}`;
+            txtEl.textContent = res.mode === 'manual_tab'
+                ? `${t('Valid (buka di tab baru)', 'Valid (opens in new tab)')}${fnNote}`
+                : `${t('Link aktif!', 'Link active!')}${fnNote}${sizeNote}`;
+        }
+        // Auto-isi nama & ekstensi jika terdeteksi dari hasil resolve
+        if (res.filename) {
+            const finfo = extractFileInfoFromUrlOrName(res.filename);
+            if (target === 'add') {
+                const nEl = document.getElementById('add-file-name-value');
+                const vEl = document.getElementById('add-file-ext-value');
+                const tEl = document.getElementById('add-file-ext-text');
+                if (nEl && !nEl.value) nEl.value = finfo.fileName || res.filename;
+                if (finfo.fileExt && vEl && !vEl.value) {
+                    vEl.value = finfo.fileExt;
+                    if (tEl) { tEl.textContent = `.${finfo.fileExt}`; tEl.style.color = 'var(--primary)'; }
+                }
+            } else {
+                const nId = target === 'admin_edit' ? 'edit-file-name' : 'owner-edit-file-name';
+                const vId = target === 'admin_edit' ? 'edit-file-ext-value' : 'owner-edit-file-ext-value';
+                const tId = target === 'admin_edit' ? 'edit-file-ext-text' : 'owner-edit-file-ext-text';
+                const nEl = document.getElementById(nId);
+                const vEl = document.getElementById(vId);
+                const tEl = document.getElementById(tId);
+                if (nEl && !nEl.value.trim()) nEl.value = finfo.fileName || res.filename;
+                if (finfo.fileExt && vEl && !vEl.value) {
+                    vEl.value = finfo.fileExt;
+                    if (tEl) tEl.textContent = `.${finfo.fileExt}`;
+                }
+            }
+        }
+    } finally {
+        setButtonLoading(btnEl, false);
+    }
+};
+
 window.onUploadFileUrlInput = (val) => {
     const info = extractFileInfoFromUrlOrName(val);
     const vEl = document.getElementById('add-file-ext-value');
@@ -2936,10 +3164,11 @@ window.onUploadFileUrlInput = (val) => {
             tEl.textContent = `.${info.fileExt}`;
             tEl.style.color = 'var(--primary)';
         }
-        if (hEl) hEl.textContent = `Terdeteksi dari URL: ${info.fileName}`;
+        if (hEl) hEl.textContent = `${t('Terdeteksi dari URL:', 'Detected from URL:')} ${info.fileName}`;
     } else if (val && val.trim().startsWith('http')) {
-        if (hEl) hEl.textContent = 'URL tanpa ekstensi — pilih ekstensi di bawah';
+        if (hEl) hEl.textContent = t('URL tanpa ekstensi — pilih ekstensi di bawah atau klik Uji Link', 'URL without extension — choose below or click Test Link');
     }
+    updateLinkDetectBar('add', val);
 };
 
 window.onEditFileUrlInput = (val, target) => {
@@ -2957,6 +3186,7 @@ window.onEditFileUrlInput = (val, target) => {
         const nEl = document.getElementById(nId);
         if (nEl && !nEl.value.trim()) nEl.value = info.fileName;
     }
+    updateLinkDetectBar(target, val);
 };
 
 window.selectCountryForm = (country) => {
@@ -5181,7 +5411,7 @@ function updateWebViewOAuthNotice() {
     else box.classList.add('hidden');
 }
 
-document.addEventListener('DOMContentLoaded', updateWebViewOAuthNotice);
+// updateWebViewOAuthNotice dipanggil di bootstrapAuthAndApp()
 
 window.clearAuthFieldError = (field) => {
     const el = document.getElementById('auth-err-' + field);
@@ -5476,6 +5706,7 @@ window.customLogout = () => {
     window.closeAllDrawers();
     window.showModalConfirm(currentLang === 'id' ? "Keluar dari Akun?" : "Logout from Account?", () => {
         clearLastUserSnapshot();
+        document.documentElement.classList.remove('has-auth-snap');
         detachOwnProfileListener();
         detachNotificationListener();
         detachAdminListeners();
@@ -5829,6 +6060,7 @@ function bootstrapAuthAndApp() {
                 loadUserProfileWithRetry(user, 0);
             } else {
                 clearLastUserSnapshot();
+                document.documentElement.classList.remove('has-auth-snap');
                 setAuthRetryBanner(false);
                 currentUser = null;
                 currentUsername = null;
@@ -5861,14 +6093,7 @@ function bootstrapAuthAndApp() {
     }
 }
 
-// Verifikasi diam-diam saat tab kembali aktif tanpa mengubah layar atau berkedip
-document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && currentUser && typeof currentUser.getIdToken === 'function') {
-        currentUser.getIdToken(false).catch(() => {
-            setAuthRetryBanner(true, 'Koneksi sesi sedang diperbarui...');
-        });
-    }
-});
+// Listener visibilitychange digabung ke dispatcher terpusat di bawah
 
 window.saveUsername = async () => {
   const username = document.getElementById('input-username').value.trim();
@@ -6817,7 +7042,8 @@ function normalizeDynamicItem(key, val) {
     if (!key || String(key).startsWith('_perm') || !val || typeof val !== 'object') return null;
     const votes = (val.votes && typeof val.votes === 'object') ? val.votes : {};
     const voteLen = Object.keys(votes).length;
-    const starVal = typeof val.stars === 'number' ? Math.max(0, Math.max(val.stars, voteLen)) : voteLen;
+    const rawStarNum = typeof val.starCount === 'number' ? val.starCount : (typeof val.stars === 'number' ? val.stars : 0);
+    const starVal = Math.max(0, rawStarNum, voteLen);
     const normCat = normalizeLegacyCategory(val.category);
     const effTs = parseTimestampMs(val.createdAt) || decodeFirebasePushIdTimestamp(key) || 0;
     const candidate = {
@@ -7590,22 +7816,22 @@ function fetchAllItemsAndRender() {
     requestAnimationFrame(renderHomeNewsBanner);
 }
 
-// Sinkronisasi diam-diam saat tab kembali aktif & pause/resume auto-slide banner
+// Dispatcher tunggal untuk visibilitychange (mencegah listener ganda)
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
         stopBannerAutoSlide();
+        syncServerPollingLifecycle();
     } else {
+        if (currentUser && typeof currentUser.getIdToken === 'function') {
+            currentUser.getIdToken(false).catch(() => {
+                setAuthRetryBanner(true, 'Koneksi sesi sedang diperbarui...');
+            });
+        }
         if (activeScreenId === 'screen-home') {
             startBannerAutoSlide();
             checkLatestPublicItemSync(true);
         }
-    }
-});
-
-// Sinkronisasi diam-diam saat koneksi jaringan pulih
-window.addEventListener('online', () => {
-    if (authResolved) {
-        checkLatestPublicItemSync(activeScreenId === 'screen-home');
+        syncServerPollingLifecycle();
     }
 });
 
@@ -7805,7 +8031,7 @@ function syncServerPollingLifecycle() {
     }, 30000);
   }
 }
-document.addEventListener('visibilitychange', syncServerPollingLifecycle);
+// syncServerPollingLifecycle dipanggil dari dispatcher visibilitychange tunggal
 
 // UNIFIED STAR VOTE SYSTEM (ALL ITEMS + SERVER, REAL-TIME + POINTS + ANTI-SPAM)
 window.toggleVote = async (itemId) => {
@@ -7845,7 +8071,7 @@ window.toggleVote = async (itemId) => {
             const voteNodeRef = ref(db, `items_public/${itemId}/votes/${currentUser.uid}`);
             if (isVoted) await remove(voteNodeRef);
             else await set(voteNodeRef, true);
-            await update(ref(db, `items_public/${itemId}`), { stars: nextStars });
+            await update(ref(db, `items_public/${itemId}`), { stars: nextStars, starCount: nextStars });
 
             if (item.uid && item.uid !== currentUser.uid) {
                 const pSnap = await get(ref(db, `profiles/${item.uid}`));
@@ -10489,6 +10715,7 @@ window.openAdminEdit = (id) => {
     applyEditModalCategoryUI(origCat);
     window.syncEditMediaFieldDisplay('img');
     window.syncEditMediaFieldDisplay('file');
+    updateLinkDetectBar('admin_edit', document.getElementById('edit-file-url')?.value || '');
     window.openDialog('dialog-edit-admin');
 };
 
@@ -10497,21 +10724,21 @@ async function executeAdminEditSave(id, origItem, origCat, newCat, payload, rawB
     setButtonLoading(btn, true, currentLang === 'id' ? 'Menyimpan...' : 'Saving...');
     TopLoader.start();
     try {
-        // Pisahkan data URL file besar (> 120KB) ke node item_blobs/{id} agar query daftar item tetap ringan
+        // Pisahkan data URL file besar (> 120KB) ke node items_files/{id} via update() agar daftar item tetap ringan
         if (rawBlobData) {
-            const blobPayload = {
-                uid: origItem?.uid || currentUser.uid,
-                fileName: payload.fileName || '',
-                fileExt: payload.fileExt || '',
-                fileData: rawBlobData,
-                updatedAt: Date.now()
+            const filesPatch = {
+                [`items_files/${id}/uid`]: origItem?.uid || currentUser.uid,
+                [`items_files/${id}/fileName`]: payload.fileName || '',
+                [`items_files/${id}/fileExt`]: payload.fileExt || '',
+                [`items_files/${id}/fileData`]: rawBlobData,
+                [`items_files/${id}/updatedAt`]: Date.now()
             };
             if (isAdmin && adminModeActive) {
-                await adminWrite('Simpan Lampiran File (item_blobs)', { [`item_blobs/${id}`]: blobPayload });
+                await adminWrite('Simpan Lampiran File (items_files)', filesPatch);
             } else {
-                await set(ref(db, `item_blobs/${id}`), blobPayload);
+                await update(ref(db), filesPatch);
             }
-            payload.url_file = `blob://item_blobs/${id}`;
+            payload.url_file = `file://items_files/${id}`;
         }
 
         const rootPatch = {};
@@ -11267,6 +11494,9 @@ window.translateDesc = async () => {
     consecutiveFails = 0;
     clearTimeout(offlineDebounceTimer);
     setOfflineBanner(false);
+    if (authResolved) {
+      checkLatestPublicItemSync(activeScreenId === 'screen-home');
+    }
   });
   window.addEventListener('offline', () => {
     if (!document.hidden) evaluateConnectivity();
@@ -11344,7 +11574,7 @@ window.translateDesc = async () => {
 
   // Simpan timestamp pada saveAddFormDraft saat dipakai
   setTimeout(() => runSafeCleanup(false), 3000);
-  setInterval(() => runSafeCleanup(false), CLEAN_INTERVAL_MS);
+  setInterval(() => { if (!document.hidden) runSafeCleanup(false); }, CLEAN_INTERVAL_MS);
   window.runSafeCacheCleanup = () => runSafeCleanup(true);
 })();
 
@@ -11520,21 +11750,30 @@ async function checkLinksViaBackend(fileUrl, imgUrl) {
     }
 }
 
-window.showDeadLinkModal = (itemId, itemTitle) => {
+window.showDeadLinkModal = (itemId, itemTitle, specificReason = '', rawUrlOverride = '') => {
     const targetItem = globalAllItems.find(i => String(i.id) === String(itemId));
     if (targetItem && isDirectStoredFile(targetItem.url_file)) {
         window.handleDownload(targetItem.url_file, targetItem.id, null, true);
         return;
     }
+    const rawUrl = rawUrlOverride || (targetItem && targetItem.url_file) || '';
     const msgEl = document.getElementById('dialog-dead-link-msg');
     const idEl = document.getElementById('dialog-dead-link-item-id');
+    const urlEl = document.getElementById('dialog-dead-link-raw-url');
+    const openOrigBtn = document.getElementById('btn-dialog-dead-link-open-orig');
     if (idEl) idEl.value = itemId || '';
+    if (urlEl) urlEl.value = isHttpLink(rawUrl) ? rawUrl : '';
+    if (openOrigBtn) openOrigBtn.classList.toggle('hidden', !isHttpLink(rawUrl));
     if (msgEl) {
         const titlePart = itemTitle ? ` ("${itemTitle}")` : '';
-        msgEl.innerText = t(
-            `Link download item${titlePart} dilaporkan bermasalah. Anda tetap dapat mencoba mengunduh atau melaporkannya ke Admin.`,
-            `The download link for${titlePart} was reported broken. You can still try downloading or report it to Admin.`
-        );
+        if (specificReason) {
+            msgEl.innerText = `${specificReason}${titlePart ? ' — ' + itemTitle : ''}. ${t('Anda dapat membuka link asli secara langsung atau melaporkannya ke Admin.', 'You can open the original link directly or report it to Admin.')}`;
+        } else {
+            msgEl.innerText = t(
+                `Link download item${titlePart} dilaporkan bermasalah. Anda tetap dapat mencoba mengunduh, membuka link asli, atau melaporkannya ke Admin.`,
+                `The download link for${titlePart} was reported broken. You can still try downloading, open the original link, or report it to Admin.`
+            );
+        }
     }
     window.openDialog('dialog-dead-link');
 };
@@ -11543,6 +11782,18 @@ window.forceDownloadFromDeadLinkDialog = () => {
     const itemId = document.getElementById('dialog-dead-link-item-id')?.value;
     window.closeDialog('dialog-dead-link');
     if (itemId) window.handleDownloadById(itemId, null, true);
+};
+
+window.openOriginalLinkFromDialog = () => {
+    const rawUrl = (document.getElementById('dialog-dead-link-raw-url')?.value || '').trim();
+    const itemId = document.getElementById('dialog-dead-link-item-id')?.value;
+    window.closeDialog('dialog-dead-link');
+    if (isHttpLink(rawUrl)) {
+        if (itemId) recordItemDownload(itemId).catch(() => {});
+        window.open(rawUrl, '_blank', 'noopener,noreferrer');
+    } else {
+        window.showToast(t('URL asli tidak tersedia.', 'Original URL unavailable.'), 'error');
+    }
 };
 
 window.reportDeadLinkFromDialog = () => {
@@ -12032,7 +12283,7 @@ function renderAdminBrokenLinksList() {
                 <div class="broken-link-actions">
                     <button type="button" class="btn btn-primary" onclick="window.openAdminEdit('${item.id}')">${isStored ? t('Edit Item', 'Edit Item') : t('Ganti Link', 'Replace Link')}</button>
                     ${mirrorBtnHtml}
-                    <button type="button" class="btn btn-secondary" onclick="window.notifyUploaderDeadLink('${item.id}')">${t('Hubungi Uploader', 'Notify Uploader')}</button>
+                    <button type="button" class="btn btn-secondary" onclick="window.notifyUploaderDeadLink('${item.id}')">${t('Beri tahu uploader', 'Notify Uploader')}</button>
                     <button type="button" class="btn btn-secondary" onclick="window.toggleHideBrokenItem('${item.id}', ${item.isHidden ? 'false' : 'true'})">${hideToggleLbl}</button>
                     <button type="button" class="btn btn-success" onclick="window.markItemLinkHealthy('${item.id}')">${t('Tandai Aktif', 'Mark Active')}</button>
                 </div>
@@ -12160,26 +12411,42 @@ window.triggerAdminLinkHealthCheck = async () => {
             const chunk = targets.slice(i, i + CHUNK_SIZE).map(it => ({ id: it.id, url_file: it.url_file }));
 
             let data = null;
-            for (let attempt = 0; attempt < 2; attempt++) {
-                try {
-                    const res = await fetch('/api/cron-check-links', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': 'Bearer ' + idToken
-                        },
-                        body: JSON.stringify({ items: chunk })
-                    });
-                    const parsed = await safeParseJsonResponse(res);
-                    if (res.ok && parsed && parsed.ok && Array.isArray(parsed.results)) {
-                        data = parsed;
-                        break;
+            // Jalur 1: Cloudflare Function /api/download?resolve=1 per item dalam chunk (hemat & kompatibel Cloudflare)
+            try {
+                const cfResults = await Promise.all(chunk.map(async (c) => {
+                    const r = await window.resolveDownloadLinkMeta(c.url_file, '', '');
+                    if (!r || r.unavailable) return null;
+                    if (!r.ok && (r.code === 'FILE_NOT_FOUND' || r.code === 'LINK_EXPIRED')) {
+                        return { id: c.id, status: 'broken', reason: r.error || 'Link mati' };
                     }
-                    if (attempt === 1) {
-                        console.error('[BatchCheck] Chunk gagal setelah retry:', parsed?.error || res.status);
+                    if (!r.ok) {
+                        return { id: c.id, status: 'unverifiable', reason: r.error || 'Tidak dapat diverifikasi' };
                     }
-                } catch (netErr) {
-                    if (attempt === 1) console.error('[BatchCheck] Network error pada chunk:', netErr);
+                    return { id: c.id, status: 'active', reason: '' };
+                }));
+                if (cfResults.every(Boolean)) {
+                    data = { ok: true, results: cfResults };
+                }
+            } catch {}
+
+            // Jalur 2: Cadangan /api/cron-check-links bila tersedia
+            if (!data) {
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    try {
+                        const res = await fetch('/api/cron-check-links', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': 'Bearer ' + idToken
+                            },
+                            body: JSON.stringify({ items: chunk })
+                        });
+                        const parsed = await safeParseJsonResponse(res);
+                        if (res.ok && parsed && parsed.ok && Array.isArray(parsed.results)) {
+                            data = parsed;
+                            break;
+                        }
+                    } catch {}
                 }
             }
 
@@ -12373,6 +12640,7 @@ window.openOwnerEditLink = async (itemId, status = 'Approved') => {
     if (oEv) oEv.value = item.fileExt || oInfo.fileExt;
     if (oEt) oEt.textContent = (item.fileExt || oInfo.fileExt) ? `.${item.fileExt || oInfo.fileExt}` : 'Auto';
 
+    updateLinkDetectBar('owner_edit', document.getElementById('owner-edit-file-url')?.value || '');
     window.openDialog('dialog-owner-edit-link');
 };
 
@@ -12611,12 +12879,7 @@ const ImageLightbox = (() => {
     window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') close();
     });
-    window.addEventListener('popstate', () => {
-        const overlay = document.getElementById('image-lightbox-overlay');
-        if (overlay && !overlay.classList.contains('hidden')) {
-            close();
-        }
-    });
+    // Penutupan lightbox via tombol Back ditangani oleh popstate tunggal
 
     return { open, close, retry };
 })();
@@ -12688,13 +12951,21 @@ window.addEventListener('error', (ev) => {
 window.addEventListener('unhandledrejection', (ev) => {
     console.error('[UnhandledRejection]', ev.reason);
     const msg = String(ev.reason?.code || ev.reason?.message || '').toLowerCase();
+    if (ev.reason && ev.reason.name === 'AbortError') return;
     if (msg.includes('permission_denied') || msg.includes('permission denied')) {
-        window.showToast('Akses ditolak oleh aturan server.', 'error');
+        window.showToast(t('Akses ditolak oleh aturan server.', 'Access denied by server rules.'), 'error');
+    } else if (msg && !msg.includes('timeout')) {
+        window.showToast(t('Terjadi gangguan jaringan ringan. Silakan coba lagi.', 'A minor network hiccup occurred. Please try again.'), 'error');
     }
 });
 
-// Tombol Back perangkat/browser menutup modal/sheet/detail dulu sebelum pindah halaman
+// Satu listener popstate terpusat: tutup overlay teratas dulu sebelum berpindah layar
 window.addEventListener('popstate', () => {
+    const lb = document.getElementById('image-lightbox-overlay');
+    if (lb && !lb.classList.contains('hidden')) {
+        window.closeImageLightbox();
+        return;
+    }
     if (document.getElementById('file-picker-sheet-overlay')?.classList.contains('active')) {
         window.closeHalfFilePicker();
         return;
@@ -12721,10 +12992,6 @@ window.addEventListener('popstate', () => {
     }
     if (document.getElementById('badge-sheet-overlay')?.classList.contains('active')) {
         window.closeBadgeDetailSheet();
-        return;
-    }
-    if (document.getElementById('bottom-sheet-overlay')?.classList.contains('active')) {
-        window.closeBottomSheet();
         return;
     }
     if (activeScreenId === 'screen-article-container') {

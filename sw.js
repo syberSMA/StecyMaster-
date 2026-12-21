@@ -1,10 +1,10 @@
 // File: sw.js
-// Service Worker StecyMaster v27:
+// Service Worker StecyMaster v28:
 // - Stale-While-Revalidate untuk aset statis & file berversi (?v=...) -> muat instan, anti-lag!
 // - Network-First dengan batas waktu 2.5 detik untuk navigasi HTML (tidak pernah menggantung)
 // - Pemasangan aman (Promise.allSettled) agar satu file gagal tidak membatalkan instalasi SW
 // - Tidak pernah meng-cache API (/api/*), ping server eksternal, atau Firebase Auth/RTDB
-const CACHE_NAME = 'stecymaster-static-v27';
+const CACHE_NAME = 'stecymaster-static-v28';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

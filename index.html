@@ -94,11 +94,12 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
-  <link rel="modulepreload" href="app.js?v=43">
+  <link rel="modulepreload" href="app.js?v=44">
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="style.css?v=28">
+  <link rel="stylesheet" href="style.css?v=29">
+  <style>.has-auth-snap #btn-login-header{display:none!important;}</style>
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
 </head>
@@ -112,6 +113,9 @@
         document.body.classList.add('theme-' + theme);
         var metaTc = document.querySelector('meta[name="theme-color"]');
         if (metaTc) metaTc.setAttribute('content', theme === 'dark' ? '#1E2025' : '#F4F1EA');
+        if (localStorage.getItem('stecy_last_user_snapshot_v1')) {
+          document.documentElement.classList.add('has-auth-snap');
+        }
       } catch (e) {
         document.documentElement.setAttribute('data-theme', 'manga');
         document.body.classList.add('theme-manga');
@@ -700,6 +704,10 @@
           <button type="button" id="file-repick-btn" class="btn btn-primary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.triggerDirectFilePick('upload_file', this)" data-i18n="btn_repick">Pilih Ulang</button>
           <button type="button" id="file-retry-btn" class="btn btn-secondary hidden" style="width:auto; padding:4px 10px; font-size:11px;" onclick="window.retryLastUploadMedia('file')" data-i18n="try_again">Coba Lagi</button>
         </div>
+        <div id="add-link-detect-bar" class="link-detect-bar hidden">
+          <span id="add-link-detect-text" class="link-detect-badge"></span>
+          <button type="button" id="btn-test-add-link" class="btn btn-secondary btn-test-link-inline" onclick="window.testFormDownloadLink('add')" data-i18n="btn_test_link">Uji Link</button>
+        </div>
 
         <label class="form-label" style="display:flex; justify-content:space-between; align-items:center;">
           <span data-i18n="lbl_file_ext">Ekstensi File Asli*</span>
@@ -1049,7 +1057,7 @@
                 <span id="bulk-sticky-summary" class="bulk-sticky-summary">0 siap, 0 belum lengkap</span>
                 <div class="bulk-sticky-status-toggle" role="group" aria-label="Status Terbit">
                   <button type="button" id="bulk-status-approved" class="bulk-sticky-status-btn active" onclick="window.setBulkPublishTarget('approved')" data-i18n="bulk_pub_direct">Langsung publik</button>
-                  <button type="button" id="bulk-status-pending" class="bulk-sticky-status-btn" onclick="window.setBulkPublishTarget('pending')" data-i18n="bulk_pub_pending">Pending</button>
+                  <button type="button" id="bulk-status-pending" class="bulk-sticky-status-btn" onclick="window.setBulkPublishTarget('pending')" data-i18n="bulk_pub_pending">Menunggu</button>
                 </div>
               </div>
               <button type="button" id="btn-bulk-publish-all" class="btn btn-primary bulk-sticky-main-btn" disabled onclick="window.requestBulkPublishAll()" data-i18n="bulk_publish_all">Upload Semua &amp; Terbitkan</button>
@@ -1559,7 +1567,7 @@
     <ul class="sidebar-section">
       <li id="drawer-menu-admin" class="hidden" onclick="window.switchScreen('screen-admin'); window.closeAllDrawers();" style="color:var(--danger); font-weight:bold;">
         <svg class="icon icon-sm" viewBox="0 0 24 24" stroke="var(--danger)"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        <span data-i18n="nav_admin">Admin Panel</span>
+        <span data-i18n="nav_admin">Panel Admin</span>
       </li>
       
       <li id="drawer-menu-admin-toggle" class="hidden" onclick="window.toggleAdminMode()" style="justify-content: space-between;">
@@ -1826,6 +1834,10 @@
           </div>
           <input type="file" id="edit-file-doc" class="hidden" onchange="window.handleEditFileSelect(event, 'file')">
         </div>
+        <div id="edit-link-detect-bar" class="link-detect-bar compact hidden">
+          <span id="edit-link-detect-text" class="link-detect-badge"></span>
+          <button type="button" id="btn-test-edit-link" class="btn btn-secondary btn-test-link-inline" onclick="window.testFormDownloadLink('admin_edit')" data-i18n="btn_test_link">Uji Link</button>
+        </div>
         <div class="flex" style="gap:8px; align-items:flex-end;">
           <div style="flex:2; min-width:0;">
             <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" data-i18n="edit_file_name_lbl">Nama File Asli:</label>
@@ -1854,15 +1866,17 @@
       </div>
     </div>
 
-    <!-- DIALOG LINK DOWNLOAD BERMASALAH (HANYA UNTUK LINK HTTP/HTTPS, DENGAN OPSI TETAP UNDUH) -->
+    <!-- DIALOG LINK DOWNLOAD BERMASALAH (HANYA UNTUK LINK HTTP/HTTPS, DENGAN OPSI TETAP UNDUH & BUKA LINK ASLI) -->
     <div id="dialog-dead-link" class="dialog-box" style="max-width: 410px;">
-      <h3 class="text-danger font-bold" style="margin-bottom: 10px;" data-i18n="dead_link_title">Link Bermasalah</h3>
+      <h3 id="dialog-dead-link-title" class="text-danger font-bold" style="margin-bottom: 10px;" data-i18n="dead_link_title">Link Bermasalah</h3>
       <p id="dialog-dead-link-msg" style="color:var(--text-main); font-size:13.5px; margin-bottom:16px; line-height:1.5;">
-        Link download item ini sedang bermasalah. Admin sudah diberi tahu.
+        Link download item ini sedang bermasalah. Anda dapat membuka link asli atau melaporkannya ke Admin.
       </p>
       <input type="hidden" id="dialog-dead-link-item-id">
+      <input type="hidden" id="dialog-dead-link-raw-url">
       <div style="display:flex; flex-direction:column; gap:8px;">
         <button type="button" id="btn-dialog-dead-link-force" class="btn btn-primary" style="padding:10px; font-size:12.5px;" onclick="window.forceDownloadFromDeadLinkDialog()" data-i18n="btn_force_download">Tetap Unduh</button>
+        <button type="button" id="btn-dialog-dead-link-open-orig" class="btn btn-secondary" style="padding:10px; font-size:12.5px;" onclick="window.openOriginalLinkFromDialog()" data-i18n="btn_open_orig_link">Buka Link Asli</button>
         <div class="flex" style="gap:8px;">
           <button type="button" class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px;" onclick="window.closeDialog('dialog-dead-link')" data-i18n="btn_close">Tutup</button>
           <button type="button" id="btn-dialog-dead-link-report" class="btn btn-secondary" style="flex:1; padding:10px; font-size:12px; color:var(--danger); border-color:var(--danger);" onclick="window.reportDeadLinkFromDialog()" data-i18n="btn_report_dead">Laporkan Link Mati</button>
@@ -1884,6 +1898,10 @@
       </div>
       <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;" id="owner-edit-url-label">URL File Download Baru (Hosting Permanen)*:</label>
       <input type="url" id="owner-edit-file-url" class="input-field text-selectable" placeholder="https://mediafire.com/... atau files.catbox.moe/..." style="padding:10px; font-size:12px; margin-bottom:10px;" oninput="window.onEditFileUrlInput(this.value, 'owner_edit')">
+      <div id="owner-link-detect-bar" class="link-detect-bar compact hidden">
+        <span id="owner-link-detect-text" class="link-detect-badge"></span>
+        <button type="button" id="btn-test-owner-link" class="btn btn-secondary btn-test-link-inline" onclick="window.testFormDownloadLink('owner_edit')" data-i18n="btn_test_link">Uji Link</button>
+      </div>
 
       <div class="flex" style="gap:8px; margin-bottom:10px;">
         <div style="flex:2; min-width:0;">
@@ -2126,7 +2144,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=43"></script>
+  <script type="module" src="app.js?v=44"></script>
   <script>
     setTimeout(function () {
       var sp = document.getElementById('screen-splash');

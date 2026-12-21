@@ -1,6 +1,10 @@
 .git
 .wrangler
 api
+functions
+worker.js
+wrangler.jsonc
+wrangler.toml
 database.rules.json
 varcel.json
 vercel.json
