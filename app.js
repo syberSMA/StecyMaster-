@@ -6215,7 +6215,7 @@ window.loadMyContent = () => {
                 ? `<span class="link-status-badge dead">${t('Link bermasalah', 'Broken link')}</span>`
                 : (isStored ? `<span class="link-status-badge stored">${t('File tersimpan langsung', 'Directly stored file')}</span>` : '');
             const editLinkBtn = !isSrv
-                ? `<button type="button" class="btn btn-secondary" style="width:auto; min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="event.stopPropagation(); window.openOwnerEditLink('${item.id}', '${item.status}')">${isStored ? t('Edit File', 'Edit File') : t('Edit Link', 'Edit Link')}</button>`
+                ? `<button type="button" class="btn btn-secondary" style="width:auto; min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="event.stopPropagation(); window.openOwnerEditLink('${item.id}', '${item.status}')">${isStored ? t('Edit File', 'Edit File') : t('Edit Link', 'Edit Link')}</button>${item.status === 'Approved' ? `<button type="button" class="btn btn-secondary" style="width:auto;min-height:30px;padding:4px 9px;font-size:11px;" onclick="event.stopPropagation(); window.openCollabSheet('${item.id}')">Kolaborator</button>` : ''}`
                 : '';
             const myPerks = getUserActivePerks(allProfilesMap[currentUser.uid] || {}, currentUser.uid);
             const rawPins = allProfilesMap[currentUser.uid]?.pinnedItems;
@@ -6277,7 +6277,15 @@ function updateUnreadNotificationBadges(unreadCount) {
     }
 }
 
+function updateNavBadge() {
+    const btn = document.getElementById('nav-btn-profile');
+    if (!btn) return;
+    const n = latestNotificationsList.filter(x => !x.read).length + document.querySelectorAll('#collab-invites [data-pending]').length;
+    if (n) btn.dataset.badge = n > 9 ? '9+' : String(n); else delete btn.dataset.badge;
+}
+
 function renderNotificationsUI() {
+    updateNavBadge();
     const cont = document.getElementById('notif-list-profile');
     const markAllBtn = document.getElementById('btn-mark-all-notifs');
     let unreadCount = 0;
@@ -7104,7 +7112,7 @@ function buildCatalogStructureSignature(displayItems) {
         currentSearchQuery,
         currentLang,
         isAdmin && adminModeActive ? '1' : '0',
-        displayItems.map(i => `${i.id}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}`).join('|')
+        displayItems.map(i => `${i.id}:${i.collab?.uid || ''}${i.collab?.status || ''}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}`).join('|')
     ].join('::');
 }
 
@@ -7360,7 +7368,7 @@ async function fetchCategoryItemsOnDemand(category) {
     loadedCategoryQueries.add(cat);
     TopLoader.start();
     try {
-        const snap = await get(query(ref(db, 'items_public'), orderByChild('category'), equalTo(cat)));
+        const snap = await withTimeout(get(query(ref(db, 'items_public'), orderByChild('category'), equalTo(cat))), 8000, 'CAT_TIMEOUT');
         if (snap.exists()) {
             let added = 0;
             snap.forEach(c => {
@@ -7376,6 +7384,7 @@ async function fetchCategoryItemsOnDemand(category) {
             }
         }
     } catch (err) {
+        loadedCategoryQueries.delete(cat);
         console.warn('[categoryQuery]', cat, err);
     } finally {
         TopLoader.done();
@@ -7392,7 +7401,7 @@ async function fetchNextCatalogPageFromServer() {
             endBefore(oldestLoadedCreatedAt),
             limitToLast(ITEMS_PER_PAGE)
         );
-        const snap = await get(pageQ);
+        const snap = await withTimeout(get(pageQ), 8000, 'PAGE_TIMEOUT');
         let fetchedCount = 0;
         let newlyAdded = 0;
         if (snap.exists()) {
@@ -7458,6 +7467,19 @@ async function loadArticlesAndCoversOnce() {
     requestAnimationFrame(renderHomeNewsBanner);
 }
 
+function showCatalogError() {
+    const box = document.getElementById('public-items-container');
+    if (!box || dynamicItemsMap.size > 0) return;
+    lastCatalogStructureSig = '';
+    box.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:28px;"><p style="color:var(--text-muted);margin-bottom:12px;">Gagal memuat data. Periksa koneksi internet.</p><button type="button" class="btn" style="width:auto;" onclick="window.retryCatalog()">Coba Lagi</button></div>';
+}
+window.retryCatalog = () => {
+    clearTimeout(publicItemsRetryTimer);
+    publicItemsRetryStep = 0;
+    detachPublicItemsListeners();
+    attachPublicItemsListeners();
+};
+
 function attachPublicItemsListeners() {
     if (publicItemsUnsubscribers.length > 0) return;
 
@@ -7471,7 +7493,8 @@ function attachPublicItemsListeners() {
         detachPublicItemsListeners();
         setCatalogSyncIndicator(false);
         TopLoader.done();
-        const delays = [1500, 3000, 6000, 12000];
+        if (err && /permission/i.test(String(err.code || err.message)) || publicItemsRetryStep >= 3) { showCatalogError(); return; }
+        const delays = [1500, 3000, 6000];
         const delay = delays[Math.min(publicItemsRetryStep, delays.length - 1)];
         publicItemsRetryStep++;
         clearTimeout(publicItemsRetryTimer);
@@ -7505,6 +7528,7 @@ function attachPublicItemsListeners() {
         scheduleInitialBatchRebuild(true);
     }).catch((err) => {
         console.warn('[items_public initial page]', err);
+        showCatalogError();
     }).finally(() => {
         setCatalogSyncIndicator(false);
         TopLoader.done();
@@ -7579,7 +7603,7 @@ async function loadFullPublicCatalogFallback(showSpinner = false) {
     isFetchingFullPublicCatalog = true;
     if (showSpinner) TopLoader.start();
     try {
-        const snap = await get(ref(db, 'items_public'));
+        const snap = await withTimeout(get(ref(db, 'items_public')), 8000, 'FULL_TIMEOUT');
         let added = 0;
         if (snap.exists()) {
             snap.forEach(c => {
@@ -8017,9 +8041,10 @@ function syncServerPollingLifecycle() {
       document.querySelectorAll('.badge-status').forEach(el => {
         const tgt = el.getAttribute('data-target');
         const id = el.id.replace('status-', '');
-        if (tgt) fetchServerStatus(id, tgt, true);
+        const r = el.getBoundingClientRect();
+        if (tgt && r.bottom > 0 && r.top < window.innerHeight) fetchServerStatus(id, tgt, true);
       });
-    }, 30000);
+    }, 60000);
   }
 }
 // syncServerPollingLifecycle dipanggil dari dispatcher visibilitychange tunggal
@@ -8139,7 +8164,7 @@ window.openDetail = async (itemId) => {
     // Kartu Kreator (komponen bersama CreatorCard)
     const creatorSlot = document.getElementById('detail-creator-card-slot');
     if (creatorSlot) {
-        creatorSlot.innerHTML = renderCreatorCard(item.uid, item.username, item.createdAt);
+        creatorSlot.innerHTML = renderCreatorCard(item.uid, item.username, item.createdAt) + (item.collab?.status === 'accepted' ? '<p style="margin:8px 0 4px;font-size:12px;color:var(--text-muted);">Kolaborator</p>' + renderCreatorCard(item.collab.uid, '', null) : '');
     }
 
     const catEl = document.getElementById('detail-category');
@@ -8407,7 +8432,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
   const dlCountVal = Math.max(0, Math.floor(Number(item.downloadCount) || 0));
   const dlCountPillHTML = `<span class="dl-count-pill" data-dl-count-item-id="${item.id}"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>${formatCompactCount(dlCountVal)}</span></span>`;
   const autoPubTag = item.autoPublished ? `<span class="badge-autopub">Terbit otomatis</span>` : '';
-  const creatorChipHtml = renderCreatorChip(item.uid, item.username);
+  const creatorChipHtml = renderCollabChip(item) || renderCreatorChip(item.uid, item.username);
 
   if (isSemua) {
       const adminInlineHtml = (adminEditBtn || adminDeleteBtn)
@@ -8467,6 +8492,20 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
 
 let cachedFilteredItems = [];
 
+function setExtraStat(id, label, value) {
+  let el = document.getElementById(id);
+  if (!el) {
+      const grid = document.querySelector('#screen-profile .profile-stats-grid');
+      if (!grid) return;
+      const box = document.createElement('div');
+      box.className = 'stat-box';
+      box.innerHTML = `<div class="val" id="${id}"></div><div class="lbl">${label}</div>`;
+      grid.append(box);
+      el = box.firstChild;
+  }
+  el.textContent = String(value);
+}
+
 function updateMyProfileStats() {
   if (!currentUser) return;
   let totalMyUploads = 0;
@@ -8484,6 +8523,9 @@ function updateMyProfileStats() {
   const statDlEl = document.getElementById('stat-download');
   if (statUpEl) statUpEl.innerText = String(totalMyUploads);
   if (statDlEl) statDlEl.innerText = formatCompactCount(totalMyDownloads);
+  const mine = globalAllItems.filter(it => it.uid === currentUser.uid);
+  setExtraStat('stat-approved', 'Disetujui', Number(allProfilesMap[currentUser.uid]?.approvedCount) || 0);
+  setExtraStat('stat-stars', 'Bintang', formatCompactCount(mine.reduce((n, it) => n + (Number(it.stars) || 0), 0)));
 }
 
 window.loadMoreCatalogItems = async () => {
@@ -8583,7 +8625,7 @@ function renderItemsToUI(forceFullRender = false) {
       currentSearchQuery,
       currentLang,
       isAdmin && adminModeActive ? '1' : '0',
-      displayItems.map(i => `${i.id}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}`).join('|')
+      displayItems.map(i => `${i.id}:${i.collab?.uid || ''}${i.collab?.status || ''}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}`).join('|')
   ].join('::');
 
   if (!forceFullRender && structSig === lastCatalogStructureSig && container.children.length > 0) {
@@ -15116,3 +15158,196 @@ if (document.readyState === 'loading') {
 } else {
     bootstrapAuthAndApp();
 }
+
+// SEGARKAN WEBSITE (config/cacheVersion)
+const CACHE_VER_KEY = 'stecy_cache_version';
+let remoteCacheInfo = null;
+onValue(ref(db, 'config/cacheVersion'), async (snap) => {
+    const v = Number(snap.val()) || 0;
+    remoteCacheInfo = v;
+    const label = document.getElementById('refresh-site-last');
+    if (label) label.textContent = v ? 'Terakhir disegarkan: ' + new Date(v).toLocaleString('id-ID') : 'Belum pernah disegarkan';
+    try {
+        const old = localStorage.getItem(CACHE_VER_KEY);
+        if (old !== null && Number(old) === v) return;
+        if (old === null || !v) { localStorage.setItem(CACHE_VER_KEY, String(v)); return; } // pengunjung baru tidak perlu muat ulang
+        localStorage.setItem(CACHE_VER_KEY, String(v));
+        if (localStorage.getItem(CACHE_VER_KEY) !== String(v)) return; // cegah muat ulang berulang
+        [CATALOG_CACHE_KEY, APP_CONFIG_CACHE_KEY, SERVER_CACHE_KEY, 'stecy_article_covers'].forEach(k => localStorage.removeItem(k));
+    } catch { return; }
+    window.showToast('Memperbarui aplikasi...', 'info');
+    try {
+        if (window.caches) await Promise.all((await caches.keys()).map(k => caches.delete(k)));
+        const reg = await navigator.serviceWorker?.getRegistration();
+        if (reg) await withTimeout(reg.update(), 4000);
+    } catch {}
+    setTimeout(() => location.reload(), 800);
+}, () => {});
+
+window.askRefreshSite = () => {
+    const btn = document.getElementById('btn-refresh-site');
+    if (!isAdmin || !btn) return;
+    if (Date.now() - (remoteCacheInfo || 0) < 600000) return window.showToast('Tunggu 10 menit sebelum menyegarkan lagi.', 'info');
+    // konfirmasi dua ketukan, tanpa popup bawaan
+    if (btn.dataset.armed !== '1') {
+        btn.dataset.armed = '1';
+        btn.textContent = 'Ketuk lagi untuk konfirmasi';
+        setTimeout(() => { btn.dataset.armed = ''; btn.textContent = 'Segarkan untuk Semua Pengguna'; }, 4000);
+        return;
+    }
+    btn.dataset.armed = '';
+    btn.disabled = true;
+    const now = Date.now();
+    update(ref(db), {
+        'config/cacheVersion': now,
+        [`auditLogs/${push(ref(db, 'auditLogs')).key}`]: { action: 'refresh_site', adminUid: currentUser.uid, at: now }
+    }).catch(() => window.showToast('Gagal menyegarkan website.', 'error'))
+      .finally(() => { btn.disabled = false; btn.textContent = 'Segarkan untuk Semua Pengguna'; });
+};
+
+// KOLABORASI ITEM
+import { orderByKey, startAt, limitToFirst } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+
+function renderCollabChip(item) {
+    const c = item.collab;
+    if (!c || c.status !== 'accepted') return '';
+    if (!allProfilesMap[c.uid]) ensureCreatorProfileLoaded(c.uid);
+    const a = resolveCreatorInfo(item.uid, item.username), b = resolveCreatorInfo(c.uid, '');
+    const img = (src, extra) => `<img src="${src}" alt="" class="creator-chip-avatar" style="width:24px;height:24px;border-radius:50%;border:2px solid var(--bg-surface);${extra}">`;
+    return `<div class="creator-chip">${img(a.avatar, '')}${img(b.avatar, 'margin-left:-14px;')}<span class="creator-chip-name">${escapeHtml(a.name)} dan ${escapeHtml(b.name)}</span></div>`;
+}
+
+const sayFail = () => window.showToast('Gagal menyimpan kolaborasi.', 'error');
+
+window.openCollabSheet = (itemId) => {
+    const item = globalAllItems.find(i => String(i.id) === String(itemId));
+    if (!item || !currentUser) return;
+    const c = item.collab;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;';
+    box.innerHTML = '<div style="background:var(--bg-surface);color:var(--text-main);width:100%;max-width:480px;padding:16px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:10px;"><b>Kolaborator</b><div data-body style="display:flex;flex-direction:column;gap:8px;"></div><button type="button" class="btn btn-secondary" data-close>Tutup</button></div>';
+    const body = box.querySelector('[data-body]');
+    const close = () => box.remove();
+    box.querySelector('[data-close]').onclick = close;
+    const button = (text, fn) => {
+        const el = document.createElement('button');
+        el.type = 'button'; el.className = 'btn'; el.textContent = text; el.onclick = fn;
+        return el;
+    };
+    if (c && c.status !== 'declined') {
+        const name = resolveCreatorInfo(c.uid, 'pengguna').name;
+        body.append((c.status === 'pending' ? 'Menunggu persetujuan ' : 'Kolaborasi dengan ') + name);
+        body.append(button(c.status === 'pending' ? 'Batalkan Undangan' : 'Keluarkan Kolaborator', () =>
+            update(ref(db), { [`items_public/${item.id}/collab`]: null, [`collabInvites/${c.uid}/${item.id}`]: null })
+                .then(() => { delete item.collab; close(); }).catch(sayFail)));
+    } else {
+        const input = document.createElement('input');
+        input.className = 'form-control'; input.placeholder = 'Cari username';
+        const list = document.createElement('div');
+        let timer;
+        input.oninput = () => {
+            clearTimeout(timer);
+            timer = setTimeout(async () => {
+                const q = toUsernameDbKey(input.value);
+                list.textContent = '';
+                if (q.length < 2) return;
+                try {
+                    const snap = await withTimeout(get(query(ref(db, 'usernames'), orderByKey(), startAt(q), endAt(q + '\uf8ff'), limitToFirst(6))), 8000);
+                    snap.forEach(s => {
+                        const uid = s.val(), uname = s.key.replace(/__dot__/g, '.');
+                        if (uid === currentUser.uid) return;
+                        list.append(button(uname, () => {
+                            const at = Date.now();
+                            if (c?.status === 'declined' && c.uid === uid && at - (Number(c.respondedAt) || 0) < 86400000) return window.showToast('Tunggu 24 jam sebelum mengundang pengguna ini lagi.', 'info');
+                            update(ref(db), {
+                                [`items_public/${item.id}/collab`]: { uid, status: 'pending', invitedAt: at },
+                                [`collabInvites/${uid}/${item.id}`]: { ownerUid: currentUser.uid, title: String(item.title || '').slice(0, 200), status: 'pending', at }
+                            }).then(() => { item.collab = { uid, status: 'pending', invitedAt: at }; close(); window.showToast('Undangan dikirim.', 'info'); }).catch(sayFail);
+                        }));
+                    });
+                    if (!list.children.length) list.textContent = 'Pengguna tidak ditemukan.';
+                } catch { list.textContent = 'Gagal mencari. Ketik ulang untuk mencoba lagi.'; }
+            }, 350);
+        };
+        body.append(input, list);
+    }
+    document.body.append(box);
+};
+
+let collabRef = null;
+onAuthStateChanged(getAuth(), (user) => {
+    if (collabRef) off(collabRef);
+    collabRef = null;
+    document.getElementById('collab-invites')?.remove();
+    const anchor = document.getElementById('notif-list-profile');
+    if (!user || !anchor) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'collab-invites';
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-bottom:10px;';
+    anchor.before(wrap);
+    collabRef = query(ref(db, `collabInvites/${user.uid}`), limitToLast(20));
+    onValue(collabRef, (snap) => {
+        wrap.textContent = '';
+        snap.forEach(s => {
+            const v = s.val(), id = s.key;
+            if (v.status === 'declined') return;
+            const card = document.createElement('div');
+            card.className = 'notif-card';
+            if (v.status === 'pending') card.dataset.pending = '1';
+            card.append((v.status === 'pending' ? 'Undangan Kolaborasi: ' : 'Kolaborasi Saya: ') + v.title);
+            const act = (text, status) => {
+                const el = document.createElement('button');
+                el.type = 'button'; el.className = 'btn btn-secondary'; el.textContent = text; el.style.marginTop = '8px';
+                el.onclick = () => {
+                    if (!status && el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'Ketuk lagi untuk keluar'; return; }
+                    const patch = status
+                        ? { [`items_public/${id}/collab/status`]: status, [`items_public/${id}/collab/respondedAt`]: Date.now(), [`collabInvites/${user.uid}/${id}/status`]: status }
+                        : { [`items_public/${id}/collab`]: null, [`collabInvites/${user.uid}/${id}`]: null };
+                    el.disabled = true;
+                    update(ref(db), patch).catch(() => { el.disabled = false; sayFail(); });
+                };
+                card.append(el);
+            };
+            if (v.status === 'pending') { act('Terima', 'accepted'); act('Tolak', 'declined'); }
+            else act('Keluar dari Kolaborasi');
+            wrap.append(card);
+        });
+        updateNavBadge();
+    }, (err) => console.warn('[collab]', err));
+});
+
+// NAVIGASI: sembunyi saat keyboard terbuka atau gulir ke bawah
+let lastNavY = 0, kbOpen = false;
+const navHide = (hide) => document.getElementById('main-bottom-nav')?.classList.toggle('nav-away', hide);
+window.addEventListener('scroll', () => {
+    const y = window.scrollY;
+    if (Math.abs(y - lastNavY) < 12) return;
+    navHide(kbOpen || (y > lastNavY && y > 80));
+    lastNavY = y;
+}, { passive: true });
+window.visualViewport?.addEventListener('resize', () => {
+    kbOpen = window.innerHeight - window.visualViewport.height > 150;
+    navHide(kbOpen);
+});
+
+// PENANGKAP ERROR GLOBAL
+let lastErrorToast = 0;
+function friendlyError() {
+    if (Date.now() - lastErrorToast < 10000) return;
+    lastErrorToast = Date.now();
+    window.showToast?.('Terjadi kendala. Periksa koneksi lalu coba lagi.', 'error');
+}
+window.addEventListener('unhandledrejection', friendlyError);
+window.addEventListener('error', (e) => { if (e.error) friendlyError(); });
+window.addEventListener('offline', () => window.showToast?.('Koneksi terputus.', 'error'));
+window.addEventListener('online', () => window.showToast?.('Koneksi tersambung kembali.', 'info'));
+
+// SIMPAN DAN PULIHKAN POSISI GULIR ANTARHALAMAN UTAMA
+const screenScroll = {};
+const baseSwitchScreen = window.switchScreen;
+window.switchScreen = (id) => {
+    screenScroll[activeScreenId] = window.scrollY;
+    const result = baseSwitchScreen(id);
+    if (['screen-home', 'screen-profile'].includes(id)) requestAnimationFrame(() => window.scrollTo(0, screenScroll[id] || 0));
+    return result;
+};

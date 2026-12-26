@@ -3,7 +3,7 @@
 // - Network-First (timeout 2.5 detik) untuk HTML, JS, dan CSS agar update GitHub/Cloudflare LANGSUNG tampil tanpa terjebak cache lama!
 // - Cache-First hanya untuk ikon/gambar statis
 // - Tidak pernah meng-cache /api/*, ping server, atau Firebase Auth/RTDB
-const CACHE_NAME = 'stecymaster-static-v29';
+const CACHE_NAME = 'stecymaster-static-v30';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -84,16 +84,19 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('.css');
 
   if (isAppCode) {
+    // Batas waktu hanya dipakai bila ada cadangan cache
     event.respondWith(
-      fetchWithTimeout(req, 2500)
-        .then((res) => {
+      caches.match(req).then((cached) => {
+        const save = (res) => {
           if (res && res.ok) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
           }
           return res;
-        })
-        .catch(() => caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('/index.html') : undefined)))
+        };
+        if (cached) return fetchWithTimeout(req, 2500).then(save).catch(() => cached);
+        return fetch(req).then(save);
+      })
     );
     return;
   }

@@ -92,6 +92,7 @@
   <link rel="preconnect" href="https://files.catbox.moe">
   <link rel="preconnect" href="https://flagcdn.com">
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://stetecymasterfire-default-rtdb.asia-southeast1.firebasedatabase.app">
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
   <link rel="modulepreload" href="app.js?v=45">
@@ -1146,6 +1147,14 @@
 
         <!-- 6. TAB PENGATURAN (DIAGNOSA, CADANGAN, PERBAIKAN DATA, PENGUMUMAN, BADGE, IZIN, LOG) -->
         <section id="admin-panel-pengaturan" class="admin-panel-section hidden">
+          <div class="admin-section-card" style="margin-bottom:14px;">
+            <div class="admin-card-head">
+              <h3 class="admin-card-title">Segarkan Website</h3>
+              <p class="admin-card-desc">Membersihkan cache aplikasi semua pengguna. Item, akun, dan sesi login tidak dihapus.</p>
+              <p class="admin-card-desc" id="refresh-site-last">Belum pernah disegarkan</p>
+            </div>
+            <button type="button" class="btn" id="btn-refresh-site" onclick="window.askRefreshSite()">Segarkan untuk Semua Pengguna</button>
+          </div>
           <!-- Kartu 0A: Diagnosa Data Item (Baca-Saja) -->
           <div class="admin-section-card" style="margin-bottom:14px;">
             <div class="admin-card-head">
