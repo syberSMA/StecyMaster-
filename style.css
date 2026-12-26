@@ -7983,48 +7983,37 @@ body.theme-dark .dead-link-banner.expired-notice {
   white-space: nowrap;
 }
 
-/* Navigasi melayang kaca */
-#main-bottom-nav.bottom-nav {
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  width: calc(100% - 24px); max-width: 480px;
-  height: var(--bottom-nav-h, 64px) !important;
-  padding-top: 0; padding-bottom: 0;
-  border: 1px solid rgba(255,255,255,.16); border-radius: 999px;
-  box-shadow: 0 8px 24px rgba(0,0,0,.28);
-  overflow: hidden;
-}
-body.theme-manga #main-bottom-nav.bottom-nav { background: rgba(248,240,220,.96) !important; border: 2px solid #1b1b1b; }
-body.theme-dark #main-bottom-nav.bottom-nav { background: rgba(22,24,30,.96) !important; }
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  #main-bottom-nav.bottom-nav { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-  body.theme-manga #main-bottom-nav.bottom-nav { background: rgba(248,240,220,.78) !important; }
-  body.theme-dark #main-bottom-nav.bottom-nav { background: rgba(22,24,30,.72) !important; }
-}
-@media (prefers-reduced-transparency: reduce) {
-  #main-bottom-nav.bottom-nav { -webkit-backdrop-filter: none; backdrop-filter: none; }
-  body.theme-manga #main-bottom-nav.bottom-nav { background: #f8f0dc !important; }
-  body.theme-dark #main-bottom-nav.bottom-nav { background: #16181e !important; }
-}
-#main-bottom-nav .bottom-nav-slider { transition: transform .25s cubic-bezier(.22,1,.36,1), opacity .25s; }
-body { padding-bottom: env(safe-area-inset-bottom, 0px); }
-@media (prefers-reduced-motion: reduce) { #main-bottom-nav .bottom-nav-slider { transition: none; } }
-
-/* Transisi halaman dan sembunyi navigasi */
-.screen:not(.hidden) { animation: screen-in .22s ease-out; }
+/* Navigasi melayang */
+.screen:not(.hidden) { animation: screen-in .2s ease-out; }
 @keyframes screen-in { from { opacity: 0; } to { opacity: 1; } }
-#main-bottom-nav { transition: translate .25s ease, opacity .25s ease; }
-#main-bottom-nav.nav-away { translate: 0 160%; opacity: 0; pointer-events: none; }
-#main-bottom-nav .nav-item { min-height: 48px; }
-#main-bottom-nav .nav-item.active .icon { scale: 1.12; }
-@media (prefers-reduced-motion: reduce) { .screen:not(.hidden) { animation: none; } #main-bottom-nav { transition: none; } }
-
-/* Tata letak Profil */
-#screen-profile .profile-left-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-#screen-profile .profile-left-col > * { margin-top: 0 !important; margin-bottom: 0 !important; }
-#screen-profile .profile-info-new { min-width: 0; overflow-wrap: anywhere; }
-#screen-profile .profile-stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-#screen-profile .profile-menu-list { display: flex; flex-direction: row; gap: 8px; overflow-x: auto; scrollbar-width: none; }
-#screen-profile .profile-menu-list > * { flex: 0 0 auto; width: auto; min-height: 48px; margin: 0; white-space: nowrap; }
+body #main-bottom-nav.bottom-nav {
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+  width: calc(100% - 32px) !important; max-width: 440px !important;
+  height: 64px !important; padding: 6px !important; gap: 0 !important;
+  display: flex; border-radius: 999px !important; overflow: hidden;
+  background: rgba(22,24,30,.88) !important; border: 1px solid rgba(255,255,255,.14) !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,.3) !important;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+body.theme-manga #main-bottom-nav.bottom-nav { background: rgba(255,250,238,.9) !important; border: 2px solid #111 !important; }
+body #main-bottom-nav.bottom-nav.hidden, body #main-bottom-nav.bottom-nav.nav-away { display: none !important; }
+body #main-bottom-nav .bottom-nav-slider {
+  position: absolute !important; top: 6px !important; bottom: 6px !important; left: 6px !important;
+  width: calc((100% - 12px) / 3) !important; height: auto !important; max-height: none !important; margin: 0 !important;
+  border: 0 !important; border-radius: 999px !important; box-shadow: none !important;
+  background: rgba(255,140,0,.22) !important;
+  transition: transform .25s cubic-bezier(.22,1,.36,1), opacity .25s;
+}
+body.theme-manga #main-bottom-nav .bottom-nav-slider { background: #ff8c00 !important; }
+body #main-bottom-nav .nav-item {
+  flex: 1 1 0 !important; min-width: 0; height: 100% !important; margin: 0 !important; padding: 0 !important;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: transparent !important; border: 0 !important; box-shadow: none !important; border-radius: 999px !important;
+  position: relative; z-index: 1;
+}
+body #main-bottom-nav .nav-item::before { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .screen:not(.hidden) { animation: none; } body #main-bottom-nav .bottom-nav-slider { transition: none; } }
 
 #nav-btn-profile { position: relative; }
 #nav-btn-profile[data-badge]::after { content: attr(data-badge); position: absolute; top: 4px; right: 22%; min-width: 18px; height: 18px; border-radius: 9px; background: var(--danger); color: #fff; font: 700 11px/18px sans-serif; text-align: center; }
+#nav-btn-profile[data-badge] .nav-notif-dot { display: none; }

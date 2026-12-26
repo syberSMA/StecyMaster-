@@ -8492,20 +8492,6 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
 
 let cachedFilteredItems = [];
 
-function setExtraStat(id, label, value) {
-  let el = document.getElementById(id);
-  if (!el) {
-      const grid = document.querySelector('#screen-profile .profile-stats-grid');
-      if (!grid) return;
-      const box = document.createElement('div');
-      box.className = 'stat-box';
-      box.innerHTML = `<div class="val" id="${id}"></div><div class="lbl">${label}</div>`;
-      grid.append(box);
-      el = box.firstChild;
-  }
-  el.textContent = String(value);
-}
-
 function updateMyProfileStats() {
   if (!currentUser) return;
   let totalMyUploads = 0;
@@ -8523,9 +8509,11 @@ function updateMyProfileStats() {
   const statDlEl = document.getElementById('stat-download');
   if (statUpEl) statUpEl.innerText = String(totalMyUploads);
   if (statDlEl) statDlEl.innerText = formatCompactCount(totalMyDownloads);
-  const mine = globalAllItems.filter(it => it.uid === currentUser.uid);
-  setExtraStat('stat-approved', 'Disetujui', Number(allProfilesMap[currentUser.uid]?.approvedCount) || 0);
-  setExtraStat('stat-stars', 'Bintang', formatCompactCount(mine.reduce((n, it) => n + (Number(it.stars) || 0), 0)));
+  const contentList = document.getElementById('my-content-list');
+  if (contentList && totalMyUploads > 0 && !contentList.querySelector('button') && contentList.dataset.reloaded !== String(totalMyUploads)) {
+      contentList.dataset.reloaded = String(totalMyUploads);
+      window.loadMyContent();
+  }
 }
 
 window.loadMoreCatalogItems = async () => {
@@ -15217,6 +15205,24 @@ function renderCollabChip(item) {
     return `<div class="creator-chip">${img(a.avatar, '')}${img(b.avatar, 'margin-left:-14px;')}<span class="creator-chip-name">${escapeHtml(a.name)} dan ${escapeHtml(b.name)}</span></div>`;
 }
 
+async function collabPerson(el, uid, text) {
+    if (!el.querySelector('img')) {
+        el.textContent = '';
+        el.style.display = 'flex'; el.style.alignItems = 'center'; el.style.gap = '10px';
+        const img = document.createElement('img');
+        img.alt = ''; img.src = resolveCreatorInfo(uid, text).avatar;
+        img.style.cssText = 'width:36px;height:36px;border-radius:50%;object-fit:cover;flex:0 0 36px;';
+        el.append(img, document.createTextNode(text));
+    }
+    if (allProfilesMap[uid]) return;
+    try {
+        const snap = await withTimeout(get(ref(db, `profiles/${uid}`)), 8000);
+        if (!snap.exists()) return;
+        allProfilesMap[uid] = snap.val();
+        el.querySelector('img').src = resolveCreatorInfo(uid, text).avatar;
+    } catch {}
+}
+
 const sayFail = () => window.showToast('Gagal menyimpan kolaborasi.', 'error');
 
 window.openCollabSheet = (itemId) => {
@@ -15236,7 +15242,9 @@ window.openCollabSheet = (itemId) => {
     };
     if (c && c.status !== 'declined') {
         const name = resolveCreatorInfo(c.uid, 'pengguna').name;
-        body.append((c.status === 'pending' ? 'Menunggu persetujuan ' : 'Kolaborasi dengan ') + name);
+        const row = document.createElement('div');
+        body.append(row);
+        collabPerson(row, c.uid, (c.status === 'pending' ? 'Menunggu persetujuan ' : 'Kolaborasi dengan ') + name);
         body.append(button(c.status === 'pending' ? 'Batalkan Undangan' : 'Keluarkan Kolaborator', () =>
             update(ref(db), { [`items_public/${item.id}/collab`]: null, [`collabInvites/${c.uid}/${item.id}`]: null })
                 .then(() => { delete item.collab; close(); }).catch(sayFail)));
@@ -15244,6 +15252,7 @@ window.openCollabSheet = (itemId) => {
         const input = document.createElement('input');
         input.className = 'form-control'; input.placeholder = 'Cari username';
         const list = document.createElement('div');
+        list.style.cssText = 'display:flex;flex-direction:column;gap:8px;max-height:40vh;overflow-y:auto;';
         let timer;
         input.oninput = () => {
             clearTimeout(timer);
@@ -15256,14 +15265,16 @@ window.openCollabSheet = (itemId) => {
                     snap.forEach(s => {
                         const uid = s.val(), uname = s.key.replace(/__dot__/g, '.');
                         if (uid === currentUser.uid) return;
-                        list.append(button(uname, () => {
+                        const choice = button(uname, () => {
                             const at = Date.now();
                             if (c?.status === 'declined' && c.uid === uid && at - (Number(c.respondedAt) || 0) < 86400000) return window.showToast('Tunggu 24 jam sebelum mengundang pengguna ini lagi.', 'info');
                             update(ref(db), {
                                 [`items_public/${item.id}/collab`]: { uid, status: 'pending', invitedAt: at },
                                 [`collabInvites/${uid}/${item.id}`]: { ownerUid: currentUser.uid, title: String(item.title || '').slice(0, 200), status: 'pending', at }
                             }).then(() => { item.collab = { uid, status: 'pending', invitedAt: at }; close(); window.showToast('Undangan dikirim.', 'info'); }).catch(sayFail);
-                        }));
+                        });
+                        list.append(choice);
+                        collabPerson(choice, uid, uname);
                     });
                     if (!list.children.length) list.textContent = 'Pengguna tidak ditemukan.';
                 } catch { list.textContent = 'Gagal mencari. Ketik ulang untuk mencoba lagi.'; }
@@ -15294,7 +15305,9 @@ onAuthStateChanged(getAuth(), (user) => {
             const card = document.createElement('div');
             card.className = 'notif-card';
             if (v.status === 'pending') card.dataset.pending = '1';
-            card.append((v.status === 'pending' ? 'Undangan Kolaborasi: ' : 'Kolaborasi Saya: ') + v.title);
+            const who = document.createElement('div');
+            card.append(who);
+            collabPerson(who, v.ownerUid, (v.status === 'pending' ? 'Undangan Kolaborasi: ' : 'Kolaborasi Saya: ') + v.title);
             const act = (text, status) => {
                 const el = document.createElement('button');
                 el.type = 'button'; el.className = 'btn btn-secondary'; el.textContent = text; el.style.marginTop = '8px';
@@ -15314,20 +15327,6 @@ onAuthStateChanged(getAuth(), (user) => {
         });
         updateNavBadge();
     }, (err) => console.warn('[collab]', err));
-});
-
-// NAVIGASI: sembunyi saat keyboard terbuka atau gulir ke bawah
-let lastNavY = 0, kbOpen = false;
-const navHide = (hide) => document.getElementById('main-bottom-nav')?.classList.toggle('nav-away', hide);
-window.addEventListener('scroll', () => {
-    const y = window.scrollY;
-    if (Math.abs(y - lastNavY) < 12) return;
-    navHide(kbOpen || (y > lastNavY && y > 80));
-    lastNavY = y;
-}, { passive: true });
-window.visualViewport?.addEventListener('resize', () => {
-    kbOpen = window.innerHeight - window.visualViewport.height > 150;
-    navHide(kbOpen);
 });
 
 // PENANGKAP ERROR GLOBAL
@@ -15351,3 +15350,12 @@ window.switchScreen = (id) => {
     if (['screen-home', 'screen-profile'].includes(id)) requestAnimationFrame(() => window.scrollTo(0, screenScroll[id] || 0));
     return result;
 };
+
+// Navigasi hanya disembunyikan selama keyboard dipakai untuk mengetik
+const syncNavKeyboard = () => {
+    const typing = document.activeElement?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea');
+    const open = !!window.visualViewport && window.innerHeight - window.visualViewport.height > 150;
+    document.getElementById('main-bottom-nav')?.classList.toggle('nav-away', !!typing && open);
+};
+window.visualViewport?.addEventListener('resize', syncNavKeyboard);
+document.addEventListener('focusout', () => setTimeout(syncNavKeyboard, 100));
