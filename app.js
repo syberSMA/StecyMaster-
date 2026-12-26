@@ -1121,7 +1121,8 @@ let feedbackImageBase64 = null;
 // TEMA MANGA (DEFAULT) & GELAP (Mode Warna)
 // ==========================================
 const _savedThemePref = localStorage.getItem('theme');
-let currentTheme = (_savedThemePref === 'dark') ? 'dark' : 'manga';
+let currentTheme = 'manga';
+const BADGE_EVENT_END = 1799683199000;
 
 window.applyTheme = () => {
     const activeTheme = (currentTheme === 'dark') ? 'dark' : 'manga';
@@ -1183,7 +1184,7 @@ function hideSplashScreen() {
 // Splash diatur oleh bootstrapAuthAndApp()
 
 window.setTheme = (mode) => {
-    currentTheme = (mode === 'dark') ? 'dark' : 'manga';
+    currentTheme = 'manga';
     localStorage.setItem('theme', currentTheme);
     window.applyTheme();
 };
@@ -3775,7 +3776,7 @@ function renderCreatorCard(uid, fallbackName, uploadedAt) {
         ? `<div class="creator-card-meta-line"><span>${escapeHtml(line2Text)}</span></div>`
         : '';
 
-    return `<div class="creator-card">
+    return `<div class="creator-card" data-creator-uid="${escapeHtml(String(uid || ''))}">
         <img src="${info.avatar}" alt="" class="creator-card-avatar" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER">
         <div class="creator-card-body">
             <div class="creator-card-top">
@@ -3857,6 +3858,8 @@ function renderCreatorJourneyAndCollection(pData) {
 
     const nextTier = tiers.find(t => !t.claimed) || tiers[tiers.length - 1];
     const allClaimed = tiers.every(t => t.claimed);
+    const eventClosed = Date.now() > BADGE_EVENT_END;
+    if (eventClosed) tiers.forEach(x => { x.claimable = false; });
     const claimableTier = tiers.find(t => t.claimable);
     const pct = allClaimed ? 100 : Math.min(100, Math.round((approvedCount / nextTier.req) * 100));
 
@@ -3868,6 +3871,7 @@ function renderCreatorJourneyAndCollection(pData) {
         caption.textContent = allClaimed
             ? `Semua tingkat terbuka (${approvedCount} item disetujui)`
             : `${approvedCount}/${nextTier.req} item disetujui menuju ${nextTier.label}`;
+        caption.textContent = eventClosed ? 'Event berakhir. Badge yang sudah diklaim tetap aman.' : `${caption.textContent}. Berakhir 11 Januari 2027`;
     }
     if (quickClaimBtn) {
         if (claimableTier) {
@@ -3904,6 +3908,7 @@ let isClaimingBadge = false;
 window.claimTierBadge = async (tierId) => {
     if (!currentUser || isClaimingBadge) return;
     if (!['tier1', 'tier2', 'tier3'].includes(tierId)) return;
+    if (Date.now() > BADGE_EVENT_END) return window.showToast('Event sudah berakhir.', 'info');
     isClaimingBadge = true;
     const qBtn = document.getElementById('btn-badge-quick-claim');
     setButtonLoading(qBtn, true, 'Mengklaim...');
@@ -6819,6 +6824,11 @@ function getVisibleItems(activeCategory = currentCategoryFilter, queryStr = curr
     }
 
     items.sort((a, b) => {
+        if (window.sortMode) {
+            const k = window.sortMode === 'stars' ? 'stars' : 'downloadCount';
+            const diff = (Number(b[k]) || 0) - (Number(a[k]) || 0);
+            if (diff) return diff;
+        }
         const tb = getEffectiveItemTimestamp(b);
         const ta = getEffectiveItemTimestamp(a);
         if (tb !== ta) return tb - ta;
@@ -15359,3 +15369,160 @@ const syncNavKeyboard = () => {
 };
 window.visualViewport?.addEventListener('resize', syncNavKeyboard);
 document.addEventListener('focusout', () => setTimeout(syncNavKeyboard, 100));
+
+// FILTER URUTAN
+window.sortMode = '';
+(() => {
+    const grid = document.getElementById('public-items-container');
+    if (!grid) return;
+    const bar = document.createElement('div');
+    bar.className = 'sort-bar';
+    [['', 'Terbaru'], ['stars', 'Terpopuler'], ['downloads', 'Paling Diunduh']].forEach(([mode, label]) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'sort-chip' + (mode ? '' : ' active'); b.textContent = label;
+        b.onclick = async () => {
+            window.sortMode = mode;
+            bar.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+            if (mode) await loadFullPublicCatalogFallback();
+            lastCatalogStructureSig = '';
+            renderItemsToUI(true);
+        };
+        bar.append(b);
+    });
+    grid.before(bar);
+})();
+
+function makeOverlay(title) {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99998;background:var(--bg-surface);color:var(--text-main);overflow-y:auto;padding:16px;';
+    const inner = document.createElement('div');
+    inner.style.cssText = 'max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:12px;';
+    const close = document.createElement('button');
+    close.type = 'button'; close.className = 'btn btn-secondary'; close.textContent = 'Kembali';
+    close.onclick = () => box.remove();
+    const h = document.createElement('h3'); h.textContent = title;
+    inner.append(close, h); box.append(inner); document.body.append(box);
+    return { box, inner };
+}
+const makeBtn = (text, fn, cls = 'btn') => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = cls; b.textContent = text; b.onclick = fn;
+    return b;
+};
+const YT_RE = /^https:\/\/(www\.|m\.)?youtube\.com\/(@[A-Za-z0-9_.-]+|channel\/[A-Za-z0-9_-]+|c\/[A-Za-z0-9_.-]+|user\/[A-Za-z0-9_.-]+)\/?$/;
+
+// PROFIL PUBLIK DAN PENGIKUT
+window.openPublicProfile = async (uid) => {
+    const { box, inner } = makeOverlay('Profil Kreator');
+    const status = document.createElement('p'); status.textContent = 'Memuat...'; inner.append(status);
+    try {
+        const [p, f, items] = await withTimeout(Promise.all([
+            get(ref(db, `profiles/${uid}`)), get(ref(db, `follows/${uid}`)),
+            get(query(ref(db, 'items_public'), orderByChild('uid'), equalTo(uid)))
+        ]), 8000);
+        const profile = p.val() || {};
+        allProfilesMap[uid] = profile;
+        const info = resolveCreatorInfo(uid, profile.username);
+        status.remove();
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;gap:12px;align-items:center;';
+        head.innerHTML = `<img src="${info.avatar}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;border:2px solid #111;"><div><b>${escapeHtml(info.name)}</b><div data-count></div><div>${escapeHtml(profile.bio || '')}</div></div>`;
+        inner.append(head);
+        let count = f.exists() ? Object.keys(f.val()).length : 0;
+        let following = !!(currentUser && f.val()?.[currentUser.uid]);
+        const countEl = head.querySelector('[data-count]');
+        const follow = makeBtn('', async () => {
+            if (!currentUser) return window.showToast('Masuk dulu untuk mengikuti.', 'info');
+            follow.disabled = true;
+            try {
+                await set(ref(db, `follows/${uid}/${currentUser.uid}`), following ? null : true);
+                following = !following; count += following ? 1 : -1; paint();
+            } catch { window.showToast('Gagal menyimpan.', 'error'); }
+            follow.disabled = false;
+        }, 'btn btn-primary');
+        const paint = () => { countEl.textContent = `${count} pengikut`; follow.textContent = following ? 'Mengikuti' : 'Ikuti'; };
+        paint();
+        if (currentUser?.uid !== uid) inner.append(follow);
+        if (YT_RE.test(profile.youtube || '')) inner.append(makeBtn('Kunjungi YouTube', () => window.open(profile.youtube, '_blank', 'noopener')));
+        const grid = document.createElement('div'); grid.className = 'profile-grid';
+        items.forEach(s => {
+            const it = s.val();
+            if (it.isHidden) return;
+            const card = makeBtn('', () => { box.remove(); window.openDetail(s.key); });
+            card.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:6px;min-width:0;';
+            const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; img.src = it.url_img || window.BROKEN_IMG_PLACEHOLDER;
+            const name = document.createElement('span'); name.textContent = it.title || ''; name.style.cssText = 'font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;';
+            card.append(img, name); grid.prepend(card);
+        });
+        inner.append(grid);
+    } catch { status.textContent = 'Gagal memuat profil. Tutup lalu coba lagi.'; }
+};
+document.addEventListener('click', (e) => {
+    const el = e.target.closest?.('[data-creator-uid]');
+    const uid = el?.dataset.creatorUid;
+    if (!uid || uid === 'system' || uid === 'deleted_user') return;
+    e.preventDefault(); e.stopPropagation();
+    window.openPublicProfile(uid);
+}, true);
+
+// LINK YOUTUBE DI EDIT PROFIL
+(() => {
+    const bio = document.getElementById('input-self-bio');
+    if (!bio) return;
+    const input = document.createElement('input');
+    input.className = 'input-field text-selectable'; input.placeholder = 'https://youtube.com/@namachannel';
+    input.style.cssText = 'padding:10px;margin-bottom:10px;font-size:12px;';
+    const save = makeBtn('Simpan Link YouTube', async () => {
+        const url = input.value.trim();
+        if (!currentUser) return;
+        if (url && !YT_RE.test(url)) return window.showToast('Link tidak sesuai aturan. Gunakan URL profil channel YouTube.', 'error');
+        try { await set(ref(db, `profiles/${currentUser.uid}/youtube`), url || null); window.showToast('Link YouTube disimpan.', 'info'); }
+        catch { window.showToast('Gagal menyimpan.', 'error'); }
+    });
+    save.style.marginBottom = '10px';
+    bio.before(input, save);
+    onAuthStateChanged(getAuth(), async (u) => {
+        input.value = '';
+        if (u) input.value = (await get(ref(db, `profiles/${u.uid}/youtube`)).catch(() => null))?.val() || '';
+    });
+})();
+
+// PERINGATAN ITEM DARI ADMIN
+const WARNINGS = {
+    link: 'Link unduhan bermasalah.',
+    fake: 'File atau link terindikasi rekayasa.',
+    type: 'Jenis file tidak sesuai kategori.'
+};
+const warnText = (w) => `Peringatan admin: ${WARNINGS[w.reason] || WARNINGS.link} Segera ganti link atau file. Jika tidak, akun berisiko dibatasi mengunggah dan mengunduh, atau diblokir permanen.`;
+const warnBox = (text) => { const d = document.createElement('div'); d.className = 'warn-box'; d.textContent = text; return d; };
+
+new MutationObserver(() => {
+    const slot = document.getElementById('detail-creator-card-slot');
+    const uid = slot?.querySelector('[data-creator-uid]')?.dataset.creatorUid;
+    if (!slot || !uid || slot.querySelector('[data-warn]')) return;
+    const item = globalAllItems.find(i => String(i.id) === String(window.lastDetailId));
+    if (!item || item.uid !== uid) return;
+    const wrap = document.createElement('div'); wrap.dataset.warn = '1';
+    if (item.warning && (isAdmin || currentUser?.uid === uid)) wrap.append(warnBox(warnText(item.warning)));
+    if (isAdmin) {
+        const save = (value) => set(ref(db, `items_public/${item.id}/warning`), value)
+            .then(() => { item.warning = value; wrap.remove(); window.showToast('Peringatan diperbarui.', 'info'); })
+            .catch(() => window.showToast('Gagal menyimpan peringatan.', 'error'));
+        Object.entries(WARNINGS).forEach(([reason, label]) => wrap.append(makeBtn('Peringatkan: ' + label, () => save({ reason, at: Date.now() }))));
+        if (item.warning) wrap.append(makeBtn('Cabut Peringatan', () => save(null)));
+    }
+    slot.append(wrap);
+}).observe(document.body, { childList: true, subtree: true });
+const baseOpenDetail = window.openDetail;
+window.openDetail = (id) => { window.lastDetailId = id; return baseOpenDetail(id); };
+
+onAuthStateChanged(getAuth(), (u) => {
+    document.getElementById('my-warnings')?.remove();
+    const anchor = document.getElementById('my-content-list');
+    if (!u || !anchor) return;
+    const wrap = document.createElement('div'); wrap.id = 'my-warnings'; anchor.before(wrap);
+    get(query(ref(db, 'items_public'), orderByChild('uid'), equalTo(u.uid))).then(snap => snap.forEach(s => {
+        const it = s.val();
+        if (it.warning) wrap.append(warnBox(`${it.title}: ${warnText(it.warning)}`));
+    })).catch(() => {});
+});

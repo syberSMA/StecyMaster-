@@ -16,12 +16,12 @@
   --font-family: 'Poppins', sans-serif;
 }
 
-/* TEMA TERANG (LIGHT MODE) */
+
 
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
-/* FIX BUG NO 4: MENGUNCI SCROLL SAAT POPUP AKTIF */
+
 body.modal-open {
   overflow: hidden;
   touch-action: none;
@@ -46,7 +46,7 @@ button, a, .chip, .card, .nav-item, .drawer-menu li, .avatar-container, .header-
   -webkit-tap-highlight-color: transparent; user-select: none; -webkit-touch-callout: none; outline: none;
 }
 
-/* PROTEKSI LOGO AGAR TIDAK BISA DI-HOLD / DOWNLOAD DI BROWSER */
+
 .logo, .logo-img-header {
   -webkit-user-select: none;
   user-select: none;
@@ -72,7 +72,7 @@ img, .card-img, .profile-img, .detail-header-img, .server-banner-img { -webkit-u
 .font-bold { font-weight: 600; }
 .text-center { text-align: center; }
 
-/* FIX UKURAN IKON KONSISTEN */
+
 .icon, .chip svg, .sheet-option svg, .input-field svg, .btn-like svg {
   width: 20px !important; height: 20px !important; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -187,7 +187,7 @@ img, .card-img, .profile-img, .detail-header-img, .server-banner-img { -webkit-u
 .profile-content-section.active { display: block; padding: 20px; padding-bottom: 120px !important; }
 .profile-content-section.hidden { display: none !important; }
 
-/* KARTU PILIHAN TEMA & BAHASA (DI PROFIL) */
+
 .theme-selection-container { display: flex; gap: 15px; margin-bottom: 25px; }
 .theme-card { flex: 1; border: 2px solid var(--border-color); border-radius: 12px; padding: 10px; cursor: pointer; transition: all 0.2s ease; background: var(--bg-surface); }
 .theme-card.active { border-color: var(--primary); background: rgba(255, 140, 0, 0.05); }
@@ -261,7 +261,7 @@ img.lazy-img, video.lazy-img { opacity: 0; transition: opacity 0.35s ease-in; }
 .card-vertical .card-img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
 .card-vertical .card-body { padding: 15px; }
 
-/* TOMBOL JEMPOL LIKE (THUMBS UP) DENGAN UKURAN PROPORSIONAL */
+
 .btn-like { display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--bg-elevated); border: 1px solid var(--border-color); color: var(--text-muted); padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease; flex-shrink: 0; }
 .btn-like:hover { border-color: var(--primary); color: var(--primary); }
 .btn-like:active { transform: scale(0.9); }
@@ -289,7 +289,7 @@ img.lazy-img, video.lazy-img { opacity: 0; transition: opacity 0.35s ease-in; }
 
 .card-meta { font-size: 11px; color: var(--primary); background: rgba(255,140,0,0.12); padding: 3px 8px; border-radius: 4px; display: inline-block; margin-bottom: 4px; font-weight: 600; }
 
-/* FIX REDESAIN NAVIGASI BAWAH (Lebih Profesional & Soft) */
+
 .bottom-nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 800px; background: var(--bg-surface); border-top: 1px solid var(--border-color); display: flex; justify-content: space-around; padding: 10px 10px 15px 10px; z-index: var(--z-header); }
 .nav-item { 
   display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--text-muted); font-size: 11px; flex: 1; cursor: pointer; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); 
@@ -298,7 +298,7 @@ img.lazy-img, video.lazy-img { opacity: 0; transition: opacity 0.35s ease-in; }
 .nav-item:hover { color: var(--text-main); }
 .nav-item:active { transform: scale(0.9); }
 .nav-item.active { 
-  color: var(--primary); font-weight: 600; background: rgba(255, 140, 0, 0.08); /* Efek pill highlight sangat lembut */
+  color: var(--primary); font-weight: 600; background: rgba(255, 140, 0, 0.08); 
 }
 
 .loader { border: 4px solid var(--bg-elevated); border-top: 4px solid var(--primary); border-radius: 50%; width: 48px; height: 48px; animation: spin 1s linear infinite; margin: 0 auto; }
@@ -320,7 +320,7 @@ img.lazy-img, video.lazy-img { opacity: 0; transition: opacity 0.35s ease-in; }
 .comment-textarea { width: 100%; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-main); padding: 10px; border-radius: 8px; font-size: 13px; resize: vertical; min-height: 60px; outline: none; transition: border-color 0.2s ease; }
 .comment-textarea:focus { border-color: var(--primary); }
 
-/* TOMBOL PESAWAT KERTAS UNTUK KOMENTAR */
+
 .btn-send-comment {
     background: var(--primary); color: #000; border: none; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease; flex-shrink: 0;
 }
@@ -345,12 +345,9 @@ img.lazy-img, video.lazy-img { opacity: 0; transition: opacity 0.35s ease-in; }
 .detail-content-area { padding: 20px; padding-bottom: 120px !important; max-width: 800px; margin: 0 auto; width: 100%; flex: 1; background: var(--bg-dark); }
 
 
-/* ==========================================================
-   UI OVERHAUL: LIGHT MODE DEPTH, NAV INDICATOR, STAR VOTE,
-   DOWNLOAD PROGRESS, SPLASH FIX, COMPACT SETTINGS, RESPONSIVE
-   ========================================================== */
 
-/* 2. BOTTOM NAVIGATION ACTIVE INDICATOR (DARK & LIGHT) */
+
+
 .bottom-nav {
   padding: 6px 12px 10px 12px;
   gap: 8px;
@@ -394,7 +391,7 @@ body.light-theme .nav-item.active {
   stroke-width: 2.4;
 }
 
-/* 3. UNIFIED STAR VOTE BUTTON (REPLACING LIKE/THUMBS-UP) */
+
 .btn-star {
   display: inline-flex;
   align-items: center;
@@ -445,7 +442,7 @@ body.light-theme .nav-item.active {
   100% { transform: scale(1); }
 }
 
-/* 4. REAL-TIME DOWNLOAD PROGRESS BAR */
+
 .dl-btn-downloading {
   position: relative;
   overflow: hidden;
@@ -476,7 +473,7 @@ body.light-theme .nav-item.active {
   white-space: nowrap;
 }
 
-/* 6. SPLASH SCREEN FIXED OVERLAY (ZERO JITTER / REFLOW) */
+
 #screen-splash {
   position: fixed;
   inset: 0;
@@ -517,7 +514,7 @@ body.light-theme .nav-item.active {
   }
 }
 
-/* 7. COMPACT ACCORDION SETTINGS UI */
+
 .settings-accordion-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
@@ -556,7 +553,7 @@ body.light-theme .nav-item.active {
   display: block;
 }
 
-/* 5. FULL RESPONSIVE AUDIT (SMALL MOBILE -> TABLET -> DESKTOP) */
+
 @media (max-width: 380px) {
   .card-compact-all {
     padding: 8px 10px;
@@ -594,9 +591,7 @@ body.light-theme .nav-item.active {
 }
 
 
-/* ==========================================================
-   ARTICLE / NEWS COMPACT MULTI-MENU GRID LAYOUT
-   ========================================================== */
+
 .articles-grid-layout {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -689,7 +684,7 @@ body.light-theme .article-cover-wrap {
   border-bottom: 2px solid #111111;
 }
 
-/* === STECYMASTER AUTH & SMOOTH TRANSITION ANIMATIONS === */
+
 @keyframes stecyRedShake {
   0%, 100% { transform: translateX(0); }
   18% { transform: translateX(-8px); }
@@ -758,7 +753,7 @@ body.light-theme .article-cover-wrap {
   border-radius: 10px;
 }
 
-/* === FIX KONTRAS TOMBOL HEADER / BACK / KELUAR DI MODE GELAP & TERANG === */
+
 .header-btn {
   display: inline-flex;
   align-items: center;
@@ -801,7 +796,7 @@ body.light-theme .header-btn svg {
   stroke: #111111 !important;
 }
 
-/* === WEB OFFLINE SKELETON OVERLAY (ORANGE ACCENT) === */
+
 .web-offline-overlay {
   position: fixed;
   inset: 0;
@@ -848,12 +843,9 @@ body.light-theme .header-btn svg {
   border: 1px solid #2E313A;
 }
 
-/* ==========================================================
-   UPGRADE v4: SCROLL LOCK, NO LONG-PRESS POPUP, INFO CARD,
-   VERIFIED BADGE, RICH COMMENTS, DOWNLOAD MANAGER, SMOOTH NAV
-   ========================================================== */
 
-/* 1. GLOBAL NO-SELECT FOR NATIVE APP FEEL (EXCEPT INPUT & TEXTAREA) */
+
+
 *, *::before, *::after {
   -webkit-user-select: none;
   user-select: none;
@@ -865,7 +857,7 @@ input, textarea, [contenteditable="true"] {
   -webkit-touch-callout: default !important;
 }
 
-/* 2. FULL SCROLL & TOUCH LOCK WHEN SIDEBAR / DRAWER IS OPEN */
+
 html.drawer-open,
 body.drawer-open {
   overflow: hidden !important;
@@ -880,7 +872,7 @@ body.drawer-open {
   -webkit-overflow-scrolling: touch;
 }
 
-/* 3. REDESIGN CARD INFO APLIKASI DI SIDEBAR */
+
 .sidebar-app-info-card {
   background: var(--bg-elevated);
   border: 1px solid var(--border-color);
@@ -950,7 +942,7 @@ body.light-theme .sidebar-info-code {
   border: 1px solid #111111;
 }
 
-/* 4. IKON RESMI SIDEBAR (WHATSAPP, BUG REPORT) */
+
 .sidebar-brand-icon {
   width: 20px !important;
   height: 20px !important;
@@ -971,7 +963,7 @@ body.light-theme .sidebar-info-code {
   justify-content: center;
 }
 
-/* 5. HEADER ACTIVE DOWNLOAD PILL & DOWNLOAD MANAGER SCREEN */
+
 .header-dl-pill {
   display: inline-flex;
   align-items: center;
@@ -1047,7 +1039,7 @@ body.light-theme .dl-manager-card {
   box-shadow: var(--manga-shadow) !important;
 }
 
-/* 6. BLUE VERIFIED CHECKMARK SVG BADGE */
+
 .badge-verified-svg {
   display: inline-flex;
   align-items: center;
@@ -1064,7 +1056,7 @@ body.light-theme .dl-manager-card {
   display: block;
 }
 
-/* 7. RICH COMMENT CARD REDESIGN */
+
 .comments-section {
   margin-top: 18px;
   border-top: 1px solid var(--border-color);
@@ -1164,7 +1156,7 @@ body.light-theme .comment-text {
   color: #1A1A1A !important;
 }
 
-/* 8. PERSISTENT SHARED BOTTOM NAVIGATION WITH SMOOTH SLIDING INDICATOR */
+
 #main-bottom-nav {
   position: fixed;
   bottom: 0;
@@ -1237,7 +1229,7 @@ body.light-theme #main-bottom-nav .nav-item.active {
   color: #111111 !important;
 }
 
-/* 9. ADMIN REAL-TIME STATS & VERIFIED USER MANAGER */
+
 .admin-stats-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1317,12 +1309,9 @@ body.light-theme .admin-user-card {
   box-shadow: var(--manga-shadow-sm) !important;
 }
 
-/* ==========================================================
-   UPGRADE v5: UNIVERSAL SCROLL LOCK, STABLE SERVER BADGES,
-   OFFICIAL SYSTEM ROLE BADGE, FEEDBACK EMAIL FALLBACK
-   ========================================================== */
 
-/* 1. UNIVERSAL SCROLL & TOUCH LOCK FOR ALL OVERLAYS (SIDEBAR, BOTTOM-SHEET, MODALS) */
+
+
 html.scroll-locked,
 body.scroll-locked {
   overflow: hidden !important;
@@ -1344,7 +1333,7 @@ body.scroll-locked {
   -webkit-overflow-scrolling: touch;
 }
 
-/* 2. STABLE SERVER STATUS BADGE (ALWAYS VISIBLE IN DARK & MANGA LIGHT MODE) */
+
 .badge-status {
   background-color: #4b5563;
   color: #ffffff;
@@ -1381,7 +1370,7 @@ body.light-theme .badge-status.offline {
   border: 1.5px solid #111111 !important;
 }
 
-/* 3. OFFICIAL / SYSTEM ROLE BADGE */
+
 .badge-official {
   background: linear-gradient(135deg, #1D9BF0 0%, #0284C7 100%);
   color: #ffffff !important;
@@ -1393,7 +1382,7 @@ body.light-theme .badge-official {
   border: 1.5px solid #111111 !important;
 }
 
-/* 4. FEEDBACK ALTERNATIVE EMAIL CONTACT */
+
 .feedback-email-fallback {
   margin-top: 14px;
   padding-top: 12px;
@@ -1410,9 +1399,7 @@ body.light-theme .badge-official {
   word-break: break-all;
 }
 
-/* ==========================================================
-   UPGRADE v6: FULL-VIEWPORT POPUPS & ZERO CONTENT BLEED/CLIP
-   ========================================================== */
+
 #dialogLayer {
   position: fixed !important;
   top: 0 !important;
@@ -1475,12 +1462,9 @@ body.light-theme .badge-official {
   display: flex !important;
 }
 
-/* ==========================================================
-   UPGRADE v7: CLEAN LIGHT GRAY DEFAULT THEME, DESKTOP MULTI-COL
-   RESPONSIVE LAYOUT, COMMENT REPLIES, NOTIF UI, DROPZONE POLISH
-   ========================================================== */
 
-/* 2. UPLOAD FORM SHELL, DROPZONE FEEDBACK & RETRY BAR */
+
+
 .upload-form-shell {
   padding: 20px 20px 120px;
   width: 100%;
@@ -1505,7 +1489,7 @@ body.light-theme .badge-official {
   min-height: 18px;
 }
 
-/* 3. PROFILE ACTIVE MENU ITEM & NOTIF UNREAD BADGE */
+
 .profile-menu-item {
   width: 100%;
   text-align: left;
@@ -1558,7 +1542,7 @@ body.light-theme .badge-official {
   justify-content: space-between;
 }
 
-/* 4. NESTED COMMENT REPLIES (1-2 LEVELS) & REPLY BANNER */
+
 .comment-reply-banner {
   display: flex;
   align-items: center;
@@ -1623,7 +1607,7 @@ body.light-theme .badge-official {
   margin-right: 4px;
 }
 
-/* 5. INFINITE SCROLL / LOAD MORE SENTINEL */
+
 .catalog-load-more-wrap {
   grid-column: 1 / -1;
   display: flex;
@@ -1637,7 +1621,7 @@ body.light-theme .badge-official {
   font-size: 12.5px !important;
 }
 
-/* 6. RESPONSIVE MULTI-COLUMN DESKTOP & TABLET LAYOUT (1100px - 1240px) */
+
 .card-compact-actions {
   display: flex;
   align-items: center;
@@ -1723,7 +1707,7 @@ body.light-theme .badge-official {
     height: 140px;
   }
 
-  /* Balanced 2-Column Profile Layout on Desktop */
+  
   .profile-layout-shell {
     display: grid;
     grid-template-columns: 330px minmax(0, 1fr);
@@ -1749,7 +1733,7 @@ body.light-theme .badge-official {
     border-radius: 14px;
   }
 
-  /* Centered Upload Form Card on Desktop */
+  
   .upload-form-shell {
     margin: 24px auto 120px;
     padding: 28px 32px;
@@ -1758,7 +1742,7 @@ body.light-theme .badge-official {
     border-radius: 16px;
   }
 
-  /* Admin Panel Desktop Grid */
+  
   .admin-stats-grid {
     padding: 18px 28px 10px;
     gap: 16px;
@@ -1777,7 +1761,7 @@ body.light-theme .badge-official {
     grid-column: 1 / -1;
   }
 
-  /* Detail Item & Article Reader Desktop Proportions */
+  
   .detail-content-area {
     max-width: 920px;
     padding: 26px 32px 120px !important;
@@ -1810,14 +1794,9 @@ body.light-theme .badge-official {
   }
 }
 
-/* ==========================================================
-   UPGRADE v8: SISTEM TEMA BERBASIS CSS VARIABLES
-   - TEMA MANGA (DEFAULT): Kertas Krem, Tinta Hitam, Halftone,
-     Speed Lines, Panel Komik, Speech Bubble, Font Display Bangers
-   - TEMA GELAP (OPSI 2): Mode Gelap Bersih
-   ========================================================== */
 
-/* --- VARIABEL TEMA MANGA (DEFAULT) --- */
+
+
 :root,
 :root[data-theme="manga"],
 body.theme-manga {
@@ -1867,51 +1846,8 @@ body.theme-manga {
   --splat-bg: #111111;
 }
 
-/* --- VARIABEL TEMA GELAP (SEIMBANG + PANEL MANGA + BERCAK PUTIH HEADER) --- */
-:root[data-theme="dark"],
-body.theme-dark {
-  --bg: #1E2025;
-  --bg-dark: #1E2025;
-  --surface: #2A2D34;
-  --bg-surface: #2A2D34;
-  --elevated: #333740;
-  --bg-elevated: #333740;
-  --ink: #F2EFE8;
-  --text-main: #F2EFE8;
-  --ink-muted: #B9BCC4;
-  --text-muted: #B9BCC4;
-  --accent: #FF8C00;
-  --primary: #FF8C00;
-  --accent-hover: #FFA026;
-  --primary-hover: #FFA026;
-  --border-color: #4A4E57;
-  --danger: #F87171;
-  --success: #4ADE80;
-  --info: #60A5FA;
 
-  --panel-border: 2px solid #4A4E57;
-  --panel-border-sm: 1.5px solid #4A4E57;
-  --panel-radius: 6px;
-  --panel-radius-sm: 4px;
-  --shadow: 4px 4px 0px #0D0E11;
-  --shadow-sm: 2px 2px 0px #0D0E11;
-  --shadow-lg: 6px 6px 0px #0D0E11;
 
-  --splat-bg: #363A45;
-
-  --tone-dots: radial-gradient(rgba(242, 239, 232, 0.055) 1px, transparent 1px);
-  --tone-dots-soft: radial-gradient(rgba(242, 239, 232, 0.04) 1px, transparent 1px);
-  --tone-size: 11px 11px;
-  --speed-lines: none;
-
-  --font-display: 'Bangers', 'Poppins', sans-serif;
-  --font-body: 'Poppins', sans-serif;
-  --display-tracking: 0.05em;
-  --icon-stroke-width: 2.2;
-  --bubble-bg: #333740;
-}
-
-/* --- PENERAPAN VARIABEL TEMA GLOBAL (TANPA DUPLIKASI LAYOUT) --- */
 html, body, .app-container {
   background-color: var(--bg);
   background-image: var(--tone-dots);
@@ -1920,7 +1856,7 @@ html, body, .app-container {
   font-family: var(--font-body);
 }
 
-/* Preview kartu tema Manga di Pengaturan > Mode Warna */
+
 .theme-card.manga-card .theme-preview-box {
   background-color: #F4F1EA;
   background-image: radial-gradient(rgba(17, 17, 17, 0.16) 1px, transparent 1px);
@@ -1940,9 +1876,9 @@ html, body, .app-container {
   background: #FF8C00;
 }
 
-/* --- SEMUA KOMPONEN MENGGUNAKAN TOKEN VARIABEL TEMA --- */
 
-/* 1. Header & Speed Lines Tipis */
+
+
 body.theme-manga header,
 body.theme-manga #screen-splash {
   background-color: var(--surface) !important;
@@ -1964,7 +1900,7 @@ body.theme-manga header .logo {
   font-weight: 400;
 }
 
-/* 2. Area Sekunder dengan Screentone Halus (Search, Category Strip, Profile Stats, Admin Stats) */
+
 body.theme-manga .search-container,
 body.theme-manga .category-container,
 body.theme-manga .profile-stats-grid,
@@ -1981,7 +1917,7 @@ body.theme-manga .category-container {
   border-bottom: 2.5px solid var(--ink) !important;
 }
 
-/* 3. Tipografi Display Khas Manga HANYA untuk Branding, Judul Halaman & Section */
+
 body.theme-manga header .logo,
 body.theme-manga #detail-title,
 body.theme-manga #article-reader-title,
@@ -2000,7 +1936,7 @@ body.theme-manga .sidebar-app-info-header {
   color: var(--ink);
 }
 
-/* Judul Card Item, Tombol, Label, Statistik, & Badge menggunakan Poppins bersih (600-700) */
+
 body.theme-manga .card-compact-all h3,
 body.theme-manga .card-vertical h3,
 body.theme-manga .card-horizontal h3,
@@ -2024,7 +1960,7 @@ body.theme-manga h3.text-primary {
   text-shadow: 1.5px 1.5px 0 rgba(255, 140, 0, 0.55);
 }
 
-/* 4. Ikon SVG Vektor Tinta Hitam Tebal Seragam */
+
 body.theme-manga .icon,
 body.theme-manga .chip svg,
 body.theme-manga .sheet-option svg,
@@ -2045,7 +1981,7 @@ body.theme-manga .profile-menu-item.danger-menu svg {
   color: var(--danger) !important;
 }
 
-/* 5. Garis Panel Komik & Hard Shadow untuk Semua Card & Container */
+
 .card-compact-all,
 .card-vertical,
 .card-horizontal,
@@ -2066,11 +2002,7 @@ body.theme-manga .profile-menu-item.danger-menu svg {
   box-shadow: var(--shadow);
   background-color: var(--surface);
 }
-body.theme-dark .sidebar-section,
-body.theme-dark .sidebar-app-info-card,
-body.theme-dark .notif-card {
-  background-color: var(--elevated);
-}
+
 
 body.theme-manga .card-compact-all:hover,
 body.theme-manga .card-vertical:hover,
@@ -2082,7 +2014,7 @@ body.theme-manga .article-news-card:hover {
   border-color: var(--ink) !important;
 }
 
-/* Bingkai Panel Hitam untuk Gambar Preview, Banner Server (468x60) & Avatar */
+
 body.theme-manga .card-img-wrapper,
 body.theme-manga .article-cover-wrap,
 body.theme-manga .server-banner-wrapper,
@@ -2119,7 +2051,7 @@ body.theme-manga .skeleton {
   background-image: linear-gradient(90deg, #E5E0D5 0px, #F4F1EA 40px, #E5E0D5 80px);
 }
 
-/* 6. Tombol Kotak Tinta Hitam + Efek Ditekan Menggeser ke Arah Bayangan */
+
 body.theme-manga .btn,
 body.theme-manga .btn-download-compact,
 body.theme-manga .btn-star,
@@ -2197,7 +2129,7 @@ body.theme-manga .comment-action-btn.danger:active {
   box-shadow: 0px 0px 0px #111111 !important;
 }
 
-/* 7. Badge Ledakan Manga (Burst Accent) untuk Bintang Aktif & Label Status */
+
 body.theme-manga .card-meta {
   background-color: var(--elevated);
   background-image: var(--tone-dots-soft);
@@ -2286,7 +2218,7 @@ body.theme-manga .badge-user {
   border-radius: 3px;
 }
 
-/* 8. Komentar Gaya Balon Bicara (Speech Bubble) dengan Ekor Menuju Avatar */
+
 body.theme-manga .comment-item {
   background-color: var(--elevated) !important;
   background-image: var(--tone-dots-soft);
@@ -2357,7 +2289,7 @@ body.theme-manga .btn-send-comment:active {
   box-shadow: 0 0 0 #111111;
 }
 
-/* 9. Form Input, Search Box, Sidebar, Dialog, Bottom Sheet & Bottom Nav */
+
 body.theme-manga .input-field,
 body.theme-manga .comment-textarea,
 body.theme-manga .search-box {
@@ -2433,7 +2365,7 @@ body.theme-manga #main-bottom-nav .nav-item.active svg {
   stroke: #111111 !important;
 }
 
-/* 10. Profil, Upload Shell, Detail, & Panel Admin Konsisten dengan Manga */
+
 body.theme-manga .profile-header-new,
 body.theme-manga .profile-menu-item {
   background-color: var(--surface) !important;
@@ -2515,13 +2447,9 @@ body.theme-manga .admin-verify-toggle.is-verified {
   border-color: #111111 !important;
 }
 
-/* ==========================================================
-   UPGRADE v9: INK SPLATTER HEADER, DETAIL PANEL CARDS,
-   COMPACT COMMENTS, MATTE CATEGORY BADGES, ADMIN SORT &
-   HIGH-CONTRAST 44x44 ICON BUTTONS
-   ========================================================== */
 
-/* --- 1. VARIABEL WARNA MATTE PER KATEGORI (KONTRAST WCAG AA/AAA) --- */
+
+
 :root {
   --cat-mod: #E8A15A;
   --cat-texture: #8DB48E;
@@ -2551,7 +2479,7 @@ body.theme-manga .admin-verify-toggle.is-verified {
 .cat-badge.cat-server   { background-color: var(--cat-server) !important; }
 .cat-badge.cat-artikel  { background-color: var(--cat-artikel) !important; }
 
-/* --- 2. HEADER INK SPLATTER (MANGA ONLY, NON-BLOCKING) --- */
+
 .header-brand-ink {
   flex: 1;
   min-width: 0;
@@ -2595,7 +2523,7 @@ body.theme-manga .header-brand-text-img {
 }
 
 
-/* --- 3. DETAIL ITEM: CARD PEMBEDA UNTUK CREATOR & DESKRIPSI --- */
+
 .detail-meta-card,
 .detail-desc-card {
   background-color: var(--bg-surface);
@@ -2687,7 +2615,7 @@ body.theme-manga .detail-translate-btn:active {
   box-shadow: 0 0 0 #111111;
 }
 
-/* --- 4. KOMENTAR PADAT & HEMAT RUANG + AUTO-GROW 2 BARIS --- */
+
 .comments-section {
   margin-top: 14px;
   padding-top: 14px;
@@ -2810,7 +2738,7 @@ body.theme-manga .comment-replies-list {
   margin-left: 8px !important;
 }
 
-/* --- 5. ADMIN PANEL: KELOLA VERIFIED TOOLBAR & BARIS RINGKAS --- */
+
 .admin-users-toolbar {
   display: flex;
   align-items: center;
@@ -2882,7 +2810,7 @@ body.theme-manga .admin-sort-select {
   white-space: nowrap;
 }
 
-/* --- 6. AUDIT KONTRAS & AREA SENTUH MIN 44x44px SEMUA TOMBOL IKON --- */
+
 .header-menu-btn,
 .detail-close-btn,
 header .icon-btn,
@@ -2919,45 +2847,28 @@ body.theme-manga .detail-close-btn svg {
   stroke: #111111 !important;
   color: #111111 !important;
 }
-body.theme-dark .header-btn,
-body.theme-dark .icon-btn {
-  background-color: var(--elevated) !important;
-  color: #FFFFFF !important;
-  border: 1px solid #4A4A4A !important;
-}
-body.theme-dark .detail-close-btn {
-  background-color: rgba(22, 22, 22, 0.82) !important;
-  color: #FFFFFF !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
-}
-body.theme-dark .header-btn svg,
-body.theme-dark .icon-btn svg,
-body.theme-dark .detail-close-btn svg {
-  stroke: #FFFFFF !important;
-  color: #FFFFFF !important;
-}
-/* Exception: compact text header button ("Batal" on Upload screen) keeps auto width with >=44px height */
+
+
+
+
 #screen-add header .header-btn {
   width: auto !important;
   padding: 0 14px !important;
 }
-/* Exception: compact copy IP button on server card stays clean */
+
 .btn-copy-ip {
   min-width: 36px !important;
   min-height: 36px !important;
   width: 36px !important;
   height: 36px !important;
 }
-/* Exception: danger delete icon button keeps danger stroke */
+
 .icon-btn[style*="var(--danger)"] svg {
   stroke: var(--danger) !important;
   color: var(--danger) !important;
 }
 
-/* ==========================================================
-   UPGRADE v10: DEAD-LINK PREVENTION UI, LINK HEALTH BADGES,
-   USER REPORT BUTTON & ADMIN BROKEN-LINKS PANEL
-   ========================================================== */
+
 .link-status-badge {
   display: inline-flex;
   align-items: center;
@@ -2986,23 +2897,9 @@ body.theme-dark .detail-close-btn svg {
   color: #111111;
   border-color: #111111;
 }
-body.theme-dark .link-status-badge.active {
-  background-color: rgba(76, 175, 80, 0.22);
-  color: #86efac;
-  border-color: #4caf50;
-}
-body.theme-dark .link-status-badge.unverifiable {
-  background-color: rgba(245, 158, 11, 0.2);
-  color: #fde68a;
-  border-color: #f59e0b;
-}
-body.theme-dark .link-status-badge.broken,
-body.theme-dark .link-status-badge.dead,
-body.theme-dark .link-status-badge.temp {
-  background-color: rgba(244, 67, 54, 0.22);
-  color: #fca5a5;
-  border-color: #f44336;
-}
+
+
+
 
 .dead-link-banner {
   background-color: #FFF1F2;
@@ -3019,13 +2916,7 @@ body.theme-dark .link-status-badge.temp {
   flex-direction: column;
   gap: 6px;
 }
-body.theme-dark .dead-link-banner {
-  background-color: rgba(244, 67, 54, 0.14);
-  color: #fecaca;
-  border: 1px solid #f44336;
-  border-radius: 8px;
-  box-shadow: none;
-}
+
 
 .detail-report-row {
   display: flex;
@@ -3119,12 +3010,9 @@ body.theme-dark .dead-link-banner {
   }
 }
 
-/* ==========================================================
-   UPGRADE v11: CARD SERVER FLEXBOX, AUTH SEGMENTED SWITCH,
-   IN-APP IMAGE LIGHTBOX, DOWNLOAD COUNTER BADGE, BALANCED DARK THEME
-   ========================================================== */
 
-/* --- 1. TATA LETAK CARD SERVER YANG RAPI & KONSISTEN --- */
+
+
 .content-list {
   padding-bottom: 136px !important;
 }
@@ -3188,7 +3076,7 @@ body.theme-dark .dead-link-banner {
   flex-wrap: wrap;
 }
 
-/* --- 2. FORM LOGIN / DAFTAR DENGAN SEGMENTED SWITCH & TRANSISI HALUS --- */
+
 .auth-card-manga {
   margin: 76px auto 40px;
   padding: 22px 20px;
@@ -3322,7 +3210,7 @@ body.theme-dark .dead-link-banner {
   font-size: 12.5px;
 }
 
-/* --- 3. IN-APP FULL-SCREEN IMAGE LIGHTBOX --- */
+
 .lightbox-overlay {
   position: fixed;
   inset: 0;
@@ -3433,117 +3321,33 @@ body.theme-dark .dead-link-banner {
 
 
 
-/* --- 5. HEADER INK SPLATTER DUAL-THEME (HITAM DI MANGA, PUTIH DI GELAP) --- */
+
 .header-ink-splatter {
   display: block !important;
   color: var(--splat-bg, #111111);
 }
-body.theme-dark .header-ink-splatter {
-  filter: none;
-}
-body.theme-dark .header-brand-icon {
-  filter: none !important;
-}
-body.theme-dark .header-brand-text-img {
-  filter: none !important;
-}
 
-/* --- 6. TEMA GELAP BARU: KONTRAS WCAG AA & GAYA PANEL MANGA --- */
-body.theme-dark header {
-  background-color: var(--surface) !important;
-  border-bottom: 2px solid var(--border-color) !important;
-  box-shadow: 0 3px 0 #0D0E11 !important;
-}
-body.theme-dark header .logo {
-  font-family: var(--font-display);
-  letter-spacing: 0.05em;
-  color: var(--ink) !important;
-  font-weight: 400;
-}
-body.theme-dark .search-container,
-body.theme-dark .category-container {
-  background-color: var(--bg) !important;
-  border-color: var(--border-color) !important;
-}
-body.theme-dark .search-box,
-body.theme-dark .input-field,
-body.theme-dark .comment-textarea {
-  background-color: var(--surface) !important;
-  color: var(--ink) !important;
-  border: 1.5px solid var(--border-color) !important;
-  box-shadow: 2px 2px 0px #0D0E11 !important;
-}
-body.theme-dark .chip {
-  background-color: var(--surface) !important;
-  color: var(--ink) !important;
-  border: 1.5px solid var(--border-color) !important;
-  border-radius: 4px !important;
-  box-shadow: 2px 2px 0px #0D0E11 !important;
-  font-weight: 600;
-}
-body.theme-dark .chip.active {
-  background-color: var(--primary) !important;
-  color: #111111 !important;
-  border-color: #111111 !important;
-}
-body.theme-dark .btn,
-body.theme-dark .btn-download-compact,
-body.theme-dark .btn-star,
-body.theme-dark .admin-verify-toggle {
-  border-radius: 4px !important;
-  box-shadow: 2px 2px 0px #0D0E11 !important;
-}
-body.theme-dark .btn-primary,
-body.theme-dark .btn-download-compact {
-  background-color: var(--primary) !important;
-  color: #111111 !important;
-  border: 2px solid #0D0E11 !important;
-}
-body.theme-dark .btn-secondary,
-body.theme-dark .btn-star {
-  background-color: var(--elevated) !important;
-  color: var(--ink) !important;
-  border: 1.5px solid var(--border-color) !important;
-}
-body.theme-dark #main-bottom-nav {
-  background-color: var(--surface) !important;
-  border-top: 2px solid var(--border-color) !important;
-  box-shadow: 0 -3px 0px #0D0E11 !important;
-}
-body.theme-dark .bottom-nav-slider {
-  background: rgba(255, 140, 0, 0.22) !important;
-  border: 1.5px solid var(--primary) !important;
-}
-body.theme-dark .dialog-box,
-body.theme-dark .side-drawer,
-body.theme-dark .bottom-sheet {
-  background-color: var(--surface) !important;
-  color: var(--ink) !important;
-  border: 2px solid var(--border-color) !important;
-  box-shadow: 6px 6px 0px #0D0E11 !important;
-}
-body.theme-dark .detail-meta-card,
-body.theme-dark .detail-desc-card {
-  background-color: var(--surface) !important;
-  border: 2px solid var(--border-color) !important;
-  box-shadow: 3px 3px 0px #0D0E11 !important;
-}
-body.theme-dark .comment-item {
-  background-color: var(--surface) !important;
-  border: 1.5px solid var(--border-color) !important;
-  box-shadow: 2px 2px 0px #0D0E11 !important;
-}
-body.theme-dark .theme-card.dark-card .theme-preview-box {
-  background-color: #1E2025;
-  border-color: #4A4E57;
-}
 
-/* ==========================================================
-   UPGRADE v12: FEEDBACK EMAIL 2-ROW + ACTIONS, ARTICLE CARDS,
-   SOLID BOTTOM NAV, SERVER SHORT DESC, BALANCED DARK POLISH
-   ========================================================== */
 
-/* --- 1. POPUP FEEDBACK: EMAIL 2 BARIS + TOMBOL SALIN & BUKA --- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 #dialog-feedback {
   gap: 0;
   padding: 20px 18px;
@@ -3592,7 +3396,7 @@ body.theme-dark .theme-card.dark-card .theme-preview-box {
   white-space: nowrap;
 }
 
-/* --- 2. ROMBAK HALAMAN ARTIKEL (HEADER CARD, BODY CARD, AKSI, KOMENTAR) --- */
+
 .article-reader-overlay {
   position: fixed !important;
   inset: 0 !important;
@@ -3768,14 +3572,14 @@ body.theme-dark .theme-card.dark-card .theme-preview-box {
   padding: 16px 18px;
 }
 
-/* Solid Bottom Nav (never translucent / never overlapping text) */
+
 #main-bottom-nav {
   background-color: var(--surface) !important;
   padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
   z-index: var(--z-bottom-nav) !important;
 }
 
-/* --- 3. DESKRIPSI SINGKAT PADA CARD SERVER --- */
+
 .server-short-desc {
   font-size: 12px;
   line-height: 1.42;
@@ -3789,12 +3593,9 @@ body.theme-dark .theme-card.dark-card .theme-preview-box {
   margin-top: -2px;
 }
 
-/* ==========================================================
-   UPGRADE v13: 2-LEVEL LIGHTWEIGHT COMMENTS, SOLID FIXED NAV
-   & UNIFIED SAFE SCROLL, SKELETON CARDS, CONTENT-VISIBILITY
-   ========================================================== */
 
-/* --- 1. UNIFIED SOLID FIXED BOTTOM NAV + SAFE SCROLL PADDING (ALL PAGES) --- */
+
+
 :root {
   --bottom-nav-h: 64px;
 }
@@ -3839,7 +3640,7 @@ html, body, .app-container {
   z-index: auto;
 }
 
-/* --- 2. PERFORMANCE: CONTENT-VISIBILITY & SKELETON CATALOG CARDS --- */
+
 .card-compact-all,
 .card-vertical,
 .card-server-compact,
@@ -3874,7 +3675,7 @@ html, body, .app-container {
   border-radius: 4px;
 }
 
-/* --- 3. KOMENTAR 2 LEVEL RINGAN (TANPA CARD BERTUMPUK) --- */
+
 .comment-reply-banner-text {
   flex: 1;
   min-width: 0;
@@ -4005,17 +3806,14 @@ html, body, .app-container {
   100% { background-color: transparent; }
 }
 
-/* ==========================================================
-   UPGRADE v14: PROFILE 1-STAT, SOLID FIXED BOTTOM NAV FIX,
-   FLAT MANGA COMMENTS (NO OUTER CARD, 4-LINE CLAMP, +N PILL)
-   ========================================================== */
 
-/* --- 1. PROFIL STATS: 1 KOLOM RAPI SETELAH TOTAL DOWNLOAD DIHAPUS --- */
+
+
 .profile-stats-grid {
   grid-template-columns: 1fr !important;
 }
 
-/* --- 2. BOTTOM NAV SOLID, FIXED, Z-INDEX DI ATAS KONTEN, ZERO GLITCH --- */
+
 #main-bottom-nav {
   position: fixed !important;
   bottom: 0 !important;
@@ -4067,7 +3865,7 @@ html, body, .app-container {
   padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 28px) !important;
 }
 
-/* --- 3. KOMENTAR DATAR (TANPA CARD PEMBUNGKUS, BUBBLE MANGA BERSIH) --- */
+
 #comments-list,
 #article-comments-list {
   display: flex;
@@ -4076,8 +3874,7 @@ html, body, .app-container {
   margin-top: 10px !important;
 }
 .comment-item,
-body.theme-manga .comment-item,
-body.theme-dark .comment-item {
+body.theme-manga .comment-item{
   background: transparent !important;
   background-image: none !important;
   border: none !important;
@@ -4130,8 +3927,7 @@ body.theme-dark .comment-item {
   min-width: 0;
 }
 .comment-bubble,
-body.theme-manga .comment-bubble,
-body.theme-dark .comment-bubble {
+body.theme-manga .comment-bubble{
   position: relative;
   margin: 2px 0 0 0 !important;
   padding: 8px 11px !important;
@@ -4262,12 +4058,9 @@ body.theme-manga .comment-bubble::after {
   margin-right: 4px;
 }
 
-/* ==========================================================
-   UPGRADE v16: 3-TIER BRONZE/DIAMOND-WING BADGES, EQUIPPED
-   COLLECTION, NON-BLOCKING OFFLINE STRIP, TOASTS & ADMIN UI
-   ========================================================== */
 
-/* --- 1. NON-BLOCKING OFFLINE TOP STRIP & FRIENDLY TOASTS --- */
+
+
 .offline-strip-banner {
   position: sticky;
   top: 0;
@@ -4325,7 +4118,7 @@ body.theme-manga .offline-strip-banner {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* --- 2. SISTEM BADGE BERTINGKAT (SVG FOKUS IKON, 1 KOMPONEN BERSAMA) --- */
+
 .stecy-badge {
   position: relative;
   display: inline-flex;
@@ -4367,7 +4160,7 @@ body.theme-manga .offline-strip-banner {
   display: block;
   overflow: visible;
 }
-/* Kilau diagonal halus tiap 4 detik (transform/opacity saja) */
+
 .stecy-badge-shimmer {
   position: absolute;
   inset: 0;
@@ -4391,7 +4184,7 @@ body.theme-manga .offline-strip-banner {
   78% { opacity: 0.9; }
   100% { transform: translateX(460%) skewX(-20deg); opacity: 0; }
 }
-/* Sayap diamond bergerak sangat pelan untuk Tier 3 */
+
 .stecy-wing-left {
   transform-origin: 36px 32px;
   animation: diamondWingLeft 3.8s ease-in-out infinite;
@@ -4423,7 +4216,7 @@ body.theme-manga .offline-strip-banner {
   0%, 72%, 100% { opacity: 0; transform: scale(0.5); }
   86% { opacity: 1; transform: scale(1.2); }
 }
-/* Custom CSS Tooltip (tanpa atribut title bawaan browser) */
+
 .stecy-badge[data-tooltip]:hover::before,
 .stecy-badge[data-tooltip]:focus-visible::before {
   content: attr(data-tooltip);
@@ -4451,7 +4244,7 @@ body.theme-manga .offline-strip-banner {
   }
 }
 
-/* --- 3. PERJALANAN CREATOR (STEPPER) & KOLEKSI BADGE DI PROFIL --- */
+
 .creator-journey-card {
   background: var(--surface);
   border: var(--panel-border);
@@ -4587,7 +4380,7 @@ body.theme-manga .offline-strip-banner {
   line-height: 1.2;
 }
 
-/* --- 4. ADMIN USERS CLEAN 360px LAYOUT, BAN DURATION & BATCH PROGRESS --- */
+
 .admin-users-header-row {
   display: flex;
   align-items: center;
@@ -4719,7 +4512,7 @@ body.theme-manga .offline-strip-banner {
   padding: 12px;
   margin-bottom: 12px;
 }
-/* Proteksi teks panjang tanpa spasi di seluruh konten */
+
 .card-desc,
 .detail-desc-text,
 .article-prose,
@@ -4728,10 +4521,7 @@ body.theme-manga .offline-strip-banner {
   word-break: break-word;
 }
 
-/* ==========================================================
-   UPGRADE v17: COMPACT UNIFIED BADGE CARD (96-120px COLLAPSED),
-   COMPACT TOTAL UPLOADS, SEPARATE VERIFIED, CLEAN PROFILE SPACING
-   ========================================================== */
+
 .profile-stats-grid {
   padding: 10px 15px 8px !important;
 }
@@ -4827,7 +4617,7 @@ body.theme-manga .offline-strip-banner {
   transform: rotate(180deg);
 }
 
-/* Baris Tengah: 3 Ikon Badge Sejajar (36-44px), Tanpa Kotak Besar */
+
 .badge-icons-strip {
   display: flex;
   align-items: center;
@@ -4890,7 +4680,7 @@ body.theme-manga .offline-strip-banner {
   stroke-width: 2.5;
 }
 
-/* Baris Bawah: Progress Bar Tipis + Teks + Tombol Klaim Kecil */
+
 .badge-compact-bottom {
   display: flex;
   align-items: center;
@@ -4932,7 +4722,7 @@ body.theme-manga .offline-strip-banner {
   flex-shrink: 0;
 }
 
-/* Accordion Daftar Penuh (Default Tertutup) */
+
 .badge-expanded-list {
   max-height: 0;
   opacity: 0;
@@ -4984,18 +4774,14 @@ body.theme-manga .offline-strip-banner {
   color: var(--text-muted);
 }
 
-/* Pastikan menu Profil di bawah tidak terpotong bottom nav */
+
 .profile-left-col {
   padding-bottom: 6px;
 }
 
-/* ==========================================================
-   UPGRADE v18: SINGLE-TOP DIALOG STACK, FULL-WIDTH ADMIN
-   BOTTOM SHEETS, REDESIGNED 6-TAB ADMIN PANEL, MINIMAL
-   SERVER CARDS & 360px/412px ANTI-OVERLAP SWEEP
-   ========================================================== */
 
-/* --- 1. FIX KRITIS DIALOG STACK (CEGAH 2 MODAL BERDAMPINGAN & MEPET) --- */
+
+
 #dialogLayer {
   display: flex !important;
   align-items: center !important;
@@ -5016,7 +4802,7 @@ body.theme-manga .offline-strip-banner {
   min-width: 0 !important;
 }
 
-/* --- 2. FULL-WIDTH CUSTOM BOTTOM SHEETS (KELOLA BADGE, AKSI USER, AKSI KONTEN) --- */
+
 .sheet-drag-handle {
   width: 40px;
   height: 4px;
@@ -5187,7 +4973,7 @@ body.theme-manga .offline-strip-banner {
   flex-shrink: 0;
 }
 
-/* --- 3. ROMBAK TOTAL PANEL ADMIN (6 TAB, MANGA STYLE, 360px & 2-COL DESKTOP) --- */
+
 .admin-sticky-header {
   position: sticky;
   top: 0;
@@ -5510,7 +5296,7 @@ body.theme-manga .offline-strip-banner {
   .admin-stat-tile-wide {
     grid-column: auto;
   }
-  /* Override old 2-col admin grid to prevent narrow cards inside sidebar workspace */
+  
   #pending-items-container,
   #admin-feedback-list,
   #admin-users-list,
@@ -5521,7 +5307,7 @@ body.theme-manga .offline-strip-banner {
   }
 }
 
-/* --- 4. CARD SERVER MINIMAL (BANNER + IP:PORT + SALIN IP, TANPA DETAIL/UPLOADER) --- */
+
 .card-server-minimal {
   background: var(--surface);
   border: var(--panel-border);
@@ -5588,7 +5374,7 @@ body.theme-manga .offline-strip-banner {
   border-radius: var(--panel-radius-sm) !important;
 }
 
-/* --- 5. SAPU BERSIH ANTI-NABRAK (360px & 412px) --- */
+
 .card-compact-all,
 .card-horizontal,
 .card-vertical,
@@ -5622,12 +5408,9 @@ body.theme-manga .offline-strip-banner {
   }
 }
 
-/* ==========================================================
-   UPGRADE v19: CREATOR CHIP (CARD LIST), CREATOR CARD (DETAIL),
-   SERVER & ARTIKEL ZERO-BY, RECALC SIMULATION & SUMMARY UI
-   ========================================================== */
 
-/* --- 1. CREATOR CHIP RINGKAS UNTUK CARD LIST (MOD, TEXTURE, MAP, DLL) --- */
+
+
 .creator-chip {
   display: inline-flex;
   align-items: center;
@@ -5677,7 +5460,7 @@ body.theme-manga .offline-strip-banner {
   height: 15px;
 }
 
-/* --- 2. CREATOR CARD TERSENDIRI UNTUK HALAMAN DETAIL --- */
+
 .creator-card {
   display: flex;
   align-items: center;
@@ -5745,7 +5528,7 @@ body.theme-manga .creator-card-avatar {
   margin-bottom: 0;
 }
 
-/* --- 3. TOMBOL & RINGKASAN HITUNG ULANG + SIMULASI --- */
+
 .admin-recalc-btn-row {
   display: flex;
   flex-wrap: wrap;
@@ -5771,12 +5554,9 @@ body.theme-manga .creator-card-avatar {
   word-break: break-word;
 }
 
-/* ==========================================================
-   UPGRADE v21: GLOBAL TOP PROGRESS BAR, NEWS SWIPE BANNER,
-   REALTIME INCREMENTAL CARD ANIMATION & CLEAN HOME SPACING
-   ========================================================== */
 
-/* --- 1. GLOBAL THIN TOP PROGRESS BAR (NEVER COVERS HEADER/NAV) --- */
+
+
 .global-top-progress {
   position: fixed;
   top: 0;
@@ -5798,7 +5578,7 @@ body.theme-manga .creator-card-avatar {
   transition: width 0.24s ease;
 }
 
-/* Inline button loading spinner */
+
 .btn-loading-spinner {
   width: 14px;
   height: 14px;
@@ -5810,7 +5590,7 @@ body.theme-manga .creator-card-avatar {
   animation: spin 0.75s linear infinite;
 }
 
-/* --- 2. HOME NEWS BANNER CAROUSEL (SWIPE + SCROLL-SNAP + CUSTOM DOTS) --- */
+
 .home-banner-section {
   padding: 12px 15px 6px;
   background: var(--bg);
@@ -5969,7 +5749,7 @@ body.theme-manga .creator-card-avatar {
   }
 }
 
-/* --- 3. INDIKATOR SINKRONISASI LATAR RINGAN (NOL RUANG KOSONG SAAT HIDDEN) --- */
+
 .catalog-sync-indicator {
   display: flex;
   align-items: center;
@@ -5994,13 +5774,13 @@ body.theme-manga .creator-card-avatar {
   }
 }
 
-/* --- 4. JARAK RAPI LANGSUNG DARI KATEGORI KE DAFTAR ITEM + SCROLL ANCHORING --- */
+
 #screen-home .content-list {
   padding-top: 16px !important;
   overflow-anchor: auto;
 }
 
-/* --- 5. ANIMASI MASUK SINGKAT & HALUS (200ms) UNTUK CARD BARU REALTIME --- */
+
 @keyframes cardLiveEnter {
   from {
     opacity: 0;
@@ -6026,10 +5806,7 @@ body.theme-manga .creator-card-avatar {
   }
 }
 
-/* ==========================================================
-   UPGRADE v22: MATURE SERVER CARD RESTORE (360px MANGA & DARK)
-   & ADMIN SELF-TEST MATRIX STYLES
-   ========================================================== */
+
 
 .perm-manual {
   color: var(--primary);
@@ -6043,7 +5820,7 @@ body.theme-manga .creator-card-avatar {
   min-width: 120px;
 }
 
-/* --- KARTU SERVER MATANG (SEMUA FITUR LENGKAP, TANPA BY: & TANPA DETAIL) --- */
+
 .card-server-full {
   background: var(--surface);
   border: var(--panel-border);
@@ -6159,7 +5936,7 @@ body.theme-manga .creator-card-avatar {
   flex-wrap: wrap;
   gap: 6px;
 }
-/* IP:port LENGKAP di baris sendiri selebar penuh tanpa terpotong */
+
 .server-ip-full-row {
   width: 100%;
   display: flex;
@@ -6227,11 +6004,7 @@ body.theme-manga .creator-card-avatar {
   white-space: nowrap;
 }
 
-/* ==========================================================
-   UPGRADE v23: CENTRALIZED Z-INDEX SCALE (100..800),
-   NESTED DIALOG / PICKER STACKING (500 ABOVE MODAL 400),
-   AND DATA URL ATTACHMENT SUMMARY CARDS
-   ========================================================== */
+
 :root {
   --z-header: 100;
   --z-bottom-nav: 200;
@@ -6263,7 +6036,7 @@ body.theme-manga .creator-card-avatar {
   z-index: auto;
 }
 
-/* Modal & Admin Sheets Level (400) */
+
 #dialogLayer,
 #badge-sheet-overlay,
 #admin-user-actions-sheet-overlay,
@@ -6274,7 +6047,7 @@ body.theme-manga .creator-card-avatar {
   transform: none !important;
 }
 
-/* Nested Dialogs, Custom Dropdown Sheets & Fallback File Picker Level (500) — ALWAYS ABOVE MODAL! */
+
 #nestedDialogLayer,
 #bottom-sheet-overlay,
 #file-picker-sheet-overlay {
@@ -6323,7 +6096,7 @@ body.theme-manga .creator-card-avatar {
   display: none !important;
 }
 
-/* Inert blocking on lower modal when a nested dialog/sheet is open */
+
 .modal-underlay-inert {
   pointer-events: none !important;
 }
@@ -6339,7 +6112,7 @@ body.theme-manga .creator-card-avatar {
   z-index: var(--z-loader) !important;
 }
 
-/* --- EDIT ITEM DROPZONE & DATA URL ATTACHMENT SUMMARY CARDS --- */
+
 .edit-dropzone-box {
   display: flex;
   flex-direction: column;
@@ -6432,15 +6205,9 @@ body.theme-manga .creator-card-avatar {
   white-space: nowrap;
 }
 
-/* ==========================================================
-   UPGRADE v24:
-   1. SINGLE SCROLL AREA & GLITCH-FREE SOLID BOTTOM NAV (Z-INDEX 100..800)
-   2. HIGH-FPS SCROLLING (CONTAINMENT, STATIC HALFTONE, 150ms IMG FADE)
-   3. BADGE PERKS UI (AVATAR FRAMES, SHIMMER NAME, PINNED ITEMS, PERKS LIST)
-   4. DOWNLOAD COUNT PILL & 2-COL PROFILE STATS
-   ========================================================== */
 
-/* --- 1. CENTRALIZED Z-INDEX SCALE (STRICT 100..800, ZERO STRAY OVERLAYS) --- */
+
+
 :root {
   --z-header: 100;
   --z-bottom-nav: 200;
@@ -6452,7 +6219,7 @@ body.theme-manga .creator-card-avatar {
   --z-loader: 800;
 }
 
-/* Hindari overflow-x: hidden / transform pada root agar position: fixed tidak pernah glitch */
+
 html, body {
   overflow-x: clip !important;
   transform: none !important;
@@ -6464,7 +6231,7 @@ body {
   position: relative;
   background-image: none !important;
 }
-/* Pola titik halftone statis pada pseudo-element (tanpa background-attachment: fixed) */
+
 body::before {
   content: '';
   position: absolute;
@@ -6485,7 +6252,7 @@ body::before {
   will-change: auto !important;
 }
 
-/* Artikel & Detail sebagai layar biasa dalam SATU area scroll (tidak pernah menimpa bottom nav) */
+
 #screen-article-container.article-reader-screen,
 #screen-detail-container.detail-item-screen {
   position: static !important;
@@ -6508,7 +6275,7 @@ body::before {
   background-image: none !important;
 }
 
-/* Bottom Nav: Solid, Fixed, Isolation Isolate, Zero Protruding Shadow/Button */
+
 #main-bottom-nav {
   position: fixed !important;
   bottom: 0 !important;
@@ -6539,7 +6306,7 @@ body::before {
   box-shadow: none !important;
 }
 
-/* Pembungkus padding-bottom seragam untuk SEMUA halaman (termasuk Artikel dari banner & Detail) */
+
 .content-list,
 .detail-content-area,
 .article-reader-shell,
@@ -6550,7 +6317,7 @@ body::before {
   padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 24px) !important;
 }
 
-/* --- 2. HIGH-FPS SCROLLING & SKELETON RESILIENCE --- */
+
 .card-compact-all,
 .card-vertical,
 .card-server-full,
@@ -6572,7 +6339,7 @@ body::before {
 .article-news-card {
   contain-intrinsic-size: 1px 220px;
 }
-/* Hapus hover animasi box-shadow yang memicu repaint mahal */
+
 body.theme-manga .card-compact-all:hover,
 body.theme-manga .card-vertical:hover,
 body.theme-manga .card-horizontal:hover,
@@ -6582,7 +6349,7 @@ body.theme-manga .article-news-card:hover {
   box-shadow: var(--shadow) !important;
 }
 
-/* Fade-in gambar 150ms setelah onload selesai */
+
 img.lazy-img,
 video.lazy-img {
   opacity: 0;
@@ -6605,7 +6372,7 @@ video.lazy-img.loaded {
   margin-top: 4px;
 }
 
-/* --- 3. KEUNTUNGAN BADGE: BINGKAI AVATAR, SHIMMER NAMA, UNGGULAN & PRIORITAS --- */
+
 .avatar-container.avatar-frame-tier1 {
   border: 3px solid #D5D9DE !important;
   box-shadow: 0 0 0 2.5px #B87333, var(--shadow-sm) !important;
@@ -6714,7 +6481,7 @@ video.lazy-img.loaded {
   font-weight: 800;
 }
 
-/* Item Unggulan (Disematkan) di Profil */
+
 .profile-pinned-section {
   padding: 0 15px 10px;
 }
@@ -6775,7 +6542,7 @@ video.lazy-img.loaded {
   color: var(--text-muted);
 }
 
-/* --- 4. JUMLAH DOWNLOAD PER ITEM & 2-KOLOM STATISTIK PROFIL --- */
+
 .profile-stats-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   gap: 8px !important;
@@ -6817,15 +6584,9 @@ video.lazy-img.loaded {
   stroke-width: 2.2;
 }
 
-/* ==========================================================
-   UPGRADE v25:
-   1. COLORED DOWNLOAD COUNT CHIP (MANGA & DARK, CONTRAST AA, ZERO GLOW)
-   2. RESPONSIVE INTERACTION (touch-action: manipulation, INP < 200ms)
-   3. UPLOAD STAGE PROGRESS & ERROR ACTIONS
-   4. ADMIN BULK UPLOAD (3-STEP WIZARD & BATCH HISTORY, 360px FRIENDLY)
-   ========================================================== */
 
-/* Eliminate 300ms tap delay on interactive controls for faster INP */
+
+
 button,
 a,
 .chip,
@@ -6842,7 +6603,7 @@ a,
   touch-action: manipulation;
 }
 
-/* --- POIN 4: UI JUMLAH DOWNLOAD BERLATAR BERWARNA (BUKAN POLOS) --- */
+
 .dl-count-pill {
   display: inline-flex !important;
   align-items: center !important;
@@ -6870,18 +6631,10 @@ a,
   stroke-width: 2.4 !important;
   flex-shrink: 0 !important;
 }
-body.theme-dark .dl-count-pill {
-  background: rgba(255, 140, 0, 0.18) !important;
-  border: 1px solid rgba(255, 160, 38, 0.55) !important;
-  box-shadow: none !important;
-  color: #FFB347 !important;
-}
-body.theme-dark .dl-count-pill svg {
-  stroke: #FFB347 !important;
-  color: #FFB347 !important;
-}
 
-/* --- POIN 1 & 2: STAGE PROGRESS UPLOAD & TOMBOL BATAL / PILIH ULANG --- */
+
+
+
 .upload-stage-box {
   background: var(--elevated);
   border: var(--panel-border-sm);
@@ -6921,7 +6674,7 @@ body.theme-dark .dl-count-pill svg {
   gap: 8px;
 }
 
-/* --- POIN 5: ADMIN UPLOAD MASSAL DENGAN BANYAK FORM (ACCORDION + DRAF IDB + STICKY BAR) --- */
+
 .admin-content-subtabs {
   display: flex;
   gap: 6px;
@@ -6939,7 +6692,7 @@ body.theme-dark .dl-count-pill svg {
   font-size: 12px;
 }
 
-/* Status bar draf IndexedDB + peringatan ukuran/fallback */
+
 .bulk-draft-meta-bar {
   display: flex;
   align-items: center;
@@ -6987,7 +6740,7 @@ body.theme-dark .dl-count-pill svg {
   line-height: 1.4;
 }
 
-/* Bilah "Terapkan ke semua" yang dapat dilipat */
+
 .bulk-apply-all-card {
   background: var(--surface);
   border: var(--panel-border-sm);
@@ -7058,7 +6811,7 @@ body.theme-dark .dl-count-pill svg {
   white-space: nowrap;
 }
 
-/* Panel Progres Unggah Massal */
+
 .bulk-progress-panel {
   background: var(--surface);
   border: var(--panel-border);
@@ -7083,7 +6836,7 @@ body.theme-dark .dl-count-pill svg {
   font-size: 11.5px !important;
 }
 
-/* Daftar Accordion Banyak Form */
+
 .bulk-accordion-list {
   display: flex;
   flex-direction: column;
@@ -7229,7 +6982,7 @@ body.theme-dark .dl-count-pill svg {
   pointer-events: none;
 }
 
-/* Baris Atas Nama per Form di dalam Komponen Bersama */
+
 .bulk-owner-inline-row {
   margin-bottom: 14px;
   padding: 9px 10px;
@@ -7242,7 +6995,7 @@ body.theme-dark .dl-count-pill svg {
   gap: 8px;
 }
 
-/* Tombol Besar "+ Tambah Item" & Tombol "+" Mengambang */
+
 .bulk-add-large-btn {
   min-height: 46px !important;
   margin-top: 4px;
@@ -7266,12 +7019,9 @@ body.theme-dark .dl-count-pill svg {
   z-index: calc(var(--z-bottom-nav) + 15);
   cursor: pointer;
 }
-body.theme-dark .bulk-fab-add {
-  border-color: #0D0E11;
-  box-shadow: 3px 3px 0px #0D0E11;
-}
 
-/* Bilah Aksi Tetap (Sticky) di Bawah Layar, di Atas Bottom Nav */
+
+
 .bulk-sticky-action-bar {
   position: fixed;
   left: 0;
@@ -7330,35 +7080,23 @@ body.theme-dark .bulk-fab-add {
   cursor: not-allowed;
 }
 
-/* Pencarian User di Bottom Sheet Atas Nama */
+
 .bulk-owner-search-wrap {
   margin-bottom: 10px;
 }
 
-/* ==========================================================
-   UPGRADE v27:
-   1. STORED FILE NEUTRAL BADGE & ADMIN BROKEN-LINK 2-LINE URL + COPY
-   2. BALANCED CARD LIST LAYOUT (88x88 THUMB, UNIFORM 26px META ROW
-      WITH INLINE DOWNLOAD CHIP, 32px FIT-CONTENT CREATOR CHIP)
-   3. CLEAN 2-LINE CREATOR CARD META & UNIFORM 26px DETAIL STRIP
-   4. MY CONTENT ALIGNED WITH CARD LIST PATTERN
-   ========================================================== */
 
-/* --- POIN 1: LENCANA NETRAL "FILE TERSIMPAN LANGSUNG" --- */
+
+
 .link-status-badge.stored {
   background-color: #EFECE4 !important;
   color: #111111 !important;
   border: 1.5px solid #111111 !important;
   box-shadow: none !important;
 }
-body.theme-dark .link-status-badge.stored {
-  background-color: rgba(185, 188, 196, 0.16) !important;
-  color: #E6E8EE !important;
-  border: 1px solid #5A5F6B !important;
-  box-shadow: none !important;
-}
 
-/* Kartu Laporan Admin: URL 2 baris ellipsis + tombol Salin, & ringkasan file DB */
+
+
 .broken-link-url-row {
   display: flex;
   align-items: flex-start;
@@ -7398,7 +7136,7 @@ body.theme-dark .link-status-badge.stored {
   white-space: nowrap;
 }
 
-/* --- POIN 2: TATA LETAK KARTU BERANDA (88x88 THUMB + 3 BARIS SEIMBANG) --- */
+
 .card-compact-all {
   padding: 10px 11px !important;
   gap: 11px !important;
@@ -7422,7 +7160,7 @@ body.theme-dark .link-status-badge.stored {
   justify-content: flex-start !important;
 }
 
-/* Baris 1: Judul maks 2 baris (kiri) + tombol bintang & unduh ukuran tetap (kanan) */
+
 .card-row-head {
   display: flex;
   align-items: flex-start;
@@ -7471,7 +7209,7 @@ body.theme-dark .link-status-badge.stored {
   flex-shrink: 0;
 }
 
-/* Baris 2 (Meta): Kategori, Versi & Chip Download tinggi seragam 26px dalam 1 baris */
+
 .card-meta-container,
 .detail-badges-strip,
 .my-content-meta-row {
@@ -7505,7 +7243,7 @@ body.theme-dark .link-status-badge.stored {
   box-sizing: border-box !important;
 }
 
-/* Chip Jumlah Download: ringkas, tinggi seragam 26px, ikon 14px, tint berwarna, border tipis, tanpa bayangan keras besar */
+
 .dl-count-pill {
   display: inline-flex !important;
   align-items: center !important;
@@ -7536,18 +7274,10 @@ body.theme-dark .link-status-badge.stored {
   stroke-width: 2.2 !important;
   flex-shrink: 0 !important;
 }
-body.theme-dark .dl-count-pill {
-  background: rgba(255, 140, 0, 0.16) !important;
-  border: 1px solid rgba(255, 160, 38, 0.48) !important;
-  box-shadow: none !important;
-  color: #FFB85C !important;
-}
-body.theme-dark .dl-count-pill svg {
-  stroke: #FFB85C !important;
-  color: #FFB85C !important;
-}
 
-/* Baris 3: Chip Pembuat tinggi seragam 32px, fit-content, avatar 22px */
+
+
+
 .card-row-footer {
   display: flex;
   align-items: center;
@@ -7606,7 +7336,7 @@ body.theme-dark .dl-count-pill svg {
   font-size: 10.5px !important;
 }
 
-/* Halaman Detail: Kartu Pembuat dengan 2 baris meta rapi (tanpa titik terputus) */
+
 .creator-card-top {
   display: flex !important;
   align-items: center !important;
@@ -7638,7 +7368,7 @@ body.theme-dark .dl-count-pill svg {
   user-select: none;
 }
 
-/* Konten Saya: pola seragam dengan card list */
+
 .my-content-card {
   display: flex !important;
   align-items: flex-start !important;
@@ -7689,7 +7419,7 @@ body.theme-dark .dl-count-pill svg {
   margin-top: 2px;
 }
 
-/* Pastikan di layar kecil 360px/380px ukuran thumbnail TETAP 88x88 sesuai spesifikasi */
+
 @media (max-width: 412px) {
   .card-compact-all {
     padding: 9px 10px !important;
@@ -7703,7 +7433,7 @@ body.theme-dark .dl-count-pill svg {
   }
 }
 
-/* Grid desktop (>=640px) tetap rapi dengan struktur 3-baris baru */
+
 @media (min-width: 640px) {
   .content-list.all-grid-mode .card-compact-all .card-img-wrapper {
     width: 100% !important;
@@ -7713,14 +7443,7 @@ body.theme-dark .dl-count-pill svg {
   }
 }
 
-/* ==========================================================
-   UPGRADE v28:
-   1. HOME OPTIONAL ANNOUNCEMENT STRIP (MANGA & DARK, DISMISSIBLE)
-   2. ADMIN DIAGNOSTICS TABLES, SAMPLES, BACKUP & AUTO-FIX UI
-   3. SOFT-DELETE TRASH CARDS & DRY-RUN CHECKLIST
-   4. GROUPED BROKEN LINKS ("PERLU DIPERBAIKI") + BULK ACTION BAR
-   5. EXPIRED TEMP-HOST BANNER & DISABLED REPORT BUTTON
-   ========================================================== */
+
 
 .home-announcement-strip {
   display: flex;
@@ -7765,7 +7488,7 @@ body.theme-dark .dl-count-pill svg {
   }
 }
 
-/* Ringkasan statistik per kategori di Admin */
+
 .admin-cat-stats-grid {
   display: flex;
   flex-wrap: wrap;
@@ -7787,7 +7510,7 @@ body.theme-dark .dl-count-pill svg {
   color: var(--primary);
 }
 
-/* Diagnosa Data Item & Dry-Run Output */
+
 .diag-summary-box {
   background: var(--elevated);
   border: 1.5px solid var(--border-color);
@@ -7835,7 +7558,7 @@ body.theme-dark .dl-count-pill svg {
   color: var(--text-main);
 }
 
-/* Dry-Run Checklist Item Rusak */
+
 .audit-check-list {
   display: flex;
   flex-direction: column;
@@ -7863,7 +7586,7 @@ body.theme-dark .dl-count-pill svg {
   flex-shrink: 0;
 }
 
-/* Trash (Sampah) Card */
+
 .trash-item-card {
   background: var(--surface);
   border: var(--panel-border-sm);
@@ -7882,7 +7605,7 @@ body.theme-dark .dl-count-pill svg {
   gap: 4px 10px;
 }
 
-/* Grouped Broken Links ("Perlu Diperbaiki") + Bulk Bar */
+
 .admin-broken-bulk-bar {
   background: var(--surface);
   border: var(--panel-border-sm);
@@ -7915,17 +7638,13 @@ body.theme-dark .dl-count-pill svg {
   cursor: pointer;
 }
 
-/* Halaman Detail: Banner Host Sementara Kedaluwarsa & Tombol Laporkan Nonaktif */
+
 .dead-link-banner.expired-notice {
   background-color: #FFF7EB;
   color: #9A3412;
   border-color: #111111;
 }
-body.theme-dark .dead-link-banner.expired-notice {
-  background-color: rgba(255, 140, 0, 0.16);
-  color: #FDE68A;
-  border-color: #F59E0B;
-}
+
 .btn-report-dead-link:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -7936,11 +7655,7 @@ body.theme-dark .dead-link-banner.expired-notice {
   stroke: var(--text-muted) !important;
 }
 
-/* ==========================================================
-   UPGRADE v29:
-   - LINK TYPE DETECTION BADGE & "UJI LINK" TOOLBAR (UPLOAD / EDIT)
-   - SPECIFIC DOWNLOAD ERROR DIALOG WITH "BUKA LINK ASLI"
-   ========================================================== */
+
 .link-detect-bar {
   display: flex;
   align-items: center;
@@ -7983,7 +7698,7 @@ body.theme-dark .dead-link-banner.expired-notice {
   white-space: nowrap;
 }
 
-/* Navigasi melayang */
+
 .screen:not(.hidden) { animation: screen-in .2s ease-out; }
 @keyframes screen-in { from { opacity: 0; } to { opacity: 1; } }
 body #main-bottom-nav.bottom-nav {
@@ -8017,3 +7732,11 @@ body #main-bottom-nav .nav-item::before { display: none !important; }
 #nav-btn-profile { position: relative; }
 #nav-btn-profile[data-badge]::after { content: attr(data-badge); position: absolute; top: 4px; right: 22%; min-width: 18px; height: 18px; border-radius: 9px; background: var(--danger); color: #fff; font: 700 11px/18px sans-serif; text-align: center; }
 #nav-btn-profile[data-badge] .nav-notif-dot { display: none; }
+
+body.theme-manga .btn:not(.btn-primary):not(.btn-danger), body.theme-manga .chip:not(.active), body.theme-manga .icon-btn, body.theme-manga .sort-chip { background-color: #fff !important; color: #111 !important; border: 2px solid #111 !important; box-shadow: 2px 2px 0 #111 !important; opacity: 1; }
+body.theme-manga .sort-chip.active { background-color: #ff8c00 !important; }
+.sort-bar { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 10px; }
+.sort-chip { flex: 0 0 auto; min-height: 40px; padding: 0 14px; border-radius: 8px; font-weight: 700; }
+#public-items-container img:not(.creator-chip-avatar):not(.badge-svg), .profile-grid img { aspect-ratio: 16 / 9; width: 100%; object-fit: cover; }
+.warn-box { border: 2px solid #111; background: #ffe08a; color: #111; padding: 12px; border-radius: 8px; margin: 8px 0; font-size: 13px; }
+.profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

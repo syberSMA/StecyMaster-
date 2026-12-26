@@ -111,7 +111,7 @@
         var saved = localStorage.getItem('theme');
         var theme = (saved === 'dark') ? 'dark' : 'manga';
         document.documentElement.setAttribute('data-theme', theme);
-        document.body.classList.add('theme-' + theme);
+        theme = 'manga'; document.documentElement.setAttribute('data-theme', theme); document.body.classList.add('theme-' + theme);
         var metaTc = document.querySelector('meta[name="theme-color"]');
         if (metaTc) metaTc.setAttribute('content', theme === 'dark' ? '#1E2025' : '#F4F1EA');
         if (localStorage.getItem('stecy_last_user_snapshot_v1')) {
@@ -522,14 +522,7 @@
                         </div>
                         <div class="theme-label">Manga <div class="theme-radio"></div></div>
                     </div>
-                    <div class="theme-card dark-card" id="theme-card-dark" onclick="window.setTheme('dark')">
-                        <div class="theme-preview-box">
-                            <div class="preview-line long"></div>
-                            <div class="preview-line short"></div>
-                            <div class="preview-accent"></div>
-                        </div>
-                        <div class="theme-label">Gelap <div class="theme-radio"></div></div>
-                    </div>
+                    
                 </div>
             </div>
         </div>
