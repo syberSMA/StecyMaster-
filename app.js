@@ -15400,6 +15400,7 @@ function makeOverlay(title) {
     inner.style.cssText = 'max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:12px;';
     const close = document.createElement('button');
     close.type = 'button'; close.className = 'btn btn-secondary'; close.textContent = 'Kembali';
+    close.style.cssText = 'width:auto;align-self:flex-start;padding:8px 16px;';
     close.onclick = () => box.remove();
     const h = document.createElement('h3'); h.textContent = title;
     inner.append(close, h); box.append(inner); document.body.append(box);
@@ -15445,7 +15446,7 @@ window.openPublicProfile = async (uid) => {
             } catch { window.showToast('Gagal menyimpan.', 'error'); }
             follow.disabled = false;
         }, 'btn btn-primary');
-        const paint = () => { countEl.textContent = formatCompactCount(count); follow.textContent = following ? t('Mengikuti', 'Following') : t('Ikuti', 'Follow'); };
+        const paint = () => { countEl.textContent = formatCompactCount(count + (Number(profile.followerBonus) || 0)); setFollowBtn(follow, following); };
         paint();
         if (currentUser?.uid !== uid) inner.append(follow);
         if (YT_RE.test(profile.youtube || '')) inner.append(makeBtn('Kunjungi YouTube', () => window.open(profile.youtube, '_blank', 'noopener')));
@@ -15550,12 +15551,11 @@ async function decorateCreatorCard(card) {
     row.append(label);
     if (currentUser?.uid !== uid) row.append(btn);
     card.append(row);
-    let followers = {};
+    let followers = {}, bonus = 0;
     const paint = () => {
         const mine = !!(currentUser && followers[currentUser.uid]);
-        label.textContent = `${Object.keys(followers).length} ${t('pengikut', 'followers')}`;
-        btn.textContent = mine ? t('Mengikuti', 'Following') : t('Ikuti', 'Follow');
-        btn.classList.toggle('active', mine);
+        label.textContent = `${formatCompactCount(Object.keys(followers).length + bonus)} ${t('pengikut', 'followers')}`;
+        setFollowBtn(btn, mine);
     };
     paint();
     btn.onclick = async () => {
@@ -15569,6 +15569,7 @@ async function decorateCreatorCard(card) {
         } catch { window.showToast(t('Gagal menyimpan.', 'Failed to save.'), 'error'); }
         btn.disabled = false;
     };
+    try { bonus = Number((await get(ref(db, `profiles/${uid}/followerBonus`))).val()) || 0; } catch {}
     try { followers = (await withTimeout(get(ref(db, `follows/${uid}`)), 8000)).val() || {}; paint(); } catch {}
 }
 new MutationObserver(() => {
@@ -15631,3 +15632,45 @@ onAuthStateChanged(getAuth(), (user) => {
         });
     }, (err) => console.warn('[follows]', err));
 });
+
+// TOMBOL IKUTI BERIKON
+function setFollowBtn(btn, following) {
+    const path = following ? '<path d="M17 11h6"/>' : '<path d="M20 8v6M17 11h6"/>';
+    const label = following ? t('Batal Mengikuti', 'Unfollow') : t('Ikuti', 'Follow');
+    btn.innerHTML = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/>${path}</svg><span>${label}</span>`;
+    btn.classList.add('follow-btn');
+    btn.classList.toggle('is-following', following);
+}
+
+// PANEL ADMIN: ATUR ANGKA PENGIKUT
+(() => {
+    const panel = document.getElementById('admin-panel-pengaturan');
+    if (!panel) return;
+    const card = document.createElement('div');
+    card.className = 'admin-section-card';
+    card.style.cssText = 'margin-bottom:14px;display:flex;flex-direction:column;gap:10px;';
+    card.innerHTML = `<h3 class="admin-card-title">Atur Pengikut</h3>
+        <p class="admin-card-desc">Angka tambahan yang dijumlahkan dengan pengikut asli. Isi 0 untuk menghapus.</p>
+        <input class="input-field" data-user placeholder="Username">
+        <input class="input-field" data-num type="number" min="0" max="1000000" inputmode="numeric" placeholder="Jumlah tambahan">
+        <button type="button" class="btn btn-primary">Simpan Pengikut</button>`;
+    panel.prepend(card);
+    const btn = card.querySelector('button');
+    btn.onclick = async () => {
+        const name = toUsernameDbKey(card.querySelector('[data-user]').value.trim());
+        const raw = card.querySelector('[data-num]').value;
+        const num = Number(raw);
+        if (!isAdmin || !name || raw === '' || !Number.isInteger(num) || num < 0 || num > 1000000) return window.showToast('Isi username dan angka 0 sampai 1000000.', 'error');
+        btn.disabled = true;
+        try {
+            const uid = (await withTimeout(get(ref(db, `usernames/${name}`)), 8000)).val();
+            if (!uid) window.showToast('Username tidak ditemukan.', 'error');
+            else {
+                await set(ref(db, `profiles/${uid}/followerBonus`), num || null);
+                if (allProfilesMap[uid]) allProfilesMap[uid].followerBonus = num;
+                window.showToast('Jumlah pengikut disimpan.', 'info');
+            }
+        } catch { window.showToast('Gagal menyimpan.', 'error'); }
+        btn.disabled = false;
+    };
+})();

@@ -7786,3 +7786,17 @@ body.theme-manga .detail-content-area .btn:not(.btn-primary):not(.btn-danger), b
 .channel-stats span { font-size: 11px; }
 .profile-grid.channel-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .channel-grid img { aspect-ratio: 3 / 4 !important; }
+
+/* Kartu kreator rapi */
+body #detail-creator-card-slot .creator-card { display: grid !important; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 10px; align-items: start; text-align: left; }
+body #detail-creator-card-slot .creator-card-body { text-align: left !important; align-items: flex-start !important; width: 100%; }
+body #detail-creator-card-slot .creator-card-top { justify-content: flex-start; }
+body #detail-creator-card-slot .creator-card-meta-lines { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; width: 100%; }
+body #detail-creator-card-slot .creator-card-meta-line { flex-direction: row !important; flex-wrap: wrap; justify-content: flex-start !important; gap: 6px; text-align: left; }
+body #detail-creator-card-slot .creator-card-meta-line span:not(.creator-card-meta-sep) { border: 1.5px solid #111; border-radius: 6px; padding: 2px 8px; background: #F4F1EA; font-size: 11px; }
+body #detail-creator-card-slot .follow-row { grid-column: 1 / -1; margin: 0; }
+/* Tombol ikuti */
+.follow-btn { display: inline-flex !important; align-items: center; justify-content: center; gap: 8px; }
+body.theme-manga .follow-btn.is-following { background: #cfcfcf !important; color: #111 !important; }
+/* Channel */
+.channel-grid img { aspect-ratio: 1 / 1 !important; }
