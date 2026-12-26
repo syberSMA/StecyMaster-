@@ -15402,7 +15402,7 @@ function makeOverlay(title) {
     close.type = 'button'; close.className = 'btn btn-secondary'; close.textContent = 'Kembali';
     close.style.cssText = 'width:auto;align-self:flex-start;padding:8px 16px;';
     close.onclick = () => box.remove();
-    const h = document.createElement('h3'); h.textContent = title;
+    const h = document.createElement('h3'); h.textContent = title; h.className = 'channel-title';
     inner.append(close, h); box.append(inner); document.body.append(box);
     return { box, inner };
 }
@@ -15416,7 +15416,8 @@ const YT_RE = /^https:\/\/(www\.|m\.)?youtube\.com\/(@[A-Za-z0-9_.-]+|channel\/[
 // PROFIL PUBLIK DAN PENGIKUT
 window.openPublicProfile = async (uid) => {
     const { box, inner } = makeOverlay('Channel');
-    const status = document.createElement('p'); status.textContent = 'Memuat...'; inner.append(status);
+    const status = document.createElement('p'); status.innerHTML = '<div class="sk sk-avatar"></div><div class="sk sk-line"></div><div class="sk sk-box"></div><div class="sk-grid">' + '<div class="sk sk-card"></div>'.repeat(6) + '</div>';
+    status.setAttribute('aria-busy', 'true'); inner.append(status);
     try {
         const [p, f, items] = await withTimeout(Promise.all([
             get(ref(db, `profiles/${uid}`)), get(ref(db, `follows/${uid}`)),
@@ -15432,7 +15433,7 @@ window.openPublicProfile = async (uid) => {
         head.className = 'channel-head';
         head.innerHTML = `<img src="${info.avatar}" alt=""><b>@${escapeHtml(info.name)}</b>
             <div class="channel-stats"><div><strong data-count></strong><span>${t('Pengikut', 'Followers')}</span></div><div><strong>${total}</strong><span>${t('Upload', 'Uploads')}</span></div><div><strong>${formatCompactCount(stars)}</strong><span>${t('Bintang', 'Stars')}</span></div></div>
-            <p>${escapeHtml(profile.bio || '')}</p>`;
+            ${profile.bio ? `<div class="channel-bio"><small>Bio</small><p>${escapeHtml(profile.bio)}</p></div>` : ''}`;
         inner.append(head);
         let count = f.exists() ? Object.keys(f.val()).length : 0;
         let following = !!(currentUser && f.val()?.[currentUser.uid]);
@@ -15449,7 +15450,14 @@ window.openPublicProfile = async (uid) => {
         const paint = () => { countEl.textContent = formatCompactCount(count + (Number(profile.followerBonus) || 0)); setFollowBtn(follow, following); };
         paint();
         if (currentUser?.uid !== uid) inner.append(follow);
-        if (YT_RE.test(profile.youtube || '')) inner.append(makeBtn('Kunjungi YouTube', () => window.open(profile.youtube, '_blank', 'noopener')));
+        if (YT_RE.test(profile.youtube || '')) {
+            const part = profile.youtube.replace(/\/$/, '').split('/').pop();
+            const handle = part.startsWith('@') ? part : (/\/channel\//.test(profile.youtube) ? 'Channel YouTube' : part);
+            const yt = makeBtn('', () => window.open(profile.youtube, '_blank', 'noopener'), 'btn yt-btn');
+            yt.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><rect x="1" y="5" width="22" height="14" rx="4" fill="#FF0000"/><path d="M10 9l6 3-6 3z" fill="#fff"/></svg><span></span>';
+            yt.querySelector('span').textContent = handle;
+            inner.append(yt);
+        }
         const grid = document.createElement('div'); grid.className = 'profile-grid channel-grid';
         items.forEach(s => {
             const it = s.val();
@@ -15458,9 +15466,27 @@ window.openPublicProfile = async (uid) => {
             card.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:6px;min-width:0;';
             const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; img.src = it.url_img || window.BROKEN_IMG_PLACEHOLDER;
             const name = document.createElement('span'); name.textContent = it.title || ''; name.style.cssText = 'font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;';
-            card.append(img, name); grid.prepend(card);
+            const stars = Math.max(Number(it.starCount ?? it.stars) || 0, Object.keys(it.votes || {}).length);
+            const downloads = Number(it.downloadCount) || 0;
+            Object.assign(card.dataset, { stars, downloads, time: parseTimestampMs(it.createdAt) || decodeFirebasePushIdTimestamp(s.key) || 0 });
+            const nums = document.createElement('span');
+            nums.className = 'channel-nums';
+            const icon = (path) => `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">${path}</svg>`;
+            nums.innerHTML = `<span>${icon('<path d="M12 4v11m-5-4l5 5 5-5M5 20h14"/>')}${formatCompactCount(downloads)}</span><span>${icon('<path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1-4.5-4.3 6.1-.8z"/>')}${formatCompactCount(stars)}</span>`;
+            card.append(img, name, nums); grid.prepend(card);
         });
-        inner.append(grid);
+        const bar = document.createElement('div');
+        bar.className = 'sort-bar channel-sort';
+        const sortGrid = (key) => [...grid.children].sort((a, b) => (b.dataset[key] - a.dataset[key]) || (b.dataset.time - a.dataset.time)).forEach(el => grid.append(el));
+        [['time', t('Terbaru', 'Latest')], ['downloads', t('Diunduh', 'Downloads')], ['stars', t('Bintang', 'Stars')]].forEach(([key, label], i) => {
+            const chip = makeBtn(label, () => {
+                bar.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === chip));
+                sortGrid(key);
+            }, 'sort-chip' + (i ? '' : ' active'));
+            bar.append(chip);
+        });
+        sortGrid('time');
+        inner.append(bar, grid);
     } catch { status.textContent = 'Gagal memuat profil. Tutup lalu coba lagi.'; }
 };
 document.addEventListener('click', (e) => {
@@ -15480,7 +15506,7 @@ document.addEventListener('click', (e) => {
     input.className = 'input-field text-selectable'; input.placeholder = 'https://youtube.com/@namachannel';
     input.style.cssText = 'padding:10px;margin-bottom:10px;font-size:12px;';
     const save = makeBtn('Simpan Link YouTube', async () => {
-        const url = input.value.trim();
+        const url = input.value.trim().replace(/[?#].*$/, '').replace(/\/$/, '');
         if (!currentUser) return;
         if (url && !YT_RE.test(url)) return window.showToast('Link tidak sesuai aturan. Gunakan URL profil channel YouTube.', 'error');
         try { await set(ref(db, `profiles/${currentUser.uid}/youtube`), url || null); window.showToast('Link YouTube disimpan.', 'info'); }
