@@ -7767,3 +7767,22 @@ body.theme-manga #main-bottom-nav.bottom-nav { background: #fffaee !important; }
   #screen-home header { padding-top: 6px; padding-bottom: 6px; }
   #detail-img { max-height: 70vh; width: 100%; object-fit: contain; }
 }
+
+/* Hapus lapisan titik yang menimpa konten */
+body::before { display: none !important; }
+body.theme-manga .detail-content-area .btn:not(.btn-primary):not(.btn-danger), body.theme-manga .detail-content-area .card-meta:not([style]), body.theme-manga .detail-translate-btn { opacity: 1 !important; box-shadow: 2px 2px 0 #111; }
+.warn-panel { display: flex; flex-direction: column; gap: 8px; }
+.warn-panel[hidden] { display: none; }
+#detail-creator-card-slot .creator-card { flex-wrap: wrap; }
+#detail-creator-card-slot .follow-row { flex: 0 0 100%; border-top: 2px solid #111; padding-top: 10px; margin-top: 4px; }
+#btn-my-channel { margin: 0 0 12px; }
+.follow-notif { margin-bottom: 8px; text-align: left; }
+.channel-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
+.channel-head img { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 3px solid #111; }
+.channel-head p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.channel-stats { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; border: 2px solid #111; border-radius: 8px; background: #fff; box-shadow: 3px 3px 0 #111; padding: 10px 0; }
+.channel-stats div { display: flex; flex-direction: column; }
+.channel-stats strong { font-size: 18px; }
+.channel-stats span { font-size: 11px; }
+.profile-grid.channel-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.channel-grid img { aspect-ratio: 3 / 4 !important; }

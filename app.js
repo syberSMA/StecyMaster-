@@ -15414,7 +15414,7 @@ const YT_RE = /^https:\/\/(www\.|m\.)?youtube\.com\/(@[A-Za-z0-9_.-]+|channel\/[
 
 // PROFIL PUBLIK DAN PENGIKUT
 window.openPublicProfile = async (uid) => {
-    const { box, inner } = makeOverlay('Profil Kreator');
+    const { box, inner } = makeOverlay('Channel');
     const status = document.createElement('p'); status.textContent = 'Memuat...'; inner.append(status);
     try {
         const [p, f, items] = await withTimeout(Promise.all([
@@ -15425,9 +15425,13 @@ window.openPublicProfile = async (uid) => {
         allProfilesMap[uid] = profile;
         const info = resolveCreatorInfo(uid, profile.username);
         status.remove();
+        let total = 0, stars = 0;
+        items.forEach(x => { const v = x.val(); if (!v.isHidden) { total++; stars += Number(v.starCount ?? v.stars) || 0; } });
         const head = document.createElement('div');
-        head.style.cssText = 'display:flex;gap:12px;align-items:center;';
-        head.innerHTML = `<img src="${info.avatar}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;border:2px solid #111;"><div><b>${escapeHtml(info.name)}</b><div data-count></div><div>${escapeHtml(profile.bio || '')}</div></div>`;
+        head.className = 'channel-head';
+        head.innerHTML = `<img src="${info.avatar}" alt=""><b>@${escapeHtml(info.name)}</b>
+            <div class="channel-stats"><div><strong data-count></strong><span>${t('Pengikut', 'Followers')}</span></div><div><strong>${total}</strong><span>${t('Upload', 'Uploads')}</span></div><div><strong>${formatCompactCount(stars)}</strong><span>${t('Bintang', 'Stars')}</span></div></div>
+            <p>${escapeHtml(profile.bio || '')}</p>`;
         inner.append(head);
         let count = f.exists() ? Object.keys(f.val()).length : 0;
         let following = !!(currentUser && f.val()?.[currentUser.uid]);
@@ -15441,11 +15445,11 @@ window.openPublicProfile = async (uid) => {
             } catch { window.showToast('Gagal menyimpan.', 'error'); }
             follow.disabled = false;
         }, 'btn btn-primary');
-        const paint = () => { countEl.textContent = `${count} ${t('pengikut', 'followers')}`; follow.textContent = following ? t('Mengikuti', 'Following') : t('Ikuti', 'Follow'); };
+        const paint = () => { countEl.textContent = formatCompactCount(count); follow.textContent = following ? t('Mengikuti', 'Following') : t('Ikuti', 'Follow'); };
         paint();
         if (currentUser?.uid !== uid) inner.append(follow);
         if (YT_RE.test(profile.youtube || '')) inner.append(makeBtn('Kunjungi YouTube', () => window.open(profile.youtube, '_blank', 'noopener')));
-        const grid = document.createElement('div'); grid.className = 'profile-grid';
+        const grid = document.createElement('div'); grid.className = 'profile-grid channel-grid';
         items.forEach(s => {
             const it = s.val();
             if (it.isHidden) return;
@@ -15510,8 +15514,11 @@ new MutationObserver(() => {
         const save = (value) => set(ref(db, `items_public/${item.id}/warning`), value)
             .then(() => { item.warning = value; wrap.remove(); window.showToast('Peringatan diperbarui.', 'info'); })
             .catch(() => window.showToast('Gagal menyimpan peringatan.', 'error'));
-        Object.entries(WARNINGS).forEach(([reason, label]) => wrap.append(makeBtn('Peringatkan: ' + label, () => save({ reason, at: Date.now() }))));
-        if (item.warning) wrap.append(makeBtn('Cabut Peringatan', () => save(null)));
+        const panel = document.createElement('div');
+        panel.className = 'warn-panel'; panel.hidden = true;
+        Object.entries(WARNINGS).forEach(([reason, label]) => panel.append(makeBtn(label, () => save({ reason, at: Date.now() }))));
+        if (item.warning) panel.append(makeBtn('Cabut Peringatan', () => save(null)));
+        wrap.append(makeBtn('Kelola Peringatan', () => { panel.hidden = !panel.hidden; }), panel);
     }
     slot.append(wrap);
 }).observe(document.body, { childList: true, subtree: true });
@@ -15542,7 +15549,7 @@ async function decorateCreatorCard(card) {
     btn.type = 'button'; btn.className = 'follow-mini'; btn.dataset.follow = '1';
     row.append(label);
     if (currentUser?.uid !== uid) row.append(btn);
-    body.append(row);
+    card.append(row);
     let followers = {};
     const paint = () => {
         const mine = !!(currentUser && followers[currentUser.uid]);
@@ -15583,3 +15590,44 @@ function paintSortBar() {
 paintSortBar();
 const baseSetLanguage = window.setLanguage;
 if (baseSetLanguage) window.setLanguage = (...args) => { const r = baseSetLanguage(...args); paintSortBar(); return r; };
+
+// TOMBOL CHANNEL DAN NOTIFIKASI PENGIKUT BARU
+let followRef = null;
+onAuthStateChanged(getAuth(), (user) => {
+    if (followRef) off(followRef);
+    followRef = null;
+    document.getElementById('btn-my-channel')?.remove();
+    document.getElementById('follow-notifs')?.remove();
+    if (!user) return;
+    const stats = document.querySelector('#screen-profile .profile-stats-grid');
+    if (stats) {
+        const b = makeBtn(t('Lihat Channel Saya', 'View My Channel'), () => window.openPublicProfile(user.uid), 'btn btn-primary');
+        b.id = 'btn-my-channel';
+        stats.before(b);
+    }
+    const anchor = document.getElementById('notif-list-profile');
+    const list = document.createElement('div');
+    list.id = 'follow-notifs';
+    anchor?.before(list);
+    const key = 'stecy_seen_followers_' + user.uid;
+    followRef = ref(db, `follows/${user.uid}`);
+    onValue(followRef, async (snap) => {
+        const uids = Object.keys(snap.val() || {});
+        let seen = null;
+        try { seen = JSON.parse(localStorage.getItem(key)); localStorage.setItem(key, JSON.stringify(uids)); } catch {}
+        const names = await Promise.all(uids.slice(-20).map(async (uid) => {
+            if (!allProfilesMap[uid]) {
+                const p = await get(ref(db, `profiles/${uid}`)).catch(() => null);
+                if (p?.exists()) allProfilesMap[uid] = p.val();
+            }
+            return [uid, resolveCreatorInfo(uid, 'pengguna').name];
+        }));
+        list.textContent = '';
+        names.reverse().forEach(([uid, name]) => {
+            const text = `@${name} ${t('baru saja mengikuti Anda', 'just followed you')}`;
+            const card = makeBtn(text, () => window.openPublicProfile(uid), 'btn follow-notif');
+            list.append(card);
+            if (Array.isArray(seen) && !seen.includes(uid)) window.showToast(text, 'info');
+        });
+    }, (err) => console.warn('[follows]', err));
+});
