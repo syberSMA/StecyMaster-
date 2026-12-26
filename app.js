@@ -15403,7 +15403,8 @@ function makeOverlay(title) {
     close.style.cssText = 'width:auto;align-self:flex-start;padding:8px 16px;';
     close.onclick = () => box.remove();
     const h = document.createElement('h3'); h.textContent = title; h.className = 'channel-title';
-    inner.append(close, h); box.append(inner); document.body.append(box);
+    const top = document.createElement('div'); top.className = 'overlay-top'; top.append(close, h);
+    inner.append(top); box.append(inner); document.body.append(box);
     return { box, inner };
 }
 const makeBtn = (text, fn, cls = 'btn') => {
@@ -15699,4 +15700,104 @@ function setFollowBtn(btn, following) {
         } catch { window.showToast('Gagal menyimpan.', 'error'); }
         btn.disabled = false;
     };
+})();
+
+// IKON TOMBOL
+const svgIcon = (path) => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+const PENCIL = '<path d="M4 20l4-1L19 8l-3-3L5 16z"/>';
+const BUTTON_ICONS = {
+    'Edit': PENCIL, 'Edit Link': PENCIL, 'Edit File': PENCIL, 'Hapus': '<path d="M4 7h16M9 7V4h6v3m-8 0l1 13h8l1-13"/>',
+    'Kembali': '<path d="M19 12H5m6-6l-6 6 6 6"/>', 'Kolaborator': '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>',
+    'Kelola Peringatan': '<path d="M12 3l10 18H2zM12 10v5m0 3v.1"/>', 'Simpan Link YouTube': '<path d="M5 12l5 5 9-10"/>',
+    'Lihat Channel Saya': '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', 'View My Channel': '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'
+};
+let iconQueued = false;
+function decorateButtons() {
+    iconQueued = false;
+    document.querySelectorAll('button:not([data-ic])').forEach(b => {
+        const path = !b.querySelector('svg') && BUTTON_ICONS[b.textContent.trim()];
+        if (!path) return;
+        b.dataset.ic = '1';
+        b.classList.add('with-icon');
+        b.insertAdjacentHTML('afterbegin', svgIcon(path));
+    });
+}
+new MutationObserver(() => {
+    if (!iconQueued) { iconQueued = true; requestAnimationFrame(decorateButtons); }
+}).observe(document.body, { childList: true, subtree: true });
+decorateButtons();
+
+// PENSIL EDIT PROFIL DI SEBELAH NAMA
+(() => {
+    const name = document.getElementById('profile-name');
+    if (!name) return;
+    const b = makeBtn('', () => {
+        window.switchProfileTab('settings');
+        const card = document.getElementById('acc-profile');
+        card?.classList.add('open');
+        card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 'pencil-btn');
+    b.setAttribute('aria-label', t('Edit profil dan nama', 'Edit profile and name'));
+    b.innerHTML = svgIcon(PENCIL);
+    name.after(b);
+})();
+
+// URUTAN BERANDA BISA DIBUKA TUTUP
+(() => {
+    const bar = document.querySelector('.sort-bar:not(.channel-sort)');
+    if (!bar) return;
+    bar.classList.add('closed');
+    const toggle = makeBtn('', () => bar.classList.toggle('closed'), 'sort-toggle');
+    const paint = () => {
+        const current = bar.querySelector('.active')?.textContent || '';
+        toggle.innerHTML = `${svgIcon('<path d="M4 7h16M7 12h10m-7 5h4"/>')}<span></span>${svgIcon('<path d="M6 9l6 6 6-6"/>')}`;
+        toggle.querySelector('span').textContent = `${t('Urutkan', 'Sort')}: ${current}`;
+    };
+    bar.addEventListener('click', () => { bar.classList.add('closed'); setTimeout(paint, 0); });
+    bar.before(toggle);
+    paint();
+    const prevLang = window.setLanguage;
+    if (prevLang) window.setLanguage = (...args) => { const r = prevLang(...args); paint(); return r; };
+})();
+
+// BANNER TANGGAL EVENT BADGE
+(() => {
+    const target = document.querySelector('.badge-compact-bottom');
+    if (!target) return;
+    const days = Math.ceil((BADGE_EVENT_END - Date.now()) / 86400000);
+    const banner = document.createElement('div');
+    banner.className = 'event-banner' + (days > 0 ? '' : ' closed');
+    banner.innerHTML = `${svgIcon('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/>')}<div><b></b><span></span></div>`;
+    banner.querySelector('b').textContent = days > 0 ? 'Event berakhir 11 Januari 2027' : 'Event sudah berakhir';
+    banner.querySelector('span').textContent = days > 0 ? `Sisa ${days} hari, sampai pukul 23.59 WITA` : 'Badge yang sudah diklaim tetap aman';
+    target.before(banner);
+})();
+
+// PROFIL TAMPIL INSTAN DARI CACHE, LALU DIPERBARUI DATA ASLI
+(() => {
+    const nameEl = document.getElementById('profile-name');
+    const img = document.getElementById('profile-img');
+    const ids = ['stat-upload', 'stat-download'];
+    if (!nameEl || !img) return;
+    let key = '';
+    onAuthStateChanged(getAuth(), (user) => {
+        key = user ? 'stecy_my_profile_' + user.uid : '';
+        if (!key) return;
+        try {
+            const c = JSON.parse(localStorage.getItem(key));
+            if (!c) return;
+            if (nameEl.textContent.trim() === 'User') nameEl.textContent = c.name;
+            if (!img.getAttribute('src') && c.img) img.src = c.img;
+            ids.forEach((id, i) => { const el = document.getElementById(id); if (el && el.textContent === '0') el.textContent = c.stats[i]; });
+        } catch {}
+    });
+    const save = () => {
+        const name = nameEl.textContent.trim();
+        if (!key || name === 'User') return;
+        const src = img.getAttribute('src') || '';
+        try { localStorage.setItem(key, JSON.stringify({ name, img: src.length < 100000 ? src : '', stats: ids.map(id => document.getElementById(id)?.textContent || '0') })); } catch {}
+    };
+    const watch = new MutationObserver(save);
+    [nameEl, ...ids.map(id => document.getElementById(id))].filter(Boolean).forEach(el => watch.observe(el, { childList: true, characterData: true, subtree: true }));
+    img.addEventListener('load', save);
 })();

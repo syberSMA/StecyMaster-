@@ -7802,7 +7802,6 @@ body.theme-manga .follow-btn.is-following { background: #cfcfcf !important; colo
 .channel-grid img { aspect-ratio: 1 / 1 !important; }
 
 /* Variasi font: Bangers judul, Fredoka tombol dan angka, Nunito bacaan */
-body.theme-manga button, body.theme-manga .btn, body.theme-manga .card-meta, body.theme-manga .stat-box .val, body.theme-manga .channel-stats strong, body.theme-manga .channel-head b, body.theme-manga .creator-card-name { font-family: 'Fredoka', 'Poppins', sans-serif !important; }
 body.theme-manga .detail-desc-text, body.theme-manga .comment-text, body.theme-manga textarea, body.theme-manga input, body.theme-manga .channel-bio p, body.theme-manga .warn-box, body.theme-manga .channel-stats span, body.theme-manga .creator-card-meta-line { font-family: 'Nunito', 'Poppins', sans-serif !important; }
 body.theme-manga .channel-title { font-family: 'Bangers', cursive; letter-spacing: 1px; font-size: 26px; }
 /* Bio */
@@ -7822,3 +7821,33 @@ body.theme-manga .yt-btn { display: flex; align-items: center; justify-content: 
 .sk-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .sk-card { width: 100%; aspect-ratio: 3 / 4; margin: 0; }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+.with-icon { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; }
+.pencil-btn { flex: 0 0 auto; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #111; border-radius: 6px; background: #fff; color: #111; box-shadow: 2px 2px 0 #111; }
+/* Channel lebih ringkas */
+.overlay-top { display: flex; align-items: center; gap: 12px; }
+.overlay-top .btn { margin: 0; padding: 6px 12px !important; min-height: 36px; font-size: 13px; }
+.overlay-top h3 { margin: 0; }
+.channel-head { gap: 6px !important; }
+.channel-head img { width: 80px !important; height: 80px !important; }
+.channel-stats { padding: 6px 0 !important; }
+.channel-bio { border: 2px solid #111 !important; border-left-width: 8px !important; border-radius: 8px; padding: 8px 10px !important; margin: 2px 0 !important; text-align: left; background: #fff; }
+.channel-bio small { background: none !important; color: #555 !important; padding: 0 !important; margin: 0 !important; font-weight: 700; text-transform: uppercase; }
+body.theme-manga .yt-btn { width: auto !important; align-self: center; min-height: 36px; padding: 4px 14px !important; gap: 8px; border-radius: 999px; font-size: 13px; margin: 0; }
+.yt-btn svg { width: 22px; height: 22px; }
+.channel-sort .sort-chip { min-height: 34px; }
+/* Urutan beranda */
+.sort-toggle { display: flex; align-items: center; gap: 6px; margin: 8px 14px 8px auto; min-height: 34px; padding: 0 12px; font-size: 12px; font-weight: 700; border: 2px solid #111; border-radius: 6px; background: #fff; color: #111; box-shadow: 2px 2px 0 #111; }
+.sort-bar.closed { display: none !important; }
+.sort-bar:not(.channel-sort) .sort-chip { min-height: 34px; font-size: 12px; }
+/* Notifikasi */
+body.theme-manga .notif-card, body.theme-manga .follow-notif { display: block; width: 100%; text-align: left; background: #fff !important; color: #111 !important; border: 2px solid #111 !important; border-left-width: 8px !important; border-radius: 8px; box-shadow: 3px 3px 0 #111 !important; padding: 12px !important; margin-bottom: 10px; font-size: 13px; line-height: 1.55; font-family: 'Nunito', sans-serif !important; }
+body.theme-manga .notif-card.unread { background: #fff1dc !important; border-left-color: #ff8c00 !important; }
+.notif-card-meta { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 6px; border-top: 1px dashed #111; font-size: 11px; font-weight: 700; }
+/* Banner event */
+.event-banner { display: flex; align-items: center; gap: 10px; margin: 8px 0; padding: 10px 12px; border: 2px solid #111; border-radius: 8px; background: #ff8c00; color: #111; }
+.event-banner svg { width: 26px; height: 26px; flex: 0 0 auto; }
+.event-banner div { display: flex; flex-direction: column; }
+.event-banner b { font-size: 14px; }
+.event-banner span { font-size: 11px; font-weight: 600; }
+.event-banner.closed { background: #cfcfcf; }
