@@ -7740,3 +7740,30 @@ body.theme-manga .sort-chip.active { background-color: #ff8c00 !important; }
 #public-items-container img:not(.creator-chip-avatar):not(.badge-svg), .profile-grid img { aspect-ratio: 16 / 9; width: 100%; object-fit: cover; }
 .warn-box { border: 2px solid #111; background: #ffe08a; color: #111; padding: 12px; border-radius: 8px; margin: 8px 0; font-size: 13px; }
 .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+/* Halaman detail: kartu pekat tanpa pola titik */
+body.theme-manga .detail-content-area, body.theme-manga .detail-content-area *:not(img) { background-image: none !important; }
+body.theme-manga .detail-content-area .creator-card, body.theme-manga .detail-desc-card, body.theme-manga .detail-content-area .comment-item, body.theme-manga .detail-content-area .comment-bubble, body.theme-manga .detail-content-area textarea { background-color: #fff !important; opacity: 1 !important; }
+body.theme-manga .detail-content-area { background-color: #F4F1EA !important; }
+#detail-creator-card-slot [data-warn] { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 14px; }
+#detail-creator-card-slot .creator-card-body { min-width: 0; }
+#detail-creator-card-slot .creator-card-meta-line { display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.5; }
+#detail-creator-card-slot .creator-card-meta-sep { display: none; }
+.follow-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; font-weight: 700; font-size: 13px; }
+.follow-mini { min-height: 34px; padding: 0 16px; border: 2px solid #111; border-radius: 6px; box-shadow: 2px 2px 0 #111; background: #ff8c00; color: #111; font-weight: 700; }
+.follow-mini.active { background: #fff; }
+/* Filter seimbang */
+.sort-bar { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 14px !important; overflow: visible !important; }
+.sort-chip { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px !important; font-size: 13px; white-space: nowrap; min-width: 0; }
+/* Hindari potongan saat gulir */
+.card-compact-all, .card-vertical, .card-server-compact, .card-server-full, .article-news-card { content-visibility: visible !important; contain: none !important; }
+body #main-bottom-nav.bottom-nav { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body.theme-manga #main-bottom-nav.bottom-nav { background: #fffaee !important; }
+/* Mode lanskap lebih lega */
+@media (orientation: landscape) and (max-height: 600px) {
+  body .app-container { max-width: 100% !important; }
+  body #main-bottom-nav.bottom-nav { height: 52px !important; max-width: 360px !important; bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important; }
+  body #main-bottom-nav .nav-item span[data-i18n] { display: none; }
+  #screen-home header { padding-top: 6px; padding-bottom: 6px; }
+  #detail-img { max-height: 70vh; width: 100%; object-fit: contain; }
+}

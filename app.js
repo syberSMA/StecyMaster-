@@ -1184,6 +1184,7 @@ function hideSplashScreen() {
 // Splash diatur oleh bootstrapAuthAndApp()
 
 window.setTheme = (mode) => {
+    if (mode === 'dark') window.showToast(t('Tema gelap sedang dalam pengembangan. Cek kembali untuk info selanjutnya.', 'Dark theme is in development. Check back later.'), 'info');
     currentTheme = 'manga';
     localStorage.setItem('theme', currentTheme);
     window.applyTheme();
@@ -15440,7 +15441,7 @@ window.openPublicProfile = async (uid) => {
             } catch { window.showToast('Gagal menyimpan.', 'error'); }
             follow.disabled = false;
         }, 'btn btn-primary');
-        const paint = () => { countEl.textContent = `${count} pengikut`; follow.textContent = following ? 'Mengikuti' : 'Ikuti'; };
+        const paint = () => { countEl.textContent = `${count} ${t('pengikut', 'followers')}`; follow.textContent = following ? t('Mengikuti', 'Following') : t('Ikuti', 'Follow'); };
         paint();
         if (currentUser?.uid !== uid) inner.append(follow);
         if (YT_RE.test(profile.youtube || '')) inner.append(makeBtn('Kunjungi YouTube', () => window.open(profile.youtube, '_blank', 'noopener')));
@@ -15458,6 +15459,7 @@ window.openPublicProfile = async (uid) => {
     } catch { status.textContent = 'Gagal memuat profil. Tutup lalu coba lagi.'; }
 };
 document.addEventListener('click', (e) => {
+    if (e.target.closest?.('[data-follow]')) return;
     const el = e.target.closest?.('[data-creator-uid]');
     const uid = el?.dataset.creatorUid;
     if (!uid || uid === 'system' || uid === 'deleted_user') return;
@@ -15526,3 +15528,58 @@ onAuthStateChanged(getAuth(), (u) => {
         if (it.warning) wrap.append(warnBox(`${it.title}: ${warnText(it.warning)}`));
     })).catch(() => {});
 });
+
+// PENGIKUT DAN TOMBOL IKUTI DI KARTU KREATOR DETAIL
+async function decorateCreatorCard(card) {
+    card.dataset.followReady = '1';
+    const uid = card.dataset.creatorUid;
+    const body = card.querySelector('.creator-card-body');
+    if (!body || !uid || uid === 'system' || uid === 'deleted_user') return;
+    const row = document.createElement('div');
+    row.className = 'follow-row';
+    const label = document.createElement('span');
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'follow-mini'; btn.dataset.follow = '1';
+    row.append(label);
+    if (currentUser?.uid !== uid) row.append(btn);
+    body.append(row);
+    let followers = {};
+    const paint = () => {
+        const mine = !!(currentUser && followers[currentUser.uid]);
+        label.textContent = `${Object.keys(followers).length} ${t('pengikut', 'followers')}`;
+        btn.textContent = mine ? t('Mengikuti', 'Following') : t('Ikuti', 'Follow');
+        btn.classList.toggle('active', mine);
+    };
+    paint();
+    btn.onclick = async () => {
+        if (!currentUser) return window.showToast(t('Masuk dulu untuk mengikuti.', 'Sign in to follow.'), 'info');
+        const me = currentUser.uid, mine = !!followers[me];
+        btn.disabled = true;
+        try {
+            await set(ref(db, `follows/${uid}/${me}`), mine ? null : true);
+            if (mine) delete followers[me]; else followers[me] = true;
+            paint();
+        } catch { window.showToast(t('Gagal menyimpan.', 'Failed to save.'), 'error'); }
+        btn.disabled = false;
+    };
+    try { followers = (await withTimeout(get(ref(db, `follows/${uid}`)), 8000)).val() || {}; paint(); } catch {}
+}
+new MutationObserver(() => {
+    document.querySelectorAll('#detail-creator-card-slot .creator-card:not([data-follow-ready])').forEach(decorateCreatorCard);
+}).observe(document.getElementById('detail-creator-card-slot') || document.body, { childList: true, subtree: true });
+
+// IKON DAN BAHASA FILTER
+const SORT_META = [
+    ['Terbaru', 'Latest', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+    ['Populer', 'Popular', '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1-4.5-4.3 6.1-.8z"/>'],
+    ['Diunduh', 'Downloads', '<path d="M12 4v11m-5-4l5 5 5-5M5 20h14"/>']
+];
+function paintSortBar() {
+    document.querySelectorAll('.sort-bar .sort-chip').forEach((b, i) => {
+        const [id, en, path] = SORT_META[i];
+        b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${path}</svg><span>${t(id, en)}</span>`;
+    });
+}
+paintSortBar();
+const baseSetLanguage = window.setLanguage;
+if (baseSetLanguage) window.setLanguage = (...args) => { const r = baseSetLanguage(...args); paintSortBar(); return r; };
