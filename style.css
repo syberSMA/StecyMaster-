@@ -7851,3 +7851,16 @@ body.theme-manga .notif-card.unread { background: #fff1dc !important; border-lef
 .event-banner b { font-size: 14px; }
 .event-banner span { font-size: 11px; font-weight: 600; }
 .event-banner.closed { background: #cfcfcf; }
+
+img.avatar-ring { padding: 3px; border: 0 !important; border-radius: 50% !important; background: linear-gradient(120deg, #7ef, #fff 25%, #f9d 45%, rgba(255,255,255,.25) 60%, #fd6 80%, #7ef) !important; background-size: 250% 250% !important; box-shadow: 0 0 0 1px #111, 0 3px 8px rgba(0,0,0,.45), inset 0 0 4px #fff; animation: ring-shine 2.4s linear infinite; }
+@keyframes ring-shine { to { background-position: 250% 0; } }
+@media (prefers-reduced-motion: reduce) { img.avatar-ring { animation: none; } }
+.redeem-card { display: flex; flex-direction: column; gap: 8px; border: 2px solid #111; border-radius: 8px; background: #fff; box-shadow: 3px 3px 0 #111; padding: 12px; margin-bottom: 12px; }
+.redeem-card[hidden], .online-bar[hidden] { display: none; }
+.redeem-card p { margin: 0; font-size: 12px; font-weight: 700; }
+.redeem-tag { align-self: flex-start; background: #ff8c00; border: 2px solid #111; border-radius: 6px; padding: 3px 12px; font-size: 16px; }
+.online-bar { display: flex; align-items: center; margin: 4px 14px 8px; font-size: 12px; font-weight: 700; }
+.online-bar img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 2px solid #111; margin-right: -8px; }
+.online-bar span { margin-left: 16px; }
+.channel-badges { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.screen:not(.hidden) { animation: none; }

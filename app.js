@@ -1122,6 +1122,8 @@ let feedbackImageBase64 = null;
 // ==========================================
 const _savedThemePref = localStorage.getItem('theme');
 let currentTheme = 'manga';
+const missingProfileUids = new Set();
+const RING_END = 1798732799000;
 const BADGE_EVENT_END = 1799683199000;
 
 window.applyTheme = () => {
@@ -3378,7 +3380,8 @@ function ensureCreatorProfileLoaded(uid) {
             allProfilesMap[cleanUid] = p;
             globalProfilesCache[cleanUid] = p;
             enqueueRealtimeDomOp(`creator_${cleanUid}`, () => patchVisibleCreatorChips(cleanUid));
-        }
+            if (globalAllItems.some(i => i.collab?.uid === cleanUid)) { lastCatalogStructureSig = ''; renderItemsToUI(true); }
+        } else missingProfileUids.add(cleanUid);
     }).catch(() => {}).finally(() => {
         inFlightProfileFetches.delete(cleanUid);
     });
@@ -3716,6 +3719,10 @@ function resolveCreatorInfo(uid, fallbackName) {
         };
     }
     const prof = (allProfilesMap && allProfilesMap[cleanUid]) || (globalProfilesCache && globalProfilesCache[cleanUid]) || null;
+    if (!prof && cleanUid !== 'deleted_user' && !missingProfileUids.has(cleanUid)) {
+        ensureCreatorProfileLoaded(cleanUid);
+        return { uid: cleanUid, name: fallbackName || 'Memuat...', avatar: generateDefaultAvatar(fallbackName || '.'), badgesHtml: '', joinedText: '', approvedCount: null, isDeleted: false };
+    }
     if (!prof || cleanUid === 'deleted_user') {
         return {
             uid: cleanUid,
@@ -7533,6 +7540,8 @@ function attachPublicItemsListeners() {
         // Gabungkan item baru dengan item paginasi sebelumnya yang valid, bersihkan cache lama yang stale
         if (freshMap.size > 0) {
             dynamicItemsMap = freshMap;
+            fullPublicCatalogLoaded = false;
+            setTimeout(() => loadFullPublicCatalogFallback(), 600);
         }
         hasMoreServerItems = count >= ITEMS_PER_PAGE;
         publicItemsInitialLoaded = true;
@@ -7562,9 +7571,13 @@ function attachPublicItemsListeners() {
 
     const uRemoved = onChildRemoved(recentPubQuery, (snap) => {
         if (snap.key && dynamicItemsMap.has(snap.key)) {
-            dynamicItemsMap.delete(snap.key);
-            if (!publicItemsInitialLoaded) scheduleInitialBatchRebuild(false);
-            else enqueueRealtimeDomOp(`rem_${snap.key}`, () => removeItemCardIncrementally(snap.key));
+            // keluar dari jendela 20 terbaru bukan berarti dihapus: cek dulu ke server
+            const key = snap.key;
+            get(ref(db, `items_public/${key}`)).then((now) => {
+                if (now.exists()) return;
+                dynamicItemsMap.delete(key);
+                removeItemCardIncrementally(key);
+            }).catch(() => {});
         }
     }, (err) => onListenerError('child_removed', err));
 
@@ -7623,10 +7636,8 @@ async function loadFullPublicCatalogFallback(showSpinner = false) {
                 if (item) {
                     trackOldestCursor(item);
                     const prev = dynamicItemsMap.get(item.id);
-                    if (!prev) {
-                        dynamicItemsMap.set(item.id, item);
-                        added++;
-                    }
+                    dynamicItemsMap.set(item.id, item);
+                    if (!prev || prev.downloadCount !== item.downloadCount || prev.stars !== item.stars) added++;
                 }
             });
             fullPublicCatalogLoaded = true;
@@ -7862,7 +7873,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 const SERVER_CACHE_KEY = 'stecy_server_status_cache';
-const SERVER_CACHE_TTL_MS = 60 * 1000;
+const SERVER_CACHE_TTL_MS = 20000;
 const MAX_PARALLEL_SERVER_PINGS = 4;
 let activeServerPings = 0;
 const serverPingQueue = [];
@@ -7912,6 +7923,14 @@ function applyServerStatusToDom(id, entry) {
   if (!statusEl || !entry) return;
   statusEl.className = entry.online ? 'badge-status online' : 'badge-status offline';
   statusEl.innerText = entry.label || (entry.online ? 'Online' : 'Offline');
+  const root = document.getElementById('public-items-container');
+  let card = statusEl;
+  while (card.parentElement && card.parentElement !== root) card = card.parentElement;
+  if (card.parentElement === root && card.dataset.srv !== String(entry.online)) {
+      card.dataset.srv = String(entry.online);
+      if (entry.online) root.insertBefore(card, root.querySelector(':scope > [data-srv]'));
+      else root.append(card);
+  }
   if (playersEl && typeof entry.playersText === 'string') {
     playersEl.innerText = entry.playersText;
   }
@@ -8055,7 +8074,7 @@ function syncServerPollingLifecycle() {
         const r = el.getBoundingClientRect();
         if (tgt && r.bottom > 0 && r.top < window.innerHeight) fetchServerStatus(id, tgt, true);
       });
-    }, 60000);
+    }, 20000);
   }
 }
 // syncServerPollingLifecycle dipanggil dari dispatcher visibilitychange tunggal
@@ -9438,6 +9457,7 @@ window.handleLocalFile = async (e) => {
   const cw = document.getElementById('selected-category-text-wrap')?.querySelector('span');
   const currentCat = cw ? cw.innerText.trim() : 'Mod';
   const isApkFile = file.name.toLowerCase().endsWith('.apk');
+  if (isApkFile) { if (event?.target) event.target.value = ''; window.showModalAlert(t('File .apk tidak bisa diunggah. Gunakan link download.', '.apk files cannot be uploaded. Use a download link.')); return; }
   const maxMB = uploadLimitsConfig.maxFileMB || 5;
   const statEl = document.getElementById('file-status');
   const progWrap = document.getElementById('file-progress-wrap');
@@ -15432,7 +15452,7 @@ window.openPublicProfile = async (uid) => {
         items.forEach(x => { const v = x.val(); if (!v.isHidden) { total++; stars += Number(v.starCount ?? v.stars) || 0; } });
         const head = document.createElement('div');
         head.className = 'channel-head';
-        head.innerHTML = `<img src="${info.avatar}" alt=""><b>@${escapeHtml(info.name)}</b>
+        head.innerHTML = `<img src="${info.avatar}" alt=""><b>@${escapeHtml(info.name)}</b><div class="channel-badges">${info.badgesHtml || ''}</div>
             <div class="channel-stats"><div><strong data-count></strong><span>${t('Pengikut', 'Followers')}</span></div><div><strong>${total}</strong><span>${t('Upload', 'Uploads')}</span></div><div><strong>${formatCompactCount(stars)}</strong><span>${t('Bintang', 'Stars')}</span></div></div>
             ${profile.bio ? `<div class="channel-bio"><small>Bio</small><p>${escapeHtml(profile.bio)}</p></div>` : ''}`;
         inner.append(head);
@@ -15549,9 +15569,20 @@ new MutationObserver(() => {
         wrap.append(makeBtn('Kelola Peringatan', () => { panel.hidden = !panel.hidden; }), panel);
     }
     slot.append(wrap);
-}).observe(document.body, { childList: true, subtree: true });
+}).observe(document.getElementById('detail-creator-card-slot') || document.body, { childList: true, subtree: true });
 const baseOpenDetail = window.openDetail;
-window.openDetail = (id) => { window.lastDetailId = id; return baseOpenDetail(id); };
+window.openDetail = (id) => {
+    window.lastDetailId = id;
+    const result = baseOpenDetail(id);
+    withTimeout(get(ref(db, `items_public/${id}`)), 8000).then((snap) => {
+        const item = snap.exists() && normalizeDynamicItem(id, snap.val());
+        if (!item) return;
+        upsertDynamicItemLive(item, false);
+        const text = document.getElementById('detail-download-count-text');
+        if (text && window.lastDetailId === id && item.downloadCount) { text.textContent = formatCompactCount(item.downloadCount); document.getElementById('detail-download-count-badge')?.classList.remove('hidden'); }
+    }).catch(() => {});
+    return result;
+};
 
 onAuthStateChanged(getAuth(), (u) => {
     document.getElementById('my-warnings')?.remove();
@@ -15714,6 +15745,7 @@ const BUTTON_ICONS = {
 let iconQueued = false;
 function decorateButtons() {
     iconQueued = false;
+    paintRings();
     document.querySelectorAll('button:not([data-ic])').forEach(b => {
         const path = !b.querySelector('svg') && BUTTON_ICONS[b.textContent.trim()];
         if (!path) return;
@@ -15800,4 +15832,78 @@ decorateButtons();
     const watch = new MutationObserver(save);
     [nameEl, ...ids.map(id => document.getElementById(id))].filter(Boolean).forEach(el => watch.observe(el, { childList: true, characterData: true, subtree: true }));
     img.addEventListener('load', save);
+})();
+
+// RING PROFIL (event kode redeem)
+function paintRings() {
+    const wearing = new Set(Object.values(allProfilesMap).filter(p => p?.ringOn && p.ringOwned && p.avatar).map(p => p.avatar));
+    document.querySelectorAll('img').forEach(img => img.classList.toggle('avatar-ring', wearing.has(img.getAttribute('src'))));
+}
+(() => {
+    const anchor = document.getElementById('acc-appearance');
+    if (!anchor) return;
+    const card = document.createElement('div');
+    card.className = 'redeem-card';
+    anchor.before(card);
+    onAuthStateChanged(getAuth(), async (user) => {
+        card.textContent = '';
+        if (!user) return;
+        const mine = (await get(ref(db, `profiles/${user.uid}`)).catch(() => null))?.val() || {};
+        const paint = () => {
+            const open = Date.now() <= RING_END;
+            card.hidden = !open && !mine.ringOwned;
+            card.innerHTML = `<b class="redeem-tag">SPESIAL TAHUN BARU</b><p>${open ? 'Berakhir 31 Desember 2026, pukul 23.59 WITA' : 'Event sudah berakhir. Ring tetap milik Anda.'}</p>`;
+            const save = async (field, value) => {
+                try {
+                    await set(ref(db, `profiles/${user.uid}/${field}`), value);
+                    mine[field] = value;
+                    allProfilesMap[user.uid] = { ...allProfilesMap[user.uid], ...mine };
+                    paint(); paintRings();
+                } catch { window.showToast('Kode salah atau event sudah berakhir.', 'error'); }
+            };
+            if (mine.ringOwned) {
+                card.append(makeBtn(mine.ringOn ? 'Lepas Ring' : 'Pasang Ring', () => save('ringOn', !mine.ringOn), 'btn btn-primary'));
+            } else if (open) {
+                const input = document.createElement('input');
+                input.className = 'input-field'; input.placeholder = 'Masukkan kode redeem';
+                card.append(input, makeBtn('Klaim Ring', () => save('ringOwned', input.value.trim()), 'btn btn-primary'));
+            }
+        };
+        paint();
+    });
+})();
+
+// PENGGUNA AKTIF
+(async () => {
+    const { onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js');
+    const bar = document.createElement('div');
+    bar.className = 'online-bar'; bar.hidden = true;
+    document.getElementById('public-items-container')?.before(bar);
+    onValue(ref(db, '.info/connected'), (snap) => {
+        const user = getAuth().currentUser;
+        if (!snap.val() || !user) return;
+        const me = ref(db, `presence/${user.uid}`);
+        onDisconnect(me).remove().then(() => set(me, { at: Date.now() })).catch(() => {});
+    });
+    onAuthStateChanged(getAuth(), (user) => {
+        if (user) set(ref(db, `presence/${user.uid}`), { at: Date.now() }).then(() => onDisconnect(ref(db, `presence/${user.uid}`)).remove()).catch(() => {});
+    });
+    const signOutBtn = document.getElementById('menu-profile-logout') || document.querySelector('[onclick*="logout" i]');
+    signOutBtn?.addEventListener('click', () => { const u = getAuth().currentUser; if (u) set(ref(db, `presence/${u.uid}`), null).catch(() => {}); }, true);
+    onValue(query(ref(db, 'presence'), limitToLast(100)), async (snap) => {
+        const uids = Object.keys(snap.val() || {});
+        const faces = await Promise.all(uids.slice(0, 5).map(async (uid) => {
+            if (!allProfilesMap[uid]) {
+                const p = await get(ref(db, `profiles/${uid}`)).catch(() => null);
+                if (p?.exists()) allProfilesMap[uid] = p.val();
+            }
+            return resolveCreatorInfo(uid, 'pengguna').avatar;
+        }));
+        bar.hidden = !uids.length;
+        bar.textContent = '';
+        faces.forEach(src => { const img = document.createElement('img'); img.src = src; img.alt = ''; bar.append(img); });
+        const label = document.createElement('span');
+        label.textContent = `${uids.length >= 100 ? '100+' : uids.length} ${t('pengguna aktif', 'users online')}`;
+        bar.append(label);
+    }, () => {});
 })();
