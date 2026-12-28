@@ -15440,11 +15440,15 @@ window.openPublicProfile = async (uid) => {
     const status = document.createElement('p'); status.innerHTML = '<div class="sk sk-avatar"></div><div class="sk sk-line"></div><div class="sk sk-box"></div><div class="sk-grid">' + '<div class="sk sk-card"></div>'.repeat(6) + '</div>';
     status.setAttribute('aria-busy', 'true'); inner.append(status);
     try {
-        const [p, f, items] = await withTimeout(Promise.all([
-            get(ref(db, `profiles/${uid}`)), get(ref(db, `follows/${uid}`)),
-            get(query(ref(db, 'items_public'), orderByChild('uid'), equalTo(uid)))
-        ]), 8000);
-        const profile = p.val() || {};
+        const [pr, fr, ir] = await Promise.allSettled([
+            withTimeout(get(ref(db, `profiles/${uid}`)), 12000), withTimeout(get(ref(db, `follows/${uid}`)), 8000),
+            withTimeout(get(query(ref(db, 'items_public'), orderByChild('uid'), equalTo(uid))), 12000)
+        ]);
+        const profile = (pr.status === 'fulfilled' && pr.value.val()) || allProfilesMap[uid];
+        if (!profile) throw new Error('profile');
+        const f = fr.status === 'fulfilled' ? fr.value : { exists: () => false, val: () => null };
+        const local = globalAllItems.filter(x => x.uid === uid);
+        const items = ir.status === 'fulfilled' ? ir.value : { forEach: (cb) => local.forEach(x => cb({ key: x.id, val: () => x })) };
         allProfilesMap[uid] = profile;
         const info = resolveCreatorInfo(uid, profile.username);
         status.remove();
@@ -15508,7 +15512,15 @@ window.openPublicProfile = async (uid) => {
         });
         sortGrid('time');
         inner.append(bar, grid);
-    } catch { status.textContent = 'Gagal memuat profil. Tutup lalu coba lagi.'; }
+    } catch (err) {
+        console.warn('[channel]', err);
+        status.className = 'state-card';
+        status.removeAttribute('aria-busy');
+        status.innerHTML = `${svgIcon('<path d="M2 8a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M9 16a5 5 0 0 1 6 0M3 3l18 18"/>')}<b></b><p></p>`;
+        status.querySelector('b').textContent = t('Channel belum bisa dimuat', 'Channel could not load');
+        status.querySelector('p').textContent = t('Koneksi sedang lambat atau terputus.', 'Your connection is slow or offline.');
+        status.append(makeBtn(t('Coba Lagi', 'Try Again'), () => { box.remove(); window.openPublicProfile(uid); }, 'btn btn-primary'));
+    }
 };
 document.addEventListener('click', (e) => {
     if (e.target.closest?.('[data-follow]')) return;
@@ -15837,39 +15849,73 @@ decorateButtons();
 // RING PROFIL (event kode redeem)
 function paintRings() {
     const wearing = new Set(Object.values(allProfilesMap).filter(p => p?.ringOn && p.ringOwned && p.avatar).map(p => p.avatar));
-    document.querySelectorAll('img').forEach(img => img.classList.toggle('avatar-ring', wearing.has(img.getAttribute('src'))));
+    document.querySelectorAll('img').forEach(img => {
+        const on = img.dataset.ringPreview === '1' || wearing.has(img.getAttribute('src'));
+        img.classList.toggle('avatar-ring', on);
+        img.style.padding = on && img.offsetWidth ? Math.round(img.offsetWidth * 0.14) + 'px' : '';
+    });
 }
 (() => {
     const anchor = document.getElementById('acc-appearance');
-    if (!anchor) return;
+    const stats = document.querySelector('#screen-profile .profile-stats-grid');
     const card = document.createElement('div');
-    card.className = 'redeem-card';
-    anchor.before(card);
-    onAuthStateChanged(getAuth(), async (user) => {
-        card.textContent = '';
-        if (!user) return;
-        const mine = (await get(ref(db, `profiles/${user.uid}`)).catch(() => null))?.val() || {};
+    card.className = 'redeem-card'; card.hidden = true;
+    anchor?.before(card);
+    let uid = '', mine = {};
+    const cacheKey = () => 'stecy_ring_' + uid;
+    const save = async (field, value) => {
+        try {
+            await withTimeout(set(ref(db, `profiles/${uid}/${field}`), value), 8000);
+            mine[field] = value; remember(); return true;
+        } catch { window.showToast(field === 'ringOwned' ? 'Kode salah atau event sudah berakhir.' : 'Gagal menyimpan ring.', 'error'); return false; }
+    };
+    function remember() {
+        allProfilesMap[uid] = { ...allProfilesMap[uid], ...mine };
+        try { localStorage.setItem(cacheKey(), JSON.stringify({ ringOwned: mine.ringOwned || '', ringOn: !!mine.ringOn })); } catch {}
+        paintEvent(); paintRings();
+    }
+    function paintEvent() {
+        card.hidden = !uid || Date.now() > RING_END;
+        card.innerHTML = '<b class="redeem-tag">SPESIAL TAHUN BARU</b><p>Berakhir 31 Desember 2026, pukul 23.59 WITA</p>';
+        if (mine.ringOwned) return card.append(makeBtn('Ring sudah diklaim. Buka Koleksi', openInventory, 'btn'));
+        const input = document.createElement('input');
+        input.className = 'input-field'; input.placeholder = 'Masukkan kode redeem';
+        const claim = makeBtn('Klaim Ring', async () => { claim.disabled = true; await save('ringOwned', input.value.trim()); claim.disabled = false; }, 'btn btn-primary');
+        card.append(input, claim);
+    }
+    function openInventory() {
+        const { inner } = makeOverlay('Koleksi Ring');
+        const body = document.createElement('div');
+        body.className = 'ring-item';
+        inner.append(body);
         const paint = () => {
-            const open = Date.now() <= RING_END;
-            card.hidden = !open && !mine.ringOwned;
-            card.innerHTML = `<b class="redeem-tag">SPESIAL TAHUN BARU</b><p>${open ? 'Berakhir 31 Desember 2026, pukul 23.59 WITA' : 'Event sudah berakhir. Ring tetap milik Anda.'}</p>`;
-            const save = async (field, value) => {
-                try {
-                    await set(ref(db, `profiles/${user.uid}/${field}`), value);
-                    mine[field] = value;
-                    allProfilesMap[user.uid] = { ...allProfilesMap[user.uid], ...mine };
-                    paint(); paintRings();
-                } catch { window.showToast('Kode salah atau event sudah berakhir.', 'error'); }
-            };
-            if (mine.ringOwned) {
-                card.append(makeBtn(mine.ringOn ? 'Lepas Ring' : 'Pasang Ring', () => save('ringOn', !mine.ringOn), 'btn btn-primary'));
-            } else if (open) {
-                const input = document.createElement('input');
-                input.className = 'input-field'; input.placeholder = 'Masukkan kode redeem';
-                card.append(input, makeBtn('Klaim Ring', () => save('ringOwned', input.value.trim()), 'btn btn-primary'));
-            }
+            body.textContent = '';
+            if (!mine.ringOwned) { body.textContent = 'Belum ada ring. Klaim lewat event yang sedang berjalan di Pengaturan.'; return; }
+            const img = document.createElement('img');
+            img.className = 'ring-preview'; img.alt = '';
+            img.src = resolveCreatorInfo(uid, '').avatar;
+            if (mine.ringOn) img.dataset.ringPreview = '1';
+            img.onload = paintRings;
+            const name = document.createElement('b'); name.textContent = 'Ring Api Tahun Baru 2027';
+            body.append(img, name, makeBtn(mine.ringOn ? 'Lepas Ring' : 'Pasang Ring', async (e) => {
+                e.currentTarget.disabled = true; await save('ringOn', !mine.ringOn); paint();
+            }, 'btn btn-primary'));
+            requestAnimationFrame(paintRings);
         };
         paint();
+    }
+    const open = makeBtn('Koleksi Ring', openInventory, 'btn ring-open');
+    onAuthStateChanged(getAuth(), async (user) => {
+        uid = user?.uid || ''; mine = {};
+        open.remove(); card.hidden = true;
+        if (!uid) return;
+        stats?.before(open);
+        try { mine = JSON.parse(localStorage.getItem(cacheKey())) || {}; } catch {}
+        paintEvent(); // tampil dulu, data server menyusul
+        try {
+            const snap = await withTimeout(get(ref(db, `profiles/${uid}`)), 8000);
+            if (snap.exists() && uid === user.uid) { const p = snap.val(); mine = { ringOwned: p.ringOwned || '', ringOn: !!p.ringOn }; allProfilesMap[uid] = p; remember(); }
+        } catch {}
     });
 })();
 
