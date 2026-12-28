@@ -7541,6 +7541,7 @@ function attachPublicItemsListeners() {
         if (freshMap.size > 0) {
             dynamicItemsMap = freshMap;
             fullPublicCatalogLoaded = false;
+            ownStatsUid = '';
             setTimeout(() => loadFullPublicCatalogFallback(), 600);
         }
         hasMoreServerItems = count >= ITEMS_PER_PAGE;
@@ -8522,8 +8523,27 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
 
 let cachedFilteredItems = [];
 
+let ownStatsUid = '', ownStatsBusy = false;
+async function loadOwnItems(uid) {
+  if (ownStatsBusy) return;
+  ownStatsBusy = true;
+  try {
+      const snap = await withTimeout(get(query(ref(db, 'items_public'), orderByChild('uid'), equalTo(uid))), 10000);
+      snap.forEach(c => { const item = normalizeDynamicItem(c.key, c.val()); if (item) dynamicItemsMap.set(item.id, item); });
+      ownStatsUid = uid;
+      syncGlobalArraysFromDynamicMap(true);
+      updateMyProfileStats();
+      window.loadMyContent();
+  } catch (err) { console.warn('[own items]', err); }
+  finally { ownStatsBusy = false; }
+}
+
 function updateMyProfileStats() {
   if (!currentUser) return;
+  if (ownStatsUid !== currentUser.uid) {
+      loadOwnItems(currentUser.uid);
+      if (!globalAllItems.some(it => it.uid === currentUser.uid)) return; // jangan tampilkan 0 sebelum data datang
+  }
   let totalMyUploads = 0;
   let totalMyDownloads = 0;
   globalAllItems.forEach(it => {
@@ -11102,7 +11122,7 @@ async function resolveCommentAuthorProfile(uid, fallbackName) {
         avatarUrl = profObj.avatar || avatarUrl;
     } else if (uid) {
         try {
-            const pSnap = await get(ref(db, `profiles/${uid}`));
+            const pSnap = await withTimeout(get(ref(db, `profiles/${uid}`)), 800);
             if (pSnap.exists()) {
                 profObj = pSnap.val();
                 globalProfilesCache[uid] = profObj;
@@ -11136,6 +11156,11 @@ async function renderFlatCommentsInto(listEl, commentNodeKey, allComments, isArt
     }
 
     const byId = new Map(allComments.map(c => [c.id, c]));
+    const need = [...new Set(allComments.map(c => c.uid).filter(u => u && !allProfilesMap[u] && !globalProfilesCache[u]))];
+    await Promise.allSettled(need.map(async (u) => {
+        const s = await withTimeout(get(ref(db, `profiles/${u}`)), 2500);
+        if (s.exists()) globalProfilesCache[u] = allProfilesMap[u] = s.val();
+    }));
     const repliesByRoot = new Map();
     const rootComments = [];
 
@@ -11261,6 +11286,13 @@ function loadComments(itemId) {
             });
         }
         await renderFlatCommentsInto(commentsList, itemId, allComments, false);
+    }, (err) => {
+        console.warn('[comments]', err);
+        commentsList.textContent = '';
+        const retry = document.createElement('button');
+        retry.type = 'button'; retry.className = 'btn'; retry.textContent = t('Komentar gagal dimuat. Coba Lagi', 'Comments failed to load. Try Again');
+        retry.onclick = () => loadComments(itemId);
+        commentsList.append(retry);
     });
 }
 
@@ -15861,7 +15893,7 @@ function paintRings() {
     const card = document.createElement('div');
     card.className = 'redeem-card'; card.hidden = true;
     anchor?.before(card);
-    let uid = '', mine = {};
+    let uid = '', mine = {}, ready = Promise.resolve();
     const cacheKey = () => 'stecy_ring_' + uid;
     const save = async (field, value) => {
         try {
@@ -15890,7 +15922,19 @@ function paintRings() {
         inner.append(body);
         const paint = () => {
             body.textContent = '';
-            if (!mine.ringOwned) { body.textContent = 'Belum ada ring. Klaim lewat event yang sedang berjalan di Pengaturan.'; return; }
+            if (!mine.ringOwned) {
+                const info = document.createElement('p');
+                info.textContent = Date.now() > RING_END ? 'Belum ada ring. Event sudah berakhir.' : 'Belum ada ring. Masukkan kode event untuk klaim di sini.';
+                body.append(info);
+                if (Date.now() > RING_END) return;
+                const input = document.createElement('input');
+                input.className = 'input-field'; input.placeholder = 'Masukkan kode redeem';
+                body.append(input, makeBtn('Klaim Ring', async (e) => {
+                    const btn = e.currentTarget; btn.disabled = true;
+                    if (await save('ringOwned', input.value.trim())) paint(); else btn.disabled = false;
+                }, 'btn btn-primary'));
+                return;
+            }
             const img = document.createElement('img');
             img.className = 'ring-preview'; img.alt = '';
             img.src = resolveCreatorInfo(uid, '').avatar;
@@ -15902,7 +15946,9 @@ function paintRings() {
             }, 'btn btn-primary'));
             requestAnimationFrame(paintRings);
         };
-        paint();
+        if (mine.ringOwned) paint();
+        else body.innerHTML = '<div class="sk sk-avatar"></div><div class="sk sk-line"></div>';
+        ready.then(paint);
     }
     const open = makeBtn('Koleksi Ring', openInventory, 'btn ring-open');
     onAuthStateChanged(getAuth(), async (user) => {
@@ -15912,10 +15958,9 @@ function paintRings() {
         stats?.before(open);
         try { mine = JSON.parse(localStorage.getItem(cacheKey())) || {}; } catch {}
         paintEvent(); // tampil dulu, data server menyusul
-        try {
-            const snap = await withTimeout(get(ref(db, `profiles/${uid}`)), 8000);
-            if (snap.exists() && uid === user.uid) { const p = snap.val(); mine = { ringOwned: p.ringOwned || '', ringOn: !!p.ringOn }; allProfilesMap[uid] = p; remember(); }
-        } catch {}
+        ready = withTimeout(Promise.all([get(ref(db, `profiles/${user.uid}/ringOwned`)), get(ref(db, `profiles/${user.uid}/ringOn`))]), 6000)
+            .then(([owned, on]) => { if (uid === user.uid) { mine = { ringOwned: owned.val() || '', ringOn: !!on.val() }; remember(); } })
+            .catch(() => {});
     });
 })();
 
@@ -15953,3 +15998,6 @@ function paintRings() {
         bar.append(label);
     }, () => {});
 })();
+
+// ambil statistik begitu sesi siap
+onAuthStateChanged(getAuth(), (user) => { if (user) setTimeout(updateMyProfileStats, 300); });
