@@ -5,5 +5,11 @@
   "assets": {
     "directory": ".",
     "binding": "ASSETS"
-  }
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "stecymaster", "database_id": "a4915029-f4f2-4271-abcc-f99e19a613d5" }
+  ],
+  "kv_namespaces": [
+    { "binding": "FILES", "id": "cf072ecab9b04b7a89448e1ba48f4f02" }
+  ]
 }
