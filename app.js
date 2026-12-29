@@ -914,8 +914,8 @@ function renderCreatorCards(art) {
 
 function creatorSheet(title, fields, onSave) {
   const wrap = document.createElement('div');
-  wrap.style.cssText = 'position:fixed; inset:0; z-index:2000; background:rgba(0,0,0,.65); display:flex; align-items:center; justify-content:center; padding:16px;';
-  wrap.innerHTML = `<form novalidate style="width:100%; max-width:380px; max-height:90vh; overflow-y:auto; background:var(--surface); border:var(--panel-border); border-radius:10px; padding:16px; display:flex; flex-direction:column; gap:10px;">
+  wrap.className = 'creator-overlay';
+  wrap.innerHTML = `<form novalidate style="width:100%; max-width:380px; margin:auto; flex-shrink:0; background:var(--surface); border:var(--panel-border); border-radius:10px; padding:16px; display:flex; flex-direction:column; gap:10px;">
     <div style="font-weight:800; font-size:15px; color:var(--text-main);">${title}</div>
     ${fields.map(f => `<label style="display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; color:var(--text-main);">${f.label}
       ${f.type === 'textarea'
@@ -924,16 +924,18 @@ function creatorSheet(title, fields, onSave) {
     <div style="display:flex; gap:8px;"><button type="button" class="btn btn-secondary" style="flex:1;" data-cancel>Batal</button><button type="submit" class="btn btn-primary" style="flex:1;">Simpan</button></div>
   </form>`;
   const form = wrap.querySelector('form');
-  wrap.querySelector('[data-cancel]').onclick = () => wrap.remove();
+  const close = () => { if (!wrap.isConnected) return; wrap.remove(); ScrollLock.unlock('creator'); };
+  wrap.querySelector('[data-cancel]').onclick = close;
   form.onsubmit = async (e) => {
     e.preventDefault();
     const save = form.querySelector('[type="submit"]');
     save.disabled = true;
-    try { if (await onSave(form.elements) !== false) wrap.remove(); }
+    try { if (await onSave(form.elements) !== false) close(); }
     catch (err) { console.error(err); window.showToast('Gagal menyimpan. Coba lagi.', 'error'); }
     save.disabled = false;
   };
   document.body.append(wrap);
+  ScrollLock.lock('creator');
 }
 
 // Foto profil dikecilkan dulu supaya hemat penyimpanan
@@ -1444,7 +1446,7 @@ const ScrollLock = (() => {
     const lockCounts = new Map();
     let touchStartY = 0;
 
-    const SCROLLABLE_MODAL_SEL = '.side-drawer.active, .bottom-sheet-overlay.active .bottom-sheet, .dialog-box.active';
+    const SCROLLABLE_MODAL_SEL = '.side-drawer.active, .bottom-sheet-overlay.active .bottom-sheet, .dialog-box.active, .creator-overlay';
 
     function getTotalLocks() {
         let total = 0;
@@ -1524,6 +1526,7 @@ const ScrollLock = (() => {
         const hasVisibleOverlay = Boolean(
             document.querySelector('.side-drawer.active') ||
             document.querySelector('.bottom-sheet-overlay.active') ||
+            document.querySelector('.creator-overlay') ||
             document.querySelector('#dialogLayer.active .dialog-box.active') ||
             document.querySelector('#nestedDialogLayer.active .dialog-box.active') ||
             false
@@ -13332,7 +13335,7 @@ document.addEventListener('focusin', (e) => {
     const el = e.target;
     if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
         setTimeout(() => {
-            try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+            try { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
         }, 280);
     }
 });
@@ -15651,9 +15654,12 @@ window.switchScreen = (id) => {
 };
 
 // Navigasi hanya disembunyikan selama keyboard dipakai untuk mengetik
+let fullHeight = window.innerHeight, fullWidth = window.innerWidth;
 const syncNavKeyboard = () => {
+    if (window.innerWidth !== fullWidth) { fullWidth = window.innerWidth; fullHeight = window.innerHeight; }
+    fullHeight = Math.max(fullHeight, window.innerHeight);
     const typing = document.activeElement?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea');
-    const open = !!window.visualViewport && window.innerHeight - window.visualViewport.height > 150;
+    const open = !!window.visualViewport && fullHeight - window.visualViewport.height > 150;
     document.getElementById('main-bottom-nav')?.classList.toggle('nav-away', !!typing && open);
 };
 window.visualViewport?.addEventListener('resize', syncNavKeyboard);

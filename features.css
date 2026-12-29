@@ -210,3 +210,8 @@ html body .article-creator-chip-row img.article-creator-mini-avatar { width: 24p
 html body .sc-panel.thread { box-shadow: 0 100vh 0 0 #17171a, 0 -100vh 0 0 #17171a; }
 html body.sc-thread-open { overflow: hidden !important; }
 html body.sc-thread-open .online-bar { visibility: hidden !important; }
+
+/* v66: popup form channel bisa digeser, latar diam */
+.creator-overlay { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; padding: 16px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; background: rgba(0,0,0,.65); }
+/* v66: layar detail & artikel selalu penuh sampai atas keyboard (tanpa celah) */
+html body #screen-detail-container, html body #screen-article-container { top: 0 !important; bottom: 0 !important; height: auto !important; min-height: 0 !important; max-height: none !important; box-shadow: 0 100vh 0 0 var(--bg-dark); }

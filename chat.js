@@ -372,7 +372,6 @@ function render(rebuild) {
   const now = peer || view;
   panel.classList.toggle('thread', Boolean(peer));
   document.body.classList.toggle('sc-thread-open', Boolean(peer));
-  keyboardMode(Boolean(peer));
   const changed = rebuild || shownPeer !== now;
   shownPeer = now;
   if (peer) {
@@ -437,13 +436,6 @@ function fit() {
   panel.style.top = vv.offsetTop + 'px';
   if (bottom || document.activeElement === input) body.scrollTop = body.scrollHeight;
 }
-// Saat di dalam obrolan, keyboard mengecilkan halaman (bukan menimpanya) agar tidak ada celah
-const viewportMeta = document.querySelector('meta[name="viewport"]');
-const viewportBase = viewportMeta?.content || '';
-function keyboardMode(on) {
-  const next = on ? viewportBase + ', interactive-widget=resizes-content' : viewportBase;
-  if (viewportMeta && viewportMeta.content !== next) viewportMeta.content = next;
-}
 document.addEventListener('focusin', (e) => { if (panel.contains(e.target)) [120, 350, 700].forEach((ms) => setTimeout(fit, ms)); });
 document.addEventListener('focusout', (e) => { if (panel.contains(e.target)) setTimeout(fit, 250); });
 window.visualViewport?.addEventListener('resize', fit);
@@ -492,7 +484,6 @@ function closeChat() {
   body.replaceChildren();
   shownPeer = undefined;
   document.body.classList.remove('sc-open', 'sc-thread-open');
-  keyboardMode(false);
   restoreNav();
   schedule();
 }
