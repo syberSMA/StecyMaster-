@@ -5,6 +5,7 @@
 import { handleDownloadRequest } from './functions/api/download.js';
 import { handleCheckLinkRequest } from './functions/api/check-link.js';
 import { handleImport } from './import-api.js';
+import { handleDb } from './db-api.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -17,6 +18,9 @@ export default {
     }
     if (url.pathname.startsWith('/api/import/')) {
       return handleImport(request, env);
+    }
+    if (url.pathname.startsWith('/api/db/')) {
+      return handleDb(request, env);
     }
     // Gambar publik dari KV (file privat sengaja belum dibuka)
     if (url.pathname.startsWith('/media/pub/')) {

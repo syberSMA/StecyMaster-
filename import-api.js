@@ -24,6 +24,11 @@ export async function handleImport(request, env) {
   try {
     if (url.pathname === '/api/import/init') {
       await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+      if (url.searchParams.get('replace') === '1') {
+        const live = await env.DB.prepare("SELECT 1 FROM records WHERE node = '_meta' AND id = 'live'").first();
+        if (live) return json({ error: 'Situs sudah menulis data baru, import ulang ditolak supaya tidak menimpa' }, 409);
+        await env.DB.batch(Object.keys(SQL).map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+      }
       return json({ ok: true });
     }
     if (url.pathname === '/api/import/media' && request.method === 'PUT') {
@@ -45,7 +50,7 @@ export async function handleImport(request, env) {
     }
     if (url.pathname === '/api/import/count') {
       const out = {};
-      for (const t of Object.keys(SQL)) out[t] = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first()).n;
+      for (const t of Object.keys(SQL)) out[t] = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}${t === 'records' ? " WHERE node != '_meta'" : ''}`).first()).n;
       return json(out);
     }
   } catch (e) {
