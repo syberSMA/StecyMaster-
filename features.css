@@ -202,3 +202,11 @@ html body.theme-manga .sc-panel header.sc-head h2, html body.theme-manga .sc-pan
 .search-suggest button:first-child { border-top: 0; }
 .search-suggest small { flex: none; font-size: 10.5px; color: #77777f; }
 .search-suggest .suggest-fix { background: #fff3d6; font-weight: 800; }
+
+/* v65: avatar mini artikel tidak boleh melar */
+html body .article-creator-chip-row { flex-wrap: wrap; }
+html body .article-creator-chip-row img.article-creator-mini-avatar { width: 24px !important; height: 24px !important; min-width: 24px; max-width: 24px !important; min-height: 24px; max-height: 24px !important; flex: 0 0 24px; padding: 0; border-radius: 50% !important; object-fit: cover !important; aspect-ratio: 1; }
+/* v65: beranda tidak boleh mengintip di sekitar chat saat keyboard terbuka */
+html body .sc-panel.thread { box-shadow: 0 100vh 0 0 #17171a, 0 -100vh 0 0 #17171a; }
+html body.sc-thread-open { overflow: hidden !important; }
+html body.sc-thread-open .online-bar { visibility: hidden !important; }

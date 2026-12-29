@@ -846,6 +846,141 @@ function renderSafeArticleProse(rawText) {
   return html;
 }
 
+// ---------- Kartu kreator tambahan + sumber (dikelola admin) ----------
+let creatorExtra = { cards: {}, source: null };
+let creatorExtraPromise = null;
+const isHttpUrl = (u) => /^https?:\/\/\S+$/i.test(String(u || ''));
+const creatorAvatar = (u) => (isHttpUrl(u) || /^(\/media\/|assets\/|data:image\/)/.test(String(u || '')) ? u : '');
+
+function loadCreatorExtras(force) {
+  if (!creatorExtraPromise || force) {
+    creatorExtraPromise = Promise.all([get(ref(db, 'config/creatorCards')), get(ref(db, 'config/creatorSource'))])
+      .then(([c, s]) => { creatorExtra = { cards: c.val() || {}, source: s.val() || null }; })
+      .catch(() => { creatorExtraPromise = null; });
+  }
+  return creatorExtraPromise;
+}
+
+function allCreators(art) {
+  const extra = Object.entries(creatorExtra.cards)
+    .filter(([, c]) => c && c.name)
+    .sort((x, y) => (x[1].createdAt || 0) - (y[1].createdAt || 0))
+    .map(([id, c]) => ({ ...c, id, handle: (String(c.url || '').match(/@[\w.-]+/) || [''])[0] }));
+  return [...(art.creators || []), ...extra];
+}
+
+function setArticleSource(art) {
+  const link = document.getElementById('article-reader-source-link');
+  if (!link) return;
+  const custom = art.creators && creatorExtra.source;
+  const label = custom ? custom.label : art.sourceLabel;
+  const url = custom ? custom.url : art.sourceUrl;
+  if (isHttpUrl(url)) { link.href = url; link.style.pointerEvents = 'auto'; } else { link.removeAttribute('href'); link.style.pointerEvents = 'none'; }
+  link.textContent = url ? `${label || 'Sumber'} (${url})` : (label || '');
+}
+
+function renderCreatorCards(art) {
+  const box = document.getElementById('article-creators');
+  if (!box) return;
+  const manage = isAdmin && adminModeActive;
+  const small = 'width:auto; padding:4px 10px; font-size:11px;';
+  box.innerHTML = `<div style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">${allCreators(art).map(cr => `
+    <div style="display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:6px; background:var(--elevated); border:var(--panel-border-sm);">
+      ${creatorAvatar(cr.avatar) ? `<img src="${escapeHtml(cr.avatar)}" alt="" style="width:48px; height:48px; border-radius:50%; object-fit:cover; flex-shrink:0; border:2px solid var(--primary); background:#111;">` : `<span style="width:48px; height:48px; border-radius:50%; flex-shrink:0; border:2px solid var(--primary); background:#111; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700;">${escapeHtml(String(cr.name).charAt(0).toUpperCase())}</span>`}
+      <div style="flex:1; min-width:0; overflow-wrap:anywhere;">
+        <div style="font-weight:700; font-size:14px; color:var(--text-main);">${escapeHtml(cr.name)}${cr.handle ? ` <span style="font-size:11px; color:var(--text-muted); font-weight:500;">(${escapeHtml(cr.handle)})</span>` : ''}</div>
+        ${cr.meta ? `<div style="font-size:11px; color:var(--primary); font-weight:600; margin-bottom:2px;">${escapeHtml(cr.meta)}</div>` : ''}
+        <div style="font-size:12.5px; color:var(--text-muted); line-height:1.4; margin-bottom:6px;">${escapeHtml(cr.desc || '')}</div>
+        ${isHttpUrl(cr.url) ? `<a href="${escapeHtml(cr.url)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;">Kunjungi Channel YouTube →</a>` : ''}
+        ${manage && cr.id ? `<div style="display:flex; gap:8px; margin-top:8px;"><button type="button" class="btn btn-secondary" style="${small}" data-edit="${escapeHtml(cr.id)}">Edit</button><button type="button" class="btn btn-danger" style="${small}" data-del="${escapeHtml(cr.id)}">Hapus</button></div>` : ''}
+      </div>
+    </div>`).join('')}</div>
+    ${manage ? `<div style="display:flex; gap:8px; margin-top:10px;"><button type="button" class="btn btn-primary" style="flex:1;" data-add>Tambah Channel</button><button type="button" class="btn btn-secondary" style="flex:1;" data-source>Ganti Sumber</button></div>` : ''}`;
+
+  const redraw = () => { renderCreatorCards(art); setArticleSource(art); };
+  box.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.del) {
+      const id = b.dataset.del;
+      window.showModalConfirm('Hapus kartu channel ini?', async () => {
+        try { await remove(ref(db, `config/creatorCards/${id}`)); delete creatorExtra.cards[id]; redraw(); window.showToast('Channel dihapus.', 'success'); }
+        catch { window.showToast('Gagal menghapus channel.', 'error'); }
+      });
+    } else if (b.dataset.edit || 'add' in b.dataset) openCreatorForm(b.dataset.edit || '', redraw);
+    else if ('source' in b.dataset) openSourceForm(art, redraw);
+  };
+}
+
+function creatorSheet(title, fields, onSave) {
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed; inset:0; z-index:2000; background:rgba(0,0,0,.65); display:flex; align-items:center; justify-content:center; padding:16px;';
+  wrap.innerHTML = `<form novalidate style="width:100%; max-width:380px; max-height:90vh; overflow-y:auto; background:var(--surface); border:var(--panel-border); border-radius:10px; padding:16px; display:flex; flex-direction:column; gap:10px;">
+    <div style="font-weight:800; font-size:15px; color:var(--text-main);">${title}</div>
+    ${fields.map(f => `<label style="display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; color:var(--text-main);">${f.label}
+      ${f.type === 'textarea'
+        ? `<textarea name="${f.name}" rows="3" maxlength="${f.max}" class="form-control" style="width:100%;">${escapeHtml(f.value || '')}</textarea>`
+        : `<input name="${f.name}" type="${f.type || 'text'}" ${f.type === 'file' ? 'accept="image/*"' : `maxlength="${f.max}" value="${escapeHtml(f.value || '')}"`} class="form-control" style="width:100%;">`}</label>`).join('')}
+    <div style="display:flex; gap:8px;"><button type="button" class="btn btn-secondary" style="flex:1;" data-cancel>Batal</button><button type="submit" class="btn btn-primary" style="flex:1;">Simpan</button></div>
+  </form>`;
+  const form = wrap.querySelector('form');
+  wrap.querySelector('[data-cancel]').onclick = () => wrap.remove();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const save = form.querySelector('[type="submit"]');
+    save.disabled = true;
+    try { if (await onSave(form.elements) !== false) wrap.remove(); }
+    catch (err) { console.error(err); window.showToast('Gagal menyimpan. Coba lagi.', 'error'); }
+    save.disabled = false;
+  };
+  document.body.append(wrap);
+}
+
+// Foto profil dikecilkan dulu supaya hemat penyimpanan
+async function shrinkAvatar(file) {
+  const bmp = await createImageBitmap(file);
+  const side = Math.min(bmp.width, bmp.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = Math.min(256, side);
+  canvas.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+
+function openCreatorForm(id, done) {
+  const old = creatorExtra.cards[id] || {};
+  creatorSheet(id ? 'Edit Channel' : 'Tambah Channel', [
+    { name: 'name', label: 'Nama', max: 60, value: old.name },
+    { name: 'photo', label: id ? 'Foto profil (kosongkan jika tidak diganti)' : 'Foto profil', type: 'file' },
+    { name: 'desc', label: 'Deskripsi', type: 'textarea', max: 300, value: old.desc },
+    { name: 'url', label: 'Link profil channel', max: 300, value: old.url }
+  ], async (f) => {
+    const name = f.name.value.trim(), url = f.url.value.trim(), file = f.photo.files[0];
+    if (!name || !isHttpUrl(url)) { window.showToast('Isi nama dan link yang diawali https://', 'error'); return false; }
+    let avatar = old.avatar || '';
+    if (file) avatar = await shrinkAvatar(file);
+    const key = id || 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await set(ref(db, `config/creatorCards/${key}`), { name, avatar, desc: f.desc.value.trim(), url, createdAt: old.createdAt || Date.now() });
+    await loadCreatorExtras(true);
+    done();
+    window.showToast('Channel disimpan.', 'success');
+  });
+}
+
+function openSourceForm(art, done) {
+  const cur = creatorExtra.source || { label: art.sourceLabel, url: art.sourceUrl };
+  creatorSheet('Ganti Sumber', [
+    { name: 'label', label: 'Nama sumber', max: 80, value: cur.label },
+    { name: 'url', label: 'Link sumber', max: 300, value: cur.url }
+  ], async (f) => {
+    const label = f.label.value.trim(), url = f.url.value.trim();
+    if (!label || !isHttpUrl(url)) { window.showToast('Isi nama sumber dan link yang diawali https://', 'error'); return false; }
+    await set(ref(db, 'config/creatorSource'), { label, url });
+    creatorExtra.source = { label, url };
+    done();
+    window.showToast('Sumber diperbarui.', 'success');
+  });
+}
+
 window.openArticleReader = (articleId) => {
   const allArticles = [...dynamicArticlesList, ...mcpeArticlesData];
   const art = allArticles.find(a => a.id === articleId);
@@ -880,24 +1015,10 @@ window.openArticleReader = (articleId) => {
 
   let bodyHtml = renderSafeArticleProse(rawBodyText);
 
-  if (Array.isArray(art.creators) && art.creators.length > 0) {
-    bodyHtml += `<div style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">`;
-    art.creators.forEach(cr => {
-      bodyHtml += `
-        <div style="display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:6px; background:var(--elevated); border:var(--panel-border-sm);">
-          <img src="${cr.avatar}" alt="${escapeHtml(cr.name)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover; flex-shrink:0; border:2px solid var(--primary); background:#111;">
-          <div style="flex:1; min-width:0;">
-            <div style="font-weight:700; font-size:14px; color:var(--text-main);">${escapeHtml(cr.name)} <span style="font-size:11px; color:var(--text-muted); font-weight:500;">(${escapeHtml(cr.handle)})</span></div>
-            <div style="font-size:11px; color:var(--primary); font-weight:600; margin-bottom:2px;">${escapeHtml(cr.meta || '')}</div>
-            <div style="font-size:12.5px; color:var(--text-muted); line-height:1.4; margin-bottom:6px;">${escapeHtml(cr.desc)}</div>
-            <a href="${cr.url}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;">Kunjungi Channel YouTube →</a>
-          </div>
-        </div>`;
-    });
-    bodyHtml += `</div>`;
-  }
+  if (art.creators) bodyHtml += `<div id="article-creators"></div>`;
 
   if (bodyEl) bodyEl.innerHTML = bodyHtml;
+  if (art.creators) { renderCreatorCards(art); loadCreatorExtras().then(() => { if (currentArticleId === art.id) { renderCreatorCards(art); setArticleSource(art); } }); }
 
   if (srcWrap && srcLink) {
     if (art.isDynamic) {
@@ -918,9 +1039,7 @@ window.openArticleReader = (articleId) => {
       }
     } else if (art.sourceUrl) {
       srcWrap.style.display = 'block';
-      srcLink.href = art.sourceUrl;
-      srcLink.style.pointerEvents = 'auto';
-      srcLink.textContent = `${art.sourceLabel} (${art.sourceUrl})`;
+      setArticleSource(art);
     } else {
       srcWrap.style.display = 'none';
     }
@@ -1062,7 +1181,7 @@ function renderArticlesTab(container) {
     const coverSrc = art.isDynamic ? art.coverImageUrl : getArticleCover(art);
     const descText = art.isDynamic ? (art.description || '') : (art.summary || '');
     const miniCreatorsHtml = Array.isArray(art.creators)
-      ? `<div class="article-creator-chip-row">${art.creators.map(c => `<img src="${c.avatar}" alt="${escapeHtml(c.name)}" class="article-creator-mini-avatar">`).join('')}</div>`
+      ? `<div class="article-creator-chip-row">${allCreators(art).filter(c => creatorAvatar(c.avatar)).slice(0, 8).map(c => `<img src="${escapeHtml(c.avatar)}" alt="" class="article-creator-mini-avatar" onerror="this.remove()">`).join('')}</div>`
       : '';
 
     let adminBtnHtml = '';
@@ -1097,6 +1216,9 @@ function renderArticlesTab(container) {
       </article>`;
   });
   container.innerHTML = html;
+  if (!creatorExtraPromise) loadCreatorExtras().then(() => {
+    if (Object.keys(creatorExtra.cards).length && container.classList.contains('articles-grid-layout')) renderArticlesTab(container);
+  });
 }
 
 // Global State
