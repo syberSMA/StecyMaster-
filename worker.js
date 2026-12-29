@@ -6,10 +6,14 @@ import { handleDownloadRequest } from './functions/api/download.js';
 import { handleCheckLinkRequest } from './functions/api/check-link.js';
 import { handleImport } from './import-api.js';
 import { handleDb } from './db-api.js';
+import { handleChat } from './chat-api.js';
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/chat/')) {
+      return handleChat(request, env, ctx);
+    }
     if (url.pathname === '/api/download') {
       return handleDownloadRequest(request);
     }
@@ -29,7 +33,7 @@ export default {
       return new Response(value, {
         headers: {
           'Content-Type': metadata?.type || 'application/octet-stream',
-          'Cache-Control': 'public, max-age=604800',
+          'Cache-Control': 'public, max-age=31536000, immutable',
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': "default-src 'none'; sandbox"
         }

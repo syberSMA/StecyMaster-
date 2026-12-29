@@ -1000,6 +1000,7 @@ function loadArticleComments(articleId) {
 }
 
 window.postArticleComment = async () => {
+  if (commentSending) return;
   if (!currentUser || !currentArticleId) return;
   const inputEl = document.getElementById('article-comment-input');
   if (!inputEl) return;
@@ -1012,6 +1013,9 @@ window.postArticleComment = async () => {
   }
   const commentNode = 'article_' + String(currentArticleId).replace(/[^a-zA-Z0-9_-]/g, '');
   const repSnap = activeArticleReplyTarget ? { ...activeArticleReplyTarget } : null;
+  lockCommentSend(true);
+  inputEl.value = '';
+  inputEl.style.height = '';
   try {
     const payload = {
       uid: currentUser.uid,
@@ -1027,13 +1031,14 @@ window.postArticleComment = async () => {
     }
     const newRef = await push(ref(db, `comments/${commentNode}`), payload);
     lastCommentTime = now;
-    inputEl.value = '';
-    inputEl.style.height = '';
     window.updateCommentCounter('article-comment-input', 'article-comment-counter');
     window.cancelArticleReplyComment();
     if (newRef && newRef.key) setTimeout(() => window.scrollToAndHighlightComment(newRef.key), 250);
   } catch (e) {
+    if (!inputEl.value) inputEl.value = txt;
     window.showModalAlert('Gagal mengirim komentar artikel.');
+  } finally {
+    lockCommentSend(false);
   }
 };
 
@@ -1212,7 +1217,7 @@ const uiTranslations = {
         "nav_help": "Lapor Bug / Feedback", "nav_login": "Masuk / Daftar", "nav_logout": "Keluar", "login_title": "Masuk ke Akun", "no_account": "Belum punya akun?",
         "register_here": "Daftar di sini", "email_placeholder": "Alamat Email", "pass_placeholder": "Password (Min 8)", "btn_login": "Masuk", "or_via": "atau via",
         "login_google": "Masuk dengan Google", "create_user": "Buat Username", "user_rule": "Hanya huruf, angka, dan underscore (3-16 karakter).", "save_user": "Simpan Username",
-        "search_placeholder": "Cari item...", "nav_home": "Beranda", "nav_upload": "Upload", "nav_profile": "Profil", "my_profile": "Profil Saya",
+        "search_placeholder": "Cari item...", "nav_home": "Beranda", "nav_upload": "Upload", "nav_inbox": "Kotak Masuk", "nav_profile": "Profil", "my_profile": "Profil Saya",
         "total_up": "Total Upload", "total_dl": "Total Download", "pinned_title": "Item Unggulan", "edit_dl_count_lbl": "Jumlah Download (Khusus Admin):", "menu_content": "Konten Saya", "menu_notif": "Notifikasi", "menu_settings": "Pengaturan Akun", "menu_logout": "Keluar Akun",
         "list_content": "Daftar Konten Saya", "no_content": "Belum ada konten.", "history_notif": "Riwayat Notifikasi", "edit_profile": "Edit Profil", "edit_bio": "Edit Bio (Maks 80 kar):",
         "save_bio": "Simpan Bio", "change_user": "Ganti Username (Batas 1x / 30 Hari):", "btn_change": "Ubah", "change_pass": "Ganti Password (Hanya via Email):",
@@ -1235,7 +1240,7 @@ const uiTranslations = {
         "nav_help": "Bug Report / Feedback", "nav_login": "Login / Register", "nav_logout": "Logout", "login_title": "Login to Account", "no_account": "Don't have an account?",
         "register_here": "Register here", "email_placeholder": "Email Address", "pass_placeholder": "Password (Min 8)", "btn_login": "Login", "or_via": "or via",
         "login_google": "Login with Google", "create_user": "Create Username", "user_rule": "Letters, numbers, and underscores only (3-16 chars).", "save_user": "Save Username",
-        "search_placeholder": "Search items...", "nav_home": "Home", "nav_upload": "Upload", "nav_profile": "Profile", "my_profile": "My Profile",
+        "search_placeholder": "Search items...", "nav_home": "Home", "nav_upload": "Upload", "nav_inbox": "Inbox", "nav_profile": "Profile", "my_profile": "My Profile",
         "total_up": "Total Uploads", "total_dl": "Total Downloads", "pinned_title": "Featured Items", "edit_dl_count_lbl": "Download Count (Admin Only):", "menu_content": "My Content", "menu_notif": "Notifications", "menu_settings": "Account Settings", "menu_logout": "Logout",
         "list_content": "My Content List", "no_content": "No content yet.", "history_notif": "Notification History", "edit_profile": "Edit Profile", "edit_bio": "Edit Bio (Max 80 char):",
         "save_bio": "Save Bio", "change_user": "Change Username (Limit 1x / 30 Days):", "btn_change": "Change", "change_pass": "Change Password (Email only):",
@@ -1277,6 +1282,7 @@ window.setLang = (lang) => {
     
     window.applyTranslation();
     renderItemsToUI(); 
+    window.retranslate?.();
 };
 
 const catIcons = {
@@ -1487,6 +1493,18 @@ function formatRegistrationDate(val) {
         return '-';
     }
 }
+
+// Banner server yang ternyata video (URL tanpa akhiran) diputar sebagai video
+window.serverBannerFallback = (img) => {
+    img.onerror = null;
+    const box = img.parentElement;
+    const broken = () => { img.src = window.BROKEN_IMG_PLACEHOLDER; img.classList.add('loaded'); box.classList.remove('skeleton'); };
+    const video = document.createElement('video');
+    Object.assign(video, { className: 'server-banner-media', autoplay: true, loop: true, muted: true, playsInline: true });
+    video.onloadeddata = () => { img.replaceWith(video); box.classList.remove('skeleton'); video.play().catch(() => {}); };
+    video.onerror = broken;
+    video.src = img.getAttribute('src');
+};
 
 function renderCategoryChips() {
     const cont = document.getElementById('category-filter-container');
@@ -2637,7 +2655,7 @@ function updateBottomNavState(screenId) {
         'screen-article-container': { btnId: 'nav-btn-home', index: 0 },
         'screen-detail-container': { btnId: 'nav-btn-home', index: 0 },
         'screen-add': { btnId: 'nav-btn-upload', index: 1 },
-        'screen-profile': { btnId: 'nav-btn-profile', index: 2 }
+        'screen-profile': { btnId: 'nav-btn-profile', index: 3 }
     };
 
     navBar.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
@@ -6285,21 +6303,45 @@ function updateUnreadNotificationBadges(unreadCount) {
         badge.style.display = unreadCount > 0 ? 'inline-flex' : 'none';
     }
     if (navDot) {
-        if (unreadCount > 0) navDot.classList.remove('hidden');
-        else navDot.classList.add('hidden');
+        navDot.classList.add('hidden'); // angka notifikasi pindah ke Kotak Masuk
     }
 }
 
 function updateNavBadge() {
     const btn = document.getElementById('nav-btn-profile');
     if (!btn) return;
-    const n = latestNotificationsList.filter(x => !x.read).length + document.querySelectorAll('#collab-invites [data-pending]').length;
+    const n = document.querySelectorAll('#collab-invites [data-pending]').length;
     if (n) btn.dataset.badge = n > 9 ? '9+' : String(n); else delete btn.dataset.badge;
 }
 
+// Foto profil untuk kartu notifikasi/feedback; dimuat sekali lalu digambar ulang
+const avatarRequested = new Set();
+function cardAvatar(uid, name, redraw) {
+    const clean = String(uid || '');
+    if (clean && !allProfilesMap[clean] && !avatarRequested.has(clean)) {
+        avatarRequested.add(clean);
+        get(ref(db, `profiles/${clean}`)).then((s) => { if (s.exists()) { allProfilesMap[clean] = s.val(); redraw(); } }).catch(() => {});
+    }
+    const img = document.createElement('img');
+    img.className = 'card-avatar';
+    img.alt = '';
+    img.src = resolveCreatorInfo(clean, name).avatar;
+    img.onerror = () => { img.onerror = null; img.src = window.BROKEN_IMG_PLACEHOLDER; };
+    if (clean) img.dataset.creatorUid = clean;
+    return img;
+}
+
+window.renderNotificationsUI = () => renderNotificationsUI();
 function renderNotificationsUI() {
     updateNavBadge();
-    const cont = document.getElementById('notif-list-profile');
+    const source = document.getElementById('notif-list-profile');
+    drawNotifications(source);
+    const inbox = document.getElementById('sc-notif-list');
+    if (inbox) drawNotifications(inbox);
+    window.dispatchEvent(new CustomEvent('stecy:notifs', { detail: { unread: currentUser ? latestNotificationsList.filter(n => !n.read).length : 0 } }));
+}
+
+function drawNotifications(cont) {
     const markAllBtn = document.getElementById('btn-mark-all-notifs');
     let unreadCount = 0;
     latestNotificationsList.forEach(n => {
@@ -6379,6 +6421,15 @@ function renderNotificationsUI() {
         }
     });
     cont.innerHTML = html;
+    [...cont.querySelectorAll('.notif-card')].forEach((card, i) => {
+        const n = latestNotificationsList[i];
+        if (!n) return;
+        const body = document.createElement('div');
+        body.className = 'card-body-text';
+        body.append(...card.childNodes);
+        card.classList.add('with-avatar');
+        card.append(cardAvatar(n.fromUid, n.fromUid ? n.fromUsername : 'system', renderNotificationsUI), body);
+    });
 }
 
 function loadNotifications(forceRebind = false) {
@@ -8009,7 +8060,7 @@ function executeServerPing(id, target) {
 
     // 3. Cadangan terakhir: /api/server (hanya bila host mendukung JSON proxy seperti Vercel)
     try {
-      const r3 = await fetchWithApiTimeout(`/api/server?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}`, 3000);
+      const r3 = !location.hostname.endsWith('vercel.app') ? null : await fetchWithApiTimeout(`/api/server?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}`, 3000);
       const ct3 = (r3.headers.get('content-type') || '').toLowerCase();
       if (r3.ok && ct3.includes('application/json')) {
         const d3 = await r3.json();
@@ -8384,10 +8435,10 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
     const starsCount = typeof item.stars === 'number' ? item.stars : (item.votes ? Object.keys(item.votes).length : 0);
     const isVoted = !!(currentUser && item.votes && item.votes[currentUser.uid]);
     const starClass = isVoted ? 'badge-star voted' : 'badge-star';
-    const isVideo = item.url_img && (item.url_img.includes('data:video') || item.url_img.endsWith('.mp4'));
+    const isVideo = item.url_img && (item.url_img.includes('data:video') || /\.(mp4|webm)(\?|$)/i.test(item.url_img));
     const mediaHTML = isVideo
       ? `<video src="${item.url_img}" class="server-banner-media" autoplay loop muted playsinline></video>`
-      : `<img src="${item.url_img}" class="server-banner-media lazy-img" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">`;
+      : `<img src="${item.url_img}" class="server-banner-media lazy-img" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="window.serverBannerFallback(this)">`;
 
     const cachedSrv = getCachedServerStatus(item.id);
     const initBadgeCls = cachedSrv ? (cachedSrv.online ? 'badge-status online' : 'badge-status offline') : 'badge-status checking';
@@ -8409,11 +8460,11 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
     <div class="card-server-full" data-card-id="${item.id}">
         <div class="server-banner-wrapper skeleton">
             ${mediaHTML}
-            ${countryFlag}
         </div>
         <div class="server-body-compact">
             <div class="server-header-row">
                 <div class="server-title-wrap">
+                    ${countryFlag}
                     <span class="server-title-text">${escapeHtml(item.title || ipTarget)}</span>
                 </div>
                 <button type="button" class="btn btn-primary btn-server-copy-fixed" onclick="event.stopPropagation(); window.copyText('${safeIpJs}')">
@@ -8774,6 +8825,12 @@ function getFriendlyUploadError(err) {
 }
 
 // Salin isi file segera ke memori (ArrayBuffer + Blob salinan) saat dipilih/di-drop agar kebal NotReadableError
+function guessFileType(file) {
+  if (file && file.type) return file.type;
+  const ext = String(file?.name || '').split('.').pop().toLowerCase();
+  return { gif: 'image/gif', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm' }[ext] || '';
+}
+
 async function readFileIntoMemoryCopy(file, onPct) {
   if (!file) throw new Error(t('File kosong.', 'Empty file.'));
   if (typeof onPct === 'function') onPct(15);
@@ -8799,13 +8856,13 @@ async function readFileIntoMemoryCopy(file, onPct) {
       throw new Error(t('File kosong (0 byte).', 'Empty file (0 bytes).'));
     }
     const copyBytes = new Uint8Array(buffer.slice(0));
-    const clonedBlob = new Blob([copyBytes], { type: file.type || 'application/octet-stream' });
+    const clonedBlob = new Blob([copyBytes], { type: guessFileType(file) || 'application/octet-stream' });
     clonedBlob._origName = file.name || 'file.bin';
     if (typeof onPct === 'function') onPct(100);
     return {
       blob: clonedBlob,
       name: file.name || 'file.bin',
-      type: file.type || 'application/octet-stream',
+      type: guessFileType(file) || 'application/octet-stream',
       size: copyBytes.byteLength
     };
   } catch (err) {
@@ -8914,7 +8971,7 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
   if (typeof onProgressPct === 'function') onProgressPct(20);
 
   // Jalur 1: Endpoint /api/upload yang sudah ada (Catbox permanen, file <= 4MB) dengan retry otomatis 3x
-  if (targetBlob.size <= 4 * 1024 * 1024) {
+  if (false) { // jalur /api/upload tidak tersedia di Cloudflare Workers
     const b64Payload = await blobToDataUrlAsync(targetBlob);
     const retryDelays = [700, 1500, 2800];
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -8944,7 +9001,9 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
   }
 
   // Jalur 2: Fallback Data URL permanen (disimpan terpisah di items_files/{id}, sampai 5MB)
-  const maxInlineBytes = Math.min(uploadLimitsConfig.maxFileMB || 5, 5) * 1024 * 1024;
+  const maxInlineBytes = (folder === 'previews'
+    ? (uploadLimitsConfig.maxServerBannerMB || 8)
+    : Math.min(uploadLimitsConfig.maxFileMB || 5, 5)) * 1024 * 1024;
   if (targetBlob.size <= maxInlineBytes) {
     if (abortSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if (typeof onProgressPct === 'function') onProgressPct(88);
@@ -9335,9 +9394,10 @@ window.handleLocalImage = async (e) => {
   const isServer = currentCat === 'Server';
   const maxSizeMB = isServer ? (uploadLimitsConfig.maxServerBannerMB || 8) : (uploadLimitsConfig.maxImageMB || 5);
 
+  const fileType = guessFileType(file);
   const isAllowedType = isServer
-    ? (file.type.startsWith('image/') || file.type === 'video/mp4' || file.type === 'video/webm')
-    : file.type.startsWith('image/');
+    ? (fileType.startsWith('image/') || fileType === 'video/mp4' || fileType === 'video/webm')
+    : fileType.startsWith('image/');
 
   const statEl = document.getElementById('img-status');
   const progWrap = document.getElementById('img-progress-wrap');
@@ -10406,6 +10466,11 @@ function renderAdminFeedbackList() {
         </div>`;
     });
     cont.innerHTML = html;
+    [...cont.querySelectorAll('.feedback-card')].forEach((card, i) => {
+        const f = latestFeedbackList[i];
+        const header = card.querySelector('.feedback-header');
+        if (f && header) header.prepend(cardAvatar(f.uid, f.username || 'User', renderAdminFeedbackList));
+    });
 }
 
 function loadAdminFeedback() {
@@ -11187,6 +11252,24 @@ async function renderFlatCommentsInto(listEl, commentNodeKey, allComments, isArt
             </div>`;
     };
 
+    const ownerItem = isArticleMode ? null : globalAllItems.find(i => String(i.id) === String(commentNodeKey));
+    const ownerUid = isArticleMode
+        ? (dynamicArticlesList.find(a => 'article_' + String(a.id).replace(/[^a-zA-Z0-9_-]/g, '') === commentNodeKey) || {}).authorUid
+        : (ownerItem && ownerItem.uid);
+    const collabUid = ownerItem && ownerItem.collab && ownerItem.collab.status === 'accepted' ? ownerItem.collab.uid : null;
+    const roleTag = (uid) => {
+        if (uid && uid === ownerUid) return `<span class="comment-role-tag owner">${currentLang === 'id' ? 'Pembuat' : 'Creator'}</span>`;
+        if (uid && uid === collabUid) return `<span class="comment-role-tag collab">${currentLang === 'id' ? 'Kolaborator' : 'Collaborator'}</span>`;
+        return '';
+    };
+    const loveBtn = (c) => {
+        const likes = c.likes || {};
+        const count = Object.keys(likes).length;
+        const mine = !!(currentUser && likes[currentUser.uid]);
+        const fromCreator = !!(ownerUid && likes[ownerUid]);
+        return `<button type="button" class="comment-inline-action comment-love${mine ? ' loved' : ''}" aria-pressed="${mine}" aria-label="Love" onclick="window.toggleCommentLove('${commentNodeKey}', '${c.id}')"><svg class="icon" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg> <span>${count || ''}</span></button>${fromCreator ? `<span class="comment-creator-love">❤ ${currentLang === 'id' ? 'disukai pembuat' : 'loved by creator'}</span>` : ''}`;
+    };
+
     let htmlBuf = '';
     for (const rootC of rootComments) {
         const { avatarUrl, roleBadge, verifiedBadge } = await resolveCommentAuthorProfile(rootC.uid, rootC.username);
@@ -11226,12 +11309,12 @@ async function renderFlatCommentsInto(listEl, commentNodeKey, allComments, isArt
                     <div class="comment-body-col">
                         <div class="comment-meta-top">
                             <div class="comment-name-group">
-                                <span class="comment-author">${escapeHtml(rep.username)}</span>${repProf.verifiedBadge}${repProf.roleBadge}
+                                <span class="comment-author">${escapeHtml(rep.username)}</span>${roleTag(rep.uid)}${repProf.verifiedBadge}${repProf.roleBadge}
                             </div>
                             <span class="comment-date">${formatDate(rep.createdAt)}</span>
                         </div>
                         ${buildBodyBubble(rep.text, mentionTarget)}
-                        ${(repReplyBtn || repDelBtn) ? `<div class="comment-actions-row">${repReplyBtn}${repDelBtn}</div>` : ''}
+                        <div class="comment-actions-row">${loveBtn(rep)}${repReplyBtn}${repDelBtn}</div>
                     </div>
                 </div>`;
             }
@@ -11250,12 +11333,12 @@ async function renderFlatCommentsInto(listEl, commentNodeKey, allComments, isArt
                 <div class="comment-body-col">
                     <div class="comment-meta-top">
                         <div class="comment-name-group">
-                            <span class="comment-author">${escapeHtml(rootC.username)}</span>${verifiedBadge}${roleBadge}
+                            <span class="comment-author">${escapeHtml(rootC.username)}</span>${roleTag(rootC.uid)}${verifiedBadge}${roleBadge}
                         </div>
                         <span class="comment-date">${formatDate(rootC.createdAt)}</span>
                     </div>
                     ${buildBodyBubble(rootC.text)}
-                    ${(replyBtnHtml || deleteBtnHtml) ? `<div class="comment-actions-row">${replyBtnHtml}${deleteBtnHtml}</div>` : ''}
+                    <div class="comment-actions-row">${loveBtn(rootC)}${replyBtnHtml}${deleteBtnHtml}</div>
                     ${pillAndRepliesHtml}
                 </div>
             </div>
@@ -11295,7 +11378,14 @@ function loadComments(itemId) {
     });
 }
 
+let commentSending = false;
+function lockCommentSend(on) {
+    commentSending = on;
+    document.querySelectorAll('.btn-send-comment').forEach(b => { b.disabled = on; });
+}
+
 window.postComment = async () => {
+    if (commentSending) return;
     if (!currentUser || !currentDetailItemId) return;
     const tEl = document.getElementById('new-comment-text');
     if (!tEl) return;
@@ -11309,6 +11399,11 @@ window.postComment = async () => {
     }
 
     const replySnapshot = activeReplyTarget ? { ...activeReplyTarget } : null;
+    // Kosongkan form saat itu juga supaya tidak dikirim berkali-kali
+    lockCommentSend(true);
+    tEl.value = '';
+    tEl.style.height = '';
+    window.updateCommentCounter('new-comment-text', 'new-comment-counter');
     try {
         const refC = push(ref(db, `comments/${currentDetailItemId}`));
         const commentPayload = {
@@ -11349,14 +11444,30 @@ window.postComment = async () => {
         }
 
         lastCommentTime = now;
-        tEl.value = '';
         tEl.style.height = '';
         tEl.style.overflowY = 'hidden';
         window.updateCommentCounter('new-comment-text', 'new-comment-counter');
         window.cancelReplyComment();
         setTimeout(() => window.scrollToAndHighlightComment(refC.key), 250);
     } catch (e) {
+        if (!tEl.value) tEl.value = txt;
         window.showModalAlert((currentLang === 'id' ? 'Gagal mengirim komentar: ' : 'Failed posting comment: ') + (e && e.message ? e.message : ''));
+    } finally {
+        lockCommentSend(false);
+    }
+};
+
+window.toggleCommentLove = async (node, commentId) => {
+    if (!currentUser) {
+        window.showModalAlert(currentLang === 'id' ? 'Masuk dulu untuk menyukai komentar.' : 'Log in to love comments.');
+        return;
+    }
+    const likeRef = ref(db, `comments/${node}/${commentId}/likes/${currentUser.uid}`);
+    try {
+        const snap = await get(likeRef);
+        await set(likeRef, snap.exists() ? null : true);
+    } catch (e) {
+        window.showModalAlert(currentLang === 'id' ? 'Gagal menyimpan love.' : 'Could not save.');
     }
 };
 
@@ -15264,7 +15375,7 @@ function renderCollabChip(item) {
     if (!allProfilesMap[c.uid]) ensureCreatorProfileLoaded(c.uid);
     const a = resolveCreatorInfo(item.uid, item.username), b = resolveCreatorInfo(c.uid, '');
     const img = (src, extra) => `<img src="${src}" alt="" class="creator-chip-avatar" style="width:24px;height:24px;border-radius:50%;border:2px solid var(--bg-surface);${extra}">`;
-    return `<div class="creator-chip">${img(a.avatar, '')}${img(b.avatar, 'margin-left:-14px;')}<span class="creator-chip-name">${escapeHtml(a.name)} dan ${escapeHtml(b.name)}</span></div>`;
+    return `<div class="creator-chip">${img(a.avatar, '')}${img(b.avatar, 'margin-left:-14px;')}<span class="creator-chip-name">${escapeHtml(a.name)} ${t('dan', 'and')} ${escapeHtml(b.name)}</span></div>`;
 }
 
 async function collabPerson(el, uid, text) {
@@ -15515,12 +15626,26 @@ window.openPublicProfile = async (uid) => {
             inner.append(yt);
         }
         const grid = document.createElement('div'); grid.className = 'profile-grid channel-grid';
+        const serverList = document.createElement('div'); serverList.className = 'channel-servers';
         items.forEach(s => {
             const it = s.val();
-            if (it.isHidden) return;
-            const card = makeBtn('', () => { box.remove(); window.openDetail(s.key); });
+            if (it.isHidden || getItemValidationErrors({ id: s.key, ...it }).length) return;
+            const isSrv = normalizeLegacyCategory(it.category) === 'Server';
+            const card = makeBtn('', () => {
+                box.remove();
+                if (!isSrv) return window.openDetail(s.key);
+                window.switchScreen('screen-home');
+                window.setCategoryFilter('Server');
+            });
             card.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:6px;min-width:0;';
             const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; img.src = it.url_img || window.BROKEN_IMG_PLACEHOLDER;
+            img.onerror = () => { if (isSrv) window.serverBannerFallback(img); else { img.onerror = null; img.src = window.BROKEN_IMG_PLACEHOLDER; } };
+            let media = img;
+            if (isSrv && /data:video|\.(mp4|webm)(\?|$)/i.test(it.url_img || '')) {
+                media = document.createElement('video');
+                Object.assign(media, { src: it.url_img, autoplay: true, loop: true, muted: true, playsInline: true });
+            }
+            media.classList.add(isSrv ? 'server-banner-media' : 'channel-thumb');
             const name = document.createElement('span'); name.textContent = it.title || ''; name.style.cssText = 'font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;';
             const stars = Math.max(Number(it.starCount ?? it.stars) || 0, Object.keys(it.votes || {}).length);
             const downloads = Number(it.downloadCount) || 0;
@@ -15529,11 +15654,18 @@ window.openPublicProfile = async (uid) => {
             nums.className = 'channel-nums';
             const icon = (path) => `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">${path}</svg>`;
             nums.innerHTML = `<span>${icon('<path d="M12 4v11m-5-4l5 5 5-5M5 20h14"/>')}${formatCompactCount(downloads)}</span><span>${icon('<path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1-4.5-4.3 6.1-.8z"/>')}${formatCompactCount(stars)}</span>`;
-            card.append(img, name, nums); grid.prepend(card);
+            if (isSrv) {
+                card.style.cssText = '';
+                card.className = 'channel-server';
+                const banner = document.createElement('span'); banner.className = 'channel-banner'; banner.append(media);
+                const row = document.createElement('span'); row.className = 'channel-server-row';
+                name.style.cssText = '';
+                row.append(name, nums); card.append(banner, row); serverList.prepend(card);
+            } else { card.append(media, name, nums); grid.prepend(card); }
         });
         const bar = document.createElement('div');
         bar.className = 'sort-bar channel-sort';
-        const sortGrid = (key) => [...grid.children].sort((a, b) => (b.dataset[key] - a.dataset[key]) || (b.dataset.time - a.dataset.time)).forEach(el => grid.append(el));
+        const sortGrid = (key) => [grid, serverList].forEach(box => [...box.children].sort((a, b) => (b.dataset[key] - a.dataset[key]) || (b.dataset.time - a.dataset.time)).forEach(el => box.append(el)));
         [['time', t('Terbaru', 'Latest')], ['downloads', t('Diunduh', 'Downloads')], ['stars', t('Bintang', 'Stars')]].forEach(([key, label], i) => {
             const chip = makeBtn(label, () => {
                 bar.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === chip));
@@ -15542,7 +15674,16 @@ window.openPublicProfile = async (uid) => {
             bar.append(chip);
         });
         sortGrid('time');
-        inner.append(bar, grid);
+        inner.append(bar);
+        const section = (label, node) => {
+            if (!node.children.length) return;
+            const h = document.createElement('h4'); h.className = 'channel-section'; h.textContent = `${label} (${node.children.length})`;
+            inner.append(h, node);
+        };
+        section('Server', serverList);
+        section(t('Item', 'Items'), grid);
+        // angka Upload hanya menghitung item yang benar-benar tampil
+        head.querySelectorAll('.channel-stats strong')[1].textContent = serverList.children.length + grid.children.length;
     } catch (err) {
         console.warn('[channel]', err);
         status.className = 'state-card';
@@ -15724,10 +15865,17 @@ onAuthStateChanged(getAuth(), (user) => {
             }
             return [uid, resolveCreatorInfo(uid, 'pengguna').name];
         }));
+        window.stecyFollowers = names.slice().reverse().map(([uid, name]) => ({ uid, name, avatar: resolveCreatorInfo(uid, 'pengguna').avatar }));
+        renderNotificationsUI();
         list.textContent = '';
         names.reverse().forEach(([uid, name]) => {
             const text = `@${name} ${t('baru saja mengikuti Anda', 'just followed you')}`;
-            const card = makeBtn(text, () => window.openPublicProfile(uid), 'btn follow-notif');
+            const card = makeBtn('', () => window.openPublicProfile(uid), 'btn follow-notif');
+            const face = document.createElement('img');
+            face.className = 'card-avatar'; face.alt = '';
+            face.src = resolveCreatorInfo(uid, 'pengguna').avatar;
+            const label = document.createElement('span'); label.textContent = text;
+            card.append(face, label);
             list.append(card);
             if (Array.isArray(seen) && !seen.includes(uid)) window.showToast(text, 'info');
         });
@@ -15968,7 +16116,7 @@ function paintRings() {
     const { onDisconnect } = await import('./db-client.js');
     const bar = document.createElement('div');
     bar.className = 'online-bar'; bar.hidden = true;
-    document.getElementById('public-items-container')?.before(bar);
+    document.getElementById('category-filter-container')?.before(bar);
     onValue(ref(db, '.info/connected'), (snap) => {
         const user = getAuth().currentUser;
         if (!snap.val() || !user) return;

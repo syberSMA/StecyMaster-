@@ -3,7 +3,8 @@
 // - Network-First (timeout 2.5 detik) untuk HTML, JS, dan CSS agar update GitHub/Cloudflare LANGSUNG tampil tanpa terjebak cache lama!
 // - Cache-First hanya untuk ikon/gambar statis
 // - Tidak pernah meng-cache /api/*, ping server, atau Firebase Auth/RTDB
-const CACHE_NAME = 'stecymaster-static-v60';
+const CACHE_NAME = 'stecymaster-static-v61';
+const MEDIA_CACHE = 'stecymaster-media-v1'; // tidak ikut terhapus saat update
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -23,7 +24,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== MEDIA_CACHE && k !== 'stecymaster-data-v1').map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -76,6 +77,26 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin !== self.location.origin) return;
 
+  // Gambar dari penyimpanan: isinya tidak pernah berubah, cukup diunduh sekali
+  if (url.pathname.startsWith('/media/pub/')) {
+    if (req.headers.has('range') || req.destination === 'video') return;
+    event.respondWith(
+      caches.open(MEDIA_CACHE).then(async (cache) => {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.status === 200) {
+          cache.put(req, res.clone()).then(async () => {
+            const keys = await cache.keys();
+            await Promise.all(keys.slice(0, Math.max(0, keys.length - 400)).map((k) => cache.delete(k)));
+          }).catch(() => {});
+        }
+        return res;
+      })
+    );
+    return;
+  }
+
   // HTML, JS, CSS: Network-First (2.5s timeout) -> selalu dapat update terbaru!
   const isAppCode = req.mode === 'navigate' ||
     url.pathname === '/' ||
@@ -114,4 +135,27 @@ self.addEventListener('fetch', (event) => {
       });
     })
   );
+});
+
+// Notifikasi pesan chat (tetap muncul saat web ditutup)
+self.addEventListener('push', (event) => {
+  let msg = {};
+  try { msg = event.data.json(); } catch {}
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (open.some((c) => c.visibilityState === 'visible' && c.focused)) return;
+    await self.registration.showNotification(msg.title || 'StecyMaster', {
+      body: msg.body || 'Pesan baru', icon: '/icons/icon.png', badge: '/icons/icon.png',
+      tag: 'chat-' + (msg.uid || ''), renotify: true, data: { uid: msg.uid || '' }
+    });
+  })());
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const uid = event.notification.data?.uid || '';
+  event.waitUntil((async () => {
+    const [win] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (win) { await win.focus(); win.postMessage({ type: 'open-chat', uid }); return; }
+    await self.clients.openWindow('/?chat=' + encodeURIComponent(uid));
+  })());
 });

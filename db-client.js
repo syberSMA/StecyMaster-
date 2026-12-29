@@ -67,7 +67,29 @@ async function call(url, options = {}) {
 }
 // Banyak permintaan baca digabung jadi satu supaya hemat kuota Worker
 let queue = [];
-function readRaw(req) {
+// Data umum disimpan di cache browser HP. Kalau server bilang tidak berubah, yang dipakai salinan di HP.
+const KEEP = ['items_public', 'articles', 'config'];
+const DATA_CACHE = 'stecymaster-data-v1';
+async function readRaw(req) {
+  if (!KEEP.includes(split(req.path)[0]) || !globalThis.caches) return readNet(req);
+  const key = new Request(location.origin + '/__data?k=' + encodeURIComponent(JSON.stringify([req.path, req.query || null])));
+  let cache, saved;
+  try { cache = await caches.open(DATA_CACHE); saved = await (await cache.match(key))?.json(); } catch {}
+  let result;
+  try {
+    result = await readNet(saved && !req.hash ? { ...req, hash: saved.hash, ver: saved.ver } : req);
+  } catch (e) {
+    if (saved && !req.hash && e.code !== 'PERMISSION_DENIED') return saved; // offline: pakai salinan terakhir
+    throw e;
+  }
+  if (result.same) {
+    if (saved && !req.hash) return { ...saved, ver: result.ver || saved.ver };
+    return result;
+  }
+  cache?.put(key, new Response(JSON.stringify(result))).catch(() => {});
+  return result;
+}
+function readNet(req) {
   return new Promise((resolve, reject) => {
     if (!queue.length) setTimeout(flush, 10);
     queue.push({ req, resolve, reject });
@@ -178,7 +200,8 @@ async function poll(l) {
   l.busy = true;
   l.due = Date.now() + everyMs(l.ref.parts);
   try {
-    const result = await readRaw({ path: l.ref.path, query: l.target.q, hash: l.hash });
+    const result = await readRaw({ path: l.ref.path, query: l.target.q, hash: l.hash, ver: l.ver });
+    if (result.ver) l.ver = result.ver;
     if (!result.same && listeners.has(l)) {
       const snap = await toSnapshot(l.target, result);
       l.hash = result.hash;
@@ -197,8 +220,11 @@ function refresh(paths) {
     if (!paths || paths.some((p) => a.startsWith(p + '/') || (p + '/').startsWith(a))) setTimeout(() => poll(l), 50);
   }
 }
+// Berhenti mengecek kalau layar dibiarkan lebih dari 5 menit
+let active = Date.now();
+for (const type of ['pointerdown', 'keydown', 'scroll']) addEventListener(type, () => { active = Date.now(); }, { passive: true, capture: true });
 setInterval(() => {
-  if (document.hidden) return;
+  if (document.hidden || Date.now() - active > 300000) return;
   for (const l of listeners) if (Date.now() >= l.due) poll(l);
 }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) for (const l of listeners) if (Date.now() >= l.due) poll(l); });
@@ -263,6 +289,6 @@ let lastUid;
 setTimeout(() => {
   getAuth().onIdTokenChanged((user) => {
     const uid = user?.uid || null;
-    if (uid !== lastUid) { lastUid = uid; for (const l of listeners) { l.hash = undefined; l.due = 0; } }
+    if (uid !== lastUid) { lastUid = uid; for (const l of listeners) { l.hash = undefined; l.ver = undefined; l.due = 0; } }
   });
 }, 0);

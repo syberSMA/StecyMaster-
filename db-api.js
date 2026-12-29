@@ -3,7 +3,7 @@ import RULES from './rules.gen.js';
 
 const PROJECT = 'stetecymasterfire';
 const JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-const MAX_BLOB = 5.5 * 1024 * 1024;
+const MAX_BLOB = 9 * 1024 * 1024;
 
 class Denied extends Error {}
 class Miss extends Error { constructor(path) { super('miss'); this.path = path; } }
@@ -11,7 +11,7 @@ class Miss extends Error { constructor(path) { super('miss'); this.path = path; 
 // ---------- login Firebase ----------
 let keyCache = { at: 0, keys: [] };
 const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-async function verifyToken(request, env) {
+export async function verifyToken(request, env) {
   const token = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
   if (!token) return null;
   const [h, p, sig] = token.split('.');
@@ -236,8 +236,10 @@ const parsePath = (p) => {
 };
 const hash = async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-async function doRead(store, auth, req) {
+async function doRead(store, auth, req, version) {
   try {
+    // Data tidak berubah sejak cek terakhir: tidak perlu membaca ulang D1
+    if (req.hash && req.ver === version && !String(req.path).startsWith('presence')) return { same: true };
     const path = parsePath(req.path);
     if (!path.length) throw new Denied('root');
     const ctx = { store, auth, over: null, now: Date.now() };
@@ -247,7 +249,7 @@ async function doRead(store, auth, req) {
     value = outgoing(path, value);
     const body = req.query ? { list: runQuery(value, req.query) } : { value };
     const h = await hash(JSON.stringify(body));
-    return req.hash === h ? { same: true } : { ...body, hash: h };
+    return req.hash === h ? { same: true, ver: version } : { ...body, hash: h, ver: version };
   } catch (e) {
     if (e instanceof Denied) return { error: 'PERMISSION_DENIED' };
     console.error(e);
@@ -336,6 +338,7 @@ async function doWrite(env, store, auth, writes) {
 
   const statements = [...over].map(([key, v]) => store.upsert(key.split('/'), v));
   statements.push(env.DB.prepare("INSERT OR IGNORE INTO records VALUES ('_meta','live','true')"));
+  if (list.some((w) => w.path[0] !== 'presence')) statements.push(env.DB.prepare("INSERT OR REPLACE INTO records VALUES ('_meta','ver',?)").bind(crypto.randomUUID()));
   await env.DB.batch(statements);
 }
 
@@ -350,7 +353,8 @@ export async function handleDb(request, env) {
       const { reads } = await request.json();
       if (!Array.isArray(reads) || reads.length > 12) return reply({ error: 'INVALID' }, 400);
       const results = [];
-      for (const r of reads) results.push(await doRead(store, auth, r));
+      const version = (await env.DB.prepare("SELECT data FROM records WHERE node='_meta' AND id='ver'").first())?.data || '0';
+      for (const r of reads) results.push(await doRead(store, auth, r, version));
       return reply({ results });
     }
     if (url.pathname === '/api/db/write' && request.method === 'POST') {
