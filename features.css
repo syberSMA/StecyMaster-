@@ -125,3 +125,8 @@ body.theme-manga .sidebar-app-info-grid .sidebar-info-value:not(.sidebar-info-co
 .sc-head h2, .sc-head b { color: #fff !important; }
 html body.theme-manga .sc-panel header.sc-head { background: #17171a !important; background-image: none !important; color: #fff !important; }
 html body.theme-manga .sc-panel header.sc-head h2, html body.theme-manga .sc-panel header.sc-head b { color: #fff !important; }
+
+.sc-admin { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 8px; }
+.sc-admin:empty { display: none; }
+.sc-who { display: block; font-size: 11px; color: #c2410c; cursor: pointer; }
+.sc-locked { flex: 1; margin: 6px 0; text-align: center; color: #fff; font-size: 12px; }

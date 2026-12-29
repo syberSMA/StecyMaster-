@@ -9,6 +9,9 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS chat_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, a TEXT, b TEXT, sender TEXT, text TEXT, at INTEGER)',
   'CREATE INDEX IF NOT EXISTS chat_msgs_pair ON chat_msgs (a, b, id)',
   'CREATE TABLE IF NOT EXISTS chat_seen (uid TEXT PRIMARY KEY, at INTEGER)',
+  'CREATE TABLE IF NOT EXISTS chat_group (id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT, text TEXT, at INTEGER)',
+  'CREATE INDEX IF NOT EXISTS chat_group_sender ON chat_group (sender, at)',
+  'CREATE INDEX IF NOT EXISTS chat_friends_b ON chat_friends (b)',
   'CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, uid TEXT, p256dh TEXT, auth TEXT)'
 ];
 let ready = false;
@@ -92,7 +95,6 @@ export async function handleChat(request, env, ctx) {
     const input = await request.json();
     const other = String(input.uid || '');
     const [a, b] = pair(me, other);
-    const link = async () => (other && other !== me ? db('SELECT * FROM chat_friends WHERE a=? AND b=?', a, b).first() : null);
     const profile = async (uid) => {
       const row = await db('SELECT data FROM profiles WHERE id=?', uid).first();
       if (!row) return null;
@@ -107,34 +109,84 @@ export async function handleChat(request, env, ctx) {
       }
     };
 
+    // Teman = saling follow. follows/{target} berisi daftar pengikutnya.
+    const followsOf = async (uid) => {
+      const row = await db("SELECT data FROM records WHERE node='follows' AND id=?", uid).first();
+      return row ? JSON.parse(row.data) || {} : {};
+    };
+    const relations = async () => {
+      const followers = Object.keys(await followsOf(me)).slice(-200);
+      const mutual = [], waiting = [];
+      for (let i = 0; i < followers.length; i += 90) {
+        const part = followers.slice(i, i + 90);
+        const rows = await all(`SELECT id, data FROM records WHERE node='follows' AND id IN (${part.map(() => '?').join(',')})`, ...part);
+        const followed = new Set(rows.filter((r) => JSON.parse(r.data)?.[me]).map((r) => r.id));
+        for (const uid of part) (followed.has(uid) ? mutual : waiting).push(uid);
+      }
+      return { mutual, waiting };
+    };
+    const isAdmin = async () => (await db("SELECT data FROM records WHERE node='admins' AND id=?", me).first())?.data === 'true';
+    // Grup komunitas: pengaturan disimpan di _meta (tidak bisa dibaca lewat API data)
+    const groupState = async () => {
+      const row = await db("SELECT data FROM records WHERE node='_meta' AND id='group'").first();
+      const g = { mode: 'all', ttl: 24, resetAt: 0, ...(row ? JSON.parse(row.data) : {}) };
+      if (g.resetAt && g.resetAt <= now) {
+        g.resetAt = 0;
+        await env.DB.batch([db('DELETE FROM chat_group'), saveGroup(g)]);
+      }
+      return g;
+    };
+    const saveGroup = (g) => db("INSERT OR REPLACE INTO records VALUES ('_meta','group',?)", JSON.stringify(g));
+
     if (op === 'sync') {
-      const rows = await all('SELECT * FROM chat_friends WHERE a=? OR b=?', me, me);
+      const { mutual, waiting } = await relations();
       const friends = [];
       let open = null;
-      for (const f of rows) {
-        await expire(f);
-        const peer = f.a === me ? f.b : f.a;
+      for (const peer of mutual) {
         const who = await profile(peer);
         if (!who) continue;
-        const mine = f.a === me ? 'read_a' : 'read_b';
-        const entry = { ...who, status: f.status === 'ok' ? 'ok' : f.by_uid === me ? 'sent' : 'incoming', unread: 0, last: null, seen: 0 };
-        if (f.status === 'ok') {
-          entry.seen = (await db('SELECT at FROM chat_seen WHERE uid=?', peer).first())?.at || 0;
-          if (peer === other) {
-            const after = Math.max(0, Number(input.after) || 0);
-            const messages = await all('SELECT id, sender, text, at FROM chat_msgs WHERE a=? AND b=? AND id>? ORDER BY id DESC LIMIT 100', f.a, f.b, after);
-            messages.reverse();
-            const top = messages.length ? messages[messages.length - 1].id : 0;
-            if (top > f[mine]) { await db(`UPDATE chat_friends SET ${mine}=? WHERE a=? AND b=?`, top, f.a, f.b).run(); f[mine] = top; }
-            open = { uid: peer, messages, ttl: f.ttl, resetAt: f.reset_at, peerRead: f.a === me ? f.read_b : f.read_a };
-          }
-          entry.unread = (await db('SELECT COUNT(*) AS n FROM chat_msgs WHERE a=? AND b=? AND sender!=? AND id>?', f.a, f.b, me, f[mine]).first()).n;
-          entry.last = await db('SELECT text, at, sender FROM chat_msgs WHERE a=? AND b=? ORDER BY id DESC LIMIT 1', f.a, f.b).first();
+        const [x, y] = pair(me, peer);
+        const f = (await db('SELECT * FROM chat_friends WHERE a=? AND b=?', x, y).first()) || { a: x, b: y, ttl: 24, reset_at: 0, read_a: 0, read_b: 0 };
+        await expire(f);
+        const mine = x === me ? 'read_a' : 'read_b';
+        const entry = { ...who, seen: (await db('SELECT at FROM chat_seen WHERE uid=?', peer).first())?.at || 0 };
+        if (peer === other) {
+          const after = Math.max(0, Number(input.after) || 0);
+          const messages = await all('SELECT id, sender, text, at FROM chat_msgs WHERE a=? AND b=? AND id>? ORDER BY id DESC LIMIT 100', x, y, after);
+          messages.reverse();
+          const top = messages.length ? messages[messages.length - 1].id : 0;
+          if (top > f[mine]) { await db(`UPDATE chat_friends SET ${mine}=? WHERE a=? AND b=?`, top, x, y).run(); f[mine] = top; }
+          open = { uid: peer, messages, ttl: f.ttl, resetAt: f.reset_at, peerRead: x === me ? f.read_b : f.read_a };
         }
+        entry.unread = (await db('SELECT COUNT(*) AS n FROM chat_msgs WHERE a=? AND b=? AND sender!=? AND id>?', x, y, me, f[mine]).first()).n;
+        entry.last = await db('SELECT text, at, sender FROM chat_msgs WHERE a=? AND b=? ORDER BY id DESC LIMIT 1', x, y).first();
         friends.push(entry);
       }
-      return reply({ me, now, friends, open });
+      const followback = [];
+      for (const uid of waiting.slice(-10).reverse()) { const who = await profile(uid); if (who) followback.push(who); }
+
+      const g = await groupState();
+      const admin = await isAdmin();
+      const group = { mode: g.mode, ttl: g.ttl, resetAt: g.resetAt, admin };
+      group.last = await db('SELECT id, sender, text, at FROM chat_group ORDER BY id DESC LIMIT 1').first();
+      if (group.last) group.last.name = (await profile(group.last.sender))?.username || 'User';
+      group.unread = (await db('SELECT COUNT(*) AS n FROM chat_group WHERE id>? AND sender!=?', Math.max(0, Number(input.seen) || 0), me).first()).n;
+      if (other === 'group') {
+        const messages = await all('SELECT id, sender, text, at FROM chat_group WHERE id>? ORDER BY id DESC LIMIT 100', Math.max(0, Number(input.after) || 0));
+        messages.reverse();
+        const people = {};
+        for (const uid of new Set(messages.map((m) => m.sender))) {
+          const who = await profile(uid);
+          const boss = (await db("SELECT data FROM records WHERE node='admins' AND id=?", uid).first())?.data === 'true';
+          people[uid] = { username: who?.username || 'User', avatar: who?.avatar || '', admin: boss };
+        }
+        // daftar id yang masih ada, supaya pesan yang dihapus admin ikut hilang
+        const ids = (await all('SELECT id FROM chat_group ORDER BY id DESC LIMIT 100')).map((r) => r.id);
+        open = { uid: 'group', messages, people, ids, ttl: g.ttl, resetAt: g.resetAt };
+      }
+      return reply({ me, now, friends, followback, group, open });
     }
+
     if (op === 'search') {
       const q = String(input.q || '').trim().toLowerCase().replace(/[%_\\]/g, '').slice(0, 24);
       if (q.length < 2) return reply({ users: [] });
@@ -156,28 +208,49 @@ export async function handleChat(request, env, ctx) {
       return reply({ ok: true });
     }
 
+    if (op === 'gsend') {
+      const g = await groupState();
+      const admin = await isAdmin();
+      if (g.mode === 'admin' && !admin) return bad('ADMIN_ONLY', 403);
+      const text = String(input.text || '').trim().slice(0, 300);
+      if (!text) return bad('EMPTY');
+      const recent = await db('SELECT COUNT(*) AS n, MAX(at) AS last FROM chat_group WHERE sender=? AND at>?', me, now - 60000).first();
+      if (!admin && (recent.n >= 10 || now - (recent.last || 0) < 3000)) return bad('SLOW_DOWN', 429);
+      const batch = [
+        db('INSERT INTO chat_group (sender,text,at) VALUES (?,?,?)', me, text, now),
+        db('DELETE FROM chat_group WHERE id <= (SELECT id FROM chat_group ORDER BY id DESC LIMIT 1 OFFSET 200)')
+      ];
+      if (!g.resetAt) batch.push(saveGroup({ ...g, resetAt: now + g.ttl * HOUR }));
+      await env.DB.batch(batch);
+      return reply({ ok: true });
+    }
+    if (op === 'gset' || op === 'gdel' || op === 'gclear') {
+      if (!(await isAdmin())) return bad('ADMIN_ONLY', 403);
+      const g = await groupState();
+      if (op === 'gdel') await db('DELETE FROM chat_group WHERE id=?', Number(input.id) || 0).run();
+      if (op === 'gclear') await env.DB.batch([db('DELETE FROM chat_group'), saveGroup({ ...g, resetAt: 0 })]);
+      if (op === 'gset') {
+        if (input.mode !== undefined) { if (!['all', 'admin'].includes(input.mode)) return bad('MODE'); g.mode = input.mode; }
+        if (input.hours !== undefined) {
+          const hours = Number(input.hours);
+          if (!TTL_CHOICES.includes(hours)) return bad('TTL');
+          g.ttl = hours;
+          if (g.resetAt) g.resetAt = now + hours * HOUR;
+        }
+        await saveGroup(g).run();
+      }
+      return reply({ ok: true });
+    }
+
     if (!other || other === me || !(await profile(other))) return bad('USER');
-    const f = await link();
-    if (op === 'request') {
-      if (f) return reply({ ok: true });
-      const pending = await db("SELECT COUNT(*) AS n FROM chat_friends WHERE by_uid=? AND status='wait'", me).first();
-      if (pending.n >= 20) return bad('LIMIT', 429);
-      await db("INSERT INTO chat_friends (a,b,status,by_uid) VALUES (?,?,'wait',?)", a, b, me).run();
-      const who = await profile(me);
-      ctx.waitUntil(push(env, other, { title: who?.username || 'StecyMaster', body: 'Mengirim permintaan pertemanan', uid: me }));
-      return reply({ ok: true });
-    }
-    if (op === 'remove') {
-      await env.DB.batch([db('DELETE FROM chat_msgs WHERE a=? AND b=?', a, b), db('DELETE FROM chat_friends WHERE a=? AND b=?', a, b)]);
-      return reply({ ok: true });
-    }
-    if (op === 'accept') {
-      if (!f || f.by_uid === me) return bad('NO_REQUEST');
-      await db("UPDATE chat_friends SET status='ok' WHERE a=? AND b=?", a, b).run();
-      return reply({ ok: true });
-    }
-    if (!f || f.status !== 'ok') return bad('NOT_FRIEND', 403);
+    if (!(await followsOf(me))[other] || !(await followsOf(other))[me]) return bad('NOT_FRIEND', 403);
+    await db("INSERT OR IGNORE INTO chat_friends (a,b,status,by_uid) VALUES (?,?,'ok',?)", a, b, me).run();
+    const f = await db('SELECT * FROM chat_friends WHERE a=? AND b=?', a, b).first();
     await expire(f);
+    if (op === 'clear') {
+      await env.DB.batch([db('DELETE FROM chat_msgs WHERE a=? AND b=?', a, b), db('UPDATE chat_friends SET reset_at=0, read_a=0, read_b=0 WHERE a=? AND b=?', a, b)]);
+      return reply({ ok: true });
+    }
     if (op === 'ttl') {
       const hours = Number(input.hours);
       if (!TTL_CHOICES.includes(hours)) return bad('TTL');
