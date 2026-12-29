@@ -118,7 +118,8 @@ function makeStore(env) {
     }
     return Object.keys(out).length ? out : null;
   }
-  return { load, read, upsert, docs, full, q };
+  return {
+    db: env.DB, load, read, upsert, docs, full, q };
 }
 
 async function retry(store, fn) {
@@ -236,6 +237,11 @@ const parsePath = (p) => {
 };
 const hash = async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
+async function syncApproved(db, uid) {
+  const count = "(SELECT COUNT(*) FROM items WHERE node='items_public' AND uid=profiles.id)";
+  await db.prepare(`UPDATE profiles SET data=json_set(data,'$.approvedCount',${count}) WHERE id=? AND COALESCE(json_extract(data,'$.approvedCount'),-1)!=${count}`).bind(uid).run();
+}
+
 async function doRead(store, auth, req, version) {
   try {
     // Data tidak berubah sejak cek terakhir: tidak perlu membaca ulang D1
@@ -244,6 +250,7 @@ async function doRead(store, auth, req, version) {
     if (!path.length) throw new Denied('root');
     const ctx = { store, auth, over: null, now: Date.now() };
     if (!(await retry(store, () => granted('.read', ctx, path)))) throw new Denied('read');
+    if (path[0] === 'profiles' && auth && path[1] === auth.uid) await syncApproved(store.db, auth.uid);
     let value = await retry(store, () => store.read(path));
     if (value === null) value = await inlineFileKey(store, path);
     value = outgoing(path, value);

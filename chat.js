@@ -35,11 +35,61 @@ const ago = (at) => {
   const span = m < 60 ? m + t(' menit', ' min') : m < 1440 ? Math.floor(m / 60) + t(' jam', ' h') : Math.floor(m / 1440) + t(' hari', ' d');
   return t(`terakhir aktif ${span} lalu`, `last seen ${span} ago`);
 };
-const clock = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const clock = (at) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const day = (at) => {
+  const d = new Date(at).toDateString(), now = Date.now();
+  if (d === new Date(now).toDateString()) return t('Hari ini', 'Today');
+  if (d === new Date(now - 86400000).toDateString()) return t('Kemarin', 'Yesterday');
+  return new Date(at).toLocaleDateString(en() ? 'en-GB' : 'id-ID', { day: 'numeric', month: 'long' });
+};
 const left = (at) => {
   const m = Math.max(1, Math.ceil((at - Date.now()) / 60000));
   return m >= 1440 ? Math.ceil(m / 1440) + t(' hari', ' d') : m >= 60 ? `${Math.floor(m / 60)}${t('j', 'h')} ${m % 60}m` : m + 'm';
 };
+
+// ---------- ikon, menu pilihan, dan konfirmasi buatan sendiri ----------
+const PATHS = {
+  back: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+  send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
+  clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
+  people: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.5"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  check: '<path d="M4 12l5 5L20 6"/>',
+  read: '<path d="M2 12l5 5L17 7M11 16l1 1L22 7"/>'
+};
+const icon = (name, cls = '') => {
+  const s = el('span', 'sc-ic ' + cls);
+  s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
+  return s;
+};
+const iconBtn = (cls, name, label, fn) => { const b = btn(cls, null, fn); b.append(icon(name)); b.setAttribute('aria-label', label); return b; };
+let sheetBox = null;
+const closeSheet = () => { sheetBox?.remove(); sheetBox = null; };
+function sheet(title, items) {
+  closeSheet();
+  sheetBox = el('div', 'sc-sheet');
+  sheetBox.onclick = (e) => { if (e.target === sheetBox) closeSheet(); };
+  const card = el('div', 'sc-sheet-card');
+  card.append(el('h4', null, title));
+  for (const item of items) {
+    const b = btn('sc-option' + (item.on ? ' on' : '') + (item.danger ? ' danger' : ''), null, () => { closeSheet(); item.run?.(); });
+    b.append(el('span', null, item.label));
+    if (item.on) b.append(icon('check'));
+    card.append(b);
+  }
+  sheetBox.append(card);
+  panel.append(sheetBox);
+}
+const ask = (title, yes, run) => sheet(title, [{ label: yes, danger: true, run }, { label: t('Batal', 'Cancel') }]);
+function picker(iconName, title, options, value, onPick) {
+  const chip = btn('sc-ttl', null, () => sheet(title, options.map(([v, label]) => ({ label, on: String(v) === String(chip.dataset.value), run: () => { chip.set(v); onPick(v); } }))));
+  const text = el('span');
+  chip.append(icon(iconName), text);
+  chip.set = (v) => { chip.dataset.value = v; text.textContent = options.find((o) => String(o[0]) === String(v))?.[1] || ''; };
+  chip.set(value);
+  return chip;
+}
 
 // ---------- kerangka ----------
 const panel = el('section', 'sc-panel');
@@ -156,7 +206,7 @@ function fillList() {
 
 // ---------- daftar notifikasi ----------
 function buildNotifs() {
-  head.replaceChildren(btn('sc-back', '←', back), el('h2', null, t('Notifikasi', 'Notifications')));
+  head.replaceChildren(iconBtn('sc-back', 'back', t('Kembali', 'Back'), back), el('h2', null, t('Notifikasi', 'Notifications')));
   const followers = el('div', 'sc-followers');
   for (const f of (window.stecyFollowers || []).slice(0, 10)) {
     followers.append(line(avatar({ username: f.name, avatar: f.avatar }), '@' + f.name, t('mulai mengikuti Anda', 'started following you'), () => { closeChat(); window.openPublicProfile(f.uid); }));
@@ -174,37 +224,62 @@ function buildNotifs() {
 // ---------- percakapan ----------
 let thread, status, timerText, input, shownPeer, shownCount = -1;
 const TTLS = [[1, '1 jam', '1 h'], [24, '24 jam', '24 h'], [72, '3 hari', '3 d'], [168, '7 hari', '7 d']];
-const select = (cls, options, value, onChange) => {
-  const s = el('select', cls);
-  for (const [v, label] of options) { const o = el('option', null, label); o.value = v; s.append(o); }
-  s.value = value;
-  s.onchange = () => onChange(s.value);
-  return s;
-};
+let ttlChip = null, modeChip = null;
+const ttlOptions = () => TTLS.map(([v, id, eng]) => [v, t(id, eng)]);
 const run = async (op, body) => {
   try { await api(op, body); note = ''; } catch (e) { note = errorText(e); }
   shownCount = -1;
   await sync();
 };
+let coolUntil = 0, typedAt = 0;
 function composer(op, max) {
   input = el('textarea', 'sc-input');
   input.rows = 1;
   input.maxLength = max;
   input.placeholder = t('Tulis pesan…', 'Type a message…');
   const field = input;
-  const send = btn('sc-send', '➤', async () => {
+  const send = iconBtn('sc-send', 'send', t('Kirim', 'Send'), async () => {
     const text = field.value.trim();
     if (!text || send.disabled) return;
     send.disabled = true;
+    send.classList.add('wait');
     field.value = '';
-    try { await api(op, { uid: peer, text }); note = ''; await sync(); }
-    catch (e) { field.value = text; note = errorText(e); render(); }
-    send.disabled = false;
-    field.focus();
+    field.style.height = '';
+    // grup: tombol berputar selama jeda 3 detik (admin tidak kena jeda)
+    if (op === 'gsend' && !data.group?.admin) coolUntil = Date.now() + 3200;
+    try { await api(op, { uid: peer, text }); note = ''; typedAt = 0; await sync(); }
+    catch (e) { field.value = text; note = errorText(e); coolUntil = 0; render(); }
+    setTimeout(() => { send.disabled = false; send.classList.remove('wait'); }, Math.max(0, coolUntil - Date.now()));
   });
+  if (coolUntil > Date.now()) {
+    send.disabled = true;
+    send.classList.add('wait');
+    setTimeout(() => { send.disabled = false; send.classList.remove('wait'); }, coolUntil - Date.now());
+  }
+  field.oninput = () => {
+    if (field.value.trim() && Date.now() - typedAt > 4000) { typedAt = Date.now(); api('typing', { uid: peer }).catch(() => {}); }
+  };
+  send.onpointerdown = (e) => e.preventDefault(); // keyboard tetap terbuka
+  field.addEventListener('input', () => { field.style.height = 'auto'; field.style.height = Math.min(90, field.scrollHeight + 4) + 'px'; });
   field.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send.click(); } };
-  foot.replaceChildren(field, send);
+  typingBox = el('div', 'sc-typing');
+  typingBox.hidden = true;
+  foot.replaceChildren(typingBox, field, send);
   foot.hidden = false;
+}
+let typingBox = null;
+function showTyping() {
+  const names = info?.typing || [];
+  if (!typingBox) return;
+  typingBox.hidden = !names.length;
+  if (!names.length) return;
+  const text = names.length > 2 ? t(`${names.length} orang sedang mengetik`, `${names.length} people are typing`)
+    : t(`${names.join(' dan ')} sedang mengetik`, `${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} typing`);
+  if (typingBox.dataset.text === text) return;
+  typingBox.dataset.text = text;
+  const dots = el('span', 'sc-dots');
+  dots.append(el('i'), el('i'), el('i'));
+  typingBox.replaceChildren(el('span', null, text), dots);
 }
 let shownRole = '';
 function buildGroup() {
@@ -213,20 +288,19 @@ function buildGroup() {
   const title = el('div', 'sc-title');
   status = el('small');
   title.append(el('b', null, groupName()), status);
-  head.replaceChildren(btn('sc-back', '←', back), avatar({ username: 'S', avatar: GROUP_AVATAR }), title);
+  head.replaceChildren(iconBtn('sc-back', 'back', t('Kembali', 'Back'), back), avatar({ username: 'S', avatar: GROUP_AVATAR }), title);
   timerText = el('p', 'sc-timer');
   thread = el('div', 'sc-thread');
   const tools = el('div', 'sc-admin');
+  ttlChip = modeChip = null;
   if (g.admin) {
-    tools.append(
-      select('sc-ttl', [['all', t('Semua bisa chat', 'Everyone can chat')], ['admin', t('Hanya admin', 'Admins only')]], g.mode, (mode) => run('gset', { mode })),
-      select('sc-ttl', TTLS.map(([v, id, eng]) => [v, '⏱ ' + t(id, eng)]), g.ttl, (hours) => run('gset', { hours: Number(hours) })),
-      btn('sc-mini', '🗑', () => { if (confirm(t('Hapus semua chat grup?', 'Delete all group messages?'))) run('gclear', {}); })
-    );
+    modeChip = picker('people', t('Siapa yang bisa chat', 'Who can chat'), [['all', t('Semua bisa chat', 'Everyone can chat')], ['admin', t('Hanya admin', 'Admins only')]], g.mode, (mode) => run('gset', { mode }));
+    ttlChip = picker('clock', t('Reset chat otomatis', 'Auto reset chat'), ttlOptions(), g.ttl, (hours) => run('gset', { hours: Number(hours) }));
+    tools.append(modeChip, ttlChip, iconBtn('sc-mini', 'trash', t('Hapus semua', 'Delete all'), () => ask(t('Hapus semua chat grup?', 'Delete all group messages?'), t('Hapus semua', 'Delete all'), () => run('gclear', {}))));
   }
   body.replaceChildren(tools, timerText, thread);
   if (g.mode === 'all' || g.admin) composer('gsend', 300);
-  else { foot.replaceChildren(el('p', 'sc-locked', t('Hanya admin yang bisa mengirim pesan', 'Only admins can send messages'))); foot.hidden = false; }
+  else { typingBox = null; foot.replaceChildren(el('p', 'sc-locked', t('Hanya admin yang bisa mengirim pesan', 'Only admins can send messages'))); foot.hidden = false; }
   shownCount = -1;
 }
 function buildThread() {
@@ -234,10 +308,9 @@ function buildThread() {
   const title = el('div', 'sc-title');
   status = el('small');
   title.append(el('b', null, f.username), status);
-  const ttl = select('sc-ttl', TTLS.map(([v, id, eng]) => [v, '⏱ ' + t(id, eng)]), info?.ttl || 24, (hours) => run('ttl', { uid: peer, hours: Number(hours) }));
-  ttl.title = t('Reset chat otomatis', 'Auto reset chat');
-  const del = btn('sc-mini', '🗑', () => { if (confirm(t('Hapus semua chat ini?', 'Delete all messages?'))) { messages = []; run('clear', { uid: peer }); } });
-  head.replaceChildren(btn('sc-back', '←', back), avatar(f), title, ttl, del);
+  ttlChip = picker('clock', t('Reset chat otomatis', 'Auto reset chat'), ttlOptions(), info?.ttl || 24, (hours) => run('ttl', { uid: peer, hours: Number(hours) }));
+  const del = iconBtn('sc-mini', 'trash', t('Hapus chat', 'Delete chat'), () => ask(t('Hapus semua chat ini?', 'Delete all messages?'), t('Hapus', 'Delete'), () => { messages = []; run('clear', { uid: peer }); }));
+  head.replaceChildren(iconBtn('sc-back', 'back', t('Kembali', 'Back'), back), avatar(f), title, ttlChip, del);
   timerText = el('p', 'sc-timer');
   thread = el('div', 'sc-thread');
   body.replaceChildren(timerText, thread);
@@ -251,25 +324,38 @@ function fillThread() {
   if (group) status.textContent = data.group?.mode === 'admin' ? t('Hanya admin yang bisa chat', 'Admins only') : t('Semua pengguna', 'Everyone');
   timerText.textContent = note || (info?.resetAt ? t(`Semua chat direset dalam ${left(info.resetAt)}`, `All messages reset in ${left(info.resetAt)}`) : t('Belum ada pesan. Hitung mundur mulai dari pesan pertama.', 'No messages yet. The countdown starts with the first one.'));
   const read = info?.peerRead || 0;
-  const key = peer + ':' + messages.length + ':' + read + ':' + (messages.at(-1)?.id || 0);
+  if (ttlChip && info?.ttl) ttlChip.set(info.ttl);
+  if (modeChip && data.group) modeChip.set(data.group.mode);
+  showTyping();
+  const delivered = info?.peerDelivered || 0;
+  const key = peer + ':' + messages.length + ':' + read + ':' + delivered + ':' + (messages.at(-1)?.id || 0);
   if (key === shownCount) return;
   shownCount = key;
   const bottom = body.scrollHeight - body.scrollTop - body.clientHeight < 90;
-  thread.replaceChildren(...messages.map((m) => {
+  let lastDay = '';
+  thread.replaceChildren(...messages.flatMap((m) => {
+    const label = day(m.at);
+    const sep = label === lastDay ? [] : [el('p', 'sc-day', label)];
+    lastDay = label;
+    return [...sep, draw(m)];
+  }));
+  function draw(m) {
     const mine = m.sender === data.me;
     const bubble = el('div', 'sc-bubble' + (mine ? ' mine' : ''));
-    if (group) {
-      const who = info?.people?.[m.sender] || { username: 'User' };
-      if (!mine) {
-        const name = el('b', 'sc-who', who.username + (who.admin ? ' • Admin' : ''));
-        name.onclick = profileOf(m.sender);
-        bubble.append(name);
-      }
-      if (data.group?.admin) bubble.oncontextmenu = (e) => { e.preventDefault(); if (confirm(t('Hapus pesan ini?', 'Delete this message?'))) run('gdel', { id: m.id }); };
-    }
-    bubble.append(el('span', null, m.text), el('small', null, clock(m.at) + (mine && !group ? (m.id <= read ? ' ✓✓' : ' ✓') : '')));
-    return bubble;
-  }));
+    const meta = el('small', null, clock(m.at));
+    if (mine && !group) meta.append(icon(m.id <= delivered || m.id <= read ? 'read' : 'check', 'sc-tick' + (m.id <= read ? ' seen' : '')));
+    if (!group) { bubble.append(el('span', null, m.text), meta); return bubble; }
+    const who = info?.people?.[m.sender] || { username: 'User' };
+    const name = el('b', 'sc-who', who.username);
+    if (who.admin) name.append(el('em', null, 'Admin'));
+    const face = avatar(who);
+    if (!mine) face.onclick = name.onclick = profileOf(m.sender);
+    bubble.append(name, el('span', null, m.text), meta);
+    if (data.group?.admin) bubble.oncontextmenu = (e) => { e.preventDefault(); ask(t('Hapus pesan ini?', 'Delete this message?'), t('Hapus', 'Delete'), () => run('gdel', { id: m.id })); };
+    const line = el('div', 'sc-msg' + (mine ? ' mine' : ''));
+    line.append(face, bubble);
+    return line;
+  }
   if (bottom || messages.at(-1)?.sender === data.me) body.scrollTop = body.scrollHeight;
 }
 
@@ -292,9 +378,12 @@ function render(rebuild) {
     if (peer === 'group') { if (changed || shownRole !== data.group?.mode + data.group?.admin) buildGroup(); }
     else if (changed) buildThread();
     fillThread();
+    fit();
   } else if (view === 'notif') {
+    fit();
     if (changed) buildNotifs();
   } else {
+    fit();
     if (changed) buildList();
     fillList();
   }
@@ -336,9 +425,19 @@ let touched = Date.now();
 for (const type of ['pointerdown', 'keydown', 'scroll']) addEventListener(type, () => { touched = Date.now(); }, { passive: true, capture: true });
 function schedule() {
   clearTimeout(timer);
-  const wait = isOpen ? (peer ? 6000 : 20000) : 120000;
+  const wait = isOpen ? (peer ? 4000 : 20000) : 120000;
   timer = setTimeout(async () => { if (!document.hidden && Date.now() - touched < 300000) await sync(); schedule(); }, wait);
 }
+function fit() {
+  const vv = window.visualViewport;
+  if (!vv || !isOpen || !peer) { panel.style.height = ''; panel.style.top = ''; return; }
+  const bottom = body.scrollHeight - body.scrollTop - body.clientHeight < 90;
+  panel.style.height = vv.height + 'px';
+  panel.style.top = vv.offsetTop + 'px';
+  if (bottom || document.activeElement === input) body.scrollTop = body.scrollHeight;
+}
+window.visualViewport?.addEventListener('resize', fit);
+window.visualViewport?.addEventListener('scroll', fit);
 function markNav() {
   const nav = document.getElementById('main-bottom-nav'), slider = document.getElementById('bottom-nav-slider');
   if (!nav || navMemo) return;
@@ -374,6 +473,7 @@ async function openChat(uid = null) {
 }
 function closeChat() {
   if (!isOpen) return;
+  closeSheet();
   isOpen = false;
   peer = null;
   view = 'list';
@@ -389,6 +489,7 @@ window.openFriendChat = () => openChat();
 window.addEventListener('popstate', (e) => {
   if (!isOpen) return;
   e.stopImmediatePropagation();
+  closeSheet();
   if (peer || view !== 'list') { peer = null; view = 'list'; messages = []; info = null; render(true); sync(); schedule(); }
   else closeChat();
 }, true);

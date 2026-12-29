@@ -3897,7 +3897,7 @@ function renderCreatorJourneyAndCollection(pData) {
         caption.textContent = allClaimed
             ? `Semua tingkat terbuka (${approvedCount} item disetujui)`
             : `${approvedCount}/${nextTier.req} item disetujui menuju ${nextTier.label}`;
-        caption.textContent = eventClosed ? 'Event berakhir. Badge yang sudah diklaim tetap aman.' : `${caption.textContent}. Berakhir 11 Januari 2027`;
+        if (eventClosed) caption.textContent = 'Event berakhir. Badge yang sudah diklaim tetap aman.';
     }
     if (quickClaimBtn) {
         if (claimableTier) {
@@ -6657,6 +6657,7 @@ let renderedItemLimit = ITEMS_PER_PAGE;
 let lastCatalogStructureSig = '';
 let catalogLoadMoreObserver = null;
 
+window.getCatalog = () => globalAllItems.filter(i => !i.isHidden && getItemValidationErrors(i).length === 0);
 window.handleSearch = (query) => {
     const normalized = String(query || '').toLowerCase();
     clearTimeout(searchDebounceTimer);
@@ -6666,6 +6667,7 @@ window.handleSearch = (query) => {
         renderedItemLimit = ITEMS_PER_PAGE;
         if (normalized.trim().length > 0 && !fullPublicCatalogLoaded) {
             await loadFullPublicCatalogFallback(true);
+            window.dispatchEvent(new CustomEvent('stecy:catalog'));
         }
         renderItemsToUI(true);
     }, 250);
@@ -10968,7 +10970,8 @@ window.saveAdminEdit = async () => {
         window.showModalAlert(TEMP_HOST_ERROR_MESSAGE);
         return;
     }
-    if (!title || !desc || !version || !isSafeMediaOrFileUrl(imgUrl)) {
+    const imageUnchanged = !!imgUrl && imgUrl === String(origItem?.url_img || '').trim();
+    if (!title || !desc || !version || !(imageUnchanged || isSafeMediaOrFileUrl(imgUrl))) {
         window.showModalAlert(currentLang === 'id'
             ? 'Judul, versi, deskripsi, dan gambar preview/banner yang valid wajib diisi.'
             : 'Title, version, description, and a valid preview image/banner are required.');
@@ -11267,7 +11270,7 @@ async function renderFlatCommentsInto(listEl, commentNodeKey, allComments, isArt
         const count = Object.keys(likes).length;
         const mine = !!(currentUser && likes[currentUser.uid]);
         const fromCreator = !!(ownerUid && likes[ownerUid]);
-        return `<button type="button" class="comment-inline-action comment-love${mine ? ' loved' : ''}" aria-pressed="${mine}" aria-label="Love" onclick="window.toggleCommentLove('${commentNodeKey}', '${c.id}')"><svg class="icon" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg> <span>${count || ''}</span></button>${fromCreator ? `<span class="comment-creator-love">❤ ${currentLang === 'id' ? 'disukai pembuat' : 'loved by creator'}</span>` : ''}`;
+        return `<button type="button" class="comment-inline-action comment-love${mine ? ' loved' : ''}" aria-pressed="${mine}" aria-label="Love" onclick="window.toggleCommentLove('${commentNodeKey}', '${c.id}')"><svg class="icon" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg> <span>${count || ''}</span></button>${fromCreator ? `<span class="comment-creator-love">${currentLang === 'id' ? 'disukai pembuat' : 'loved by creator'}</span>` : ''}`;
     };
 
     let htmlBuf = '';
@@ -11541,6 +11544,7 @@ function sanitizePlainText(raw, maxLen = 500) {
 function isSafeMediaOrFileUrl(val) {
   if (!val || typeof val !== 'string') return false;
   if (isStoredFileRefUrl(val)) return true;
+  if (val.startsWith('/media/pub/')) return true; // file di penyimpanan sendiri
   if (val.startsWith('data:') && val.includes(';base64,')) {
     return true;
   }
@@ -15598,8 +15602,8 @@ window.openPublicProfile = async (uid) => {
         items.forEach(x => { const v = x.val(); if (!v.isHidden) { total++; stars += Number(v.starCount ?? v.stars) || 0; } });
         const head = document.createElement('div');
         head.className = 'channel-head';
-        head.innerHTML = `<img src="${info.avatar}" alt=""><b>@${escapeHtml(info.name)}</b><div class="channel-badges">${info.badgesHtml || ''}</div>
-            <div class="channel-stats"><div><strong data-count></strong><span>${t('Pengikut', 'Followers')}</span></div><div><strong>${total}</strong><span>${t('Upload', 'Uploads')}</span></div><div><strong>${formatCompactCount(stars)}</strong><span>${t('Bintang', 'Stars')}</span></div></div>
+        head.innerHTML = `<img src="${info.avatar}" alt=""><div class="channel-name"><b>@${escapeHtml(info.name)}</b><span class="channel-badges">${info.badgesHtml || ''}</span></div>
+            <div class="channel-stats"><div><strong data-count></strong><span><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.5"/></svg>${t('Pengikut', 'Followers')}</span></div><div><strong>${total}</strong><span><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>${t('Upload', 'Uploads')}</span></div><div><strong>${formatCompactCount(stars)}</strong><span><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></svg>${t('Bintang', 'Stars')}</span></div></div>
             ${profile.bio ? `<div class="channel-bio"><small>Bio</small><p>${escapeHtml(profile.bio)}</p></div>` : ''}`;
         inner.append(head);
         let count = f.exists() ? Object.keys(f.val()).length : 0;
