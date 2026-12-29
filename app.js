@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, sendPasswordResetEmail, sendEmailVerification, GoogleAuthProvider, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { getDatabase, ref, onValue, onChildAdded, onChildChanged, onChildRemoved, off, set, get, update, remove, push, runTransaction, serverTimestamp, query, orderByChild, limitToLast, endBefore, endAt, equalTo } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+import { getDatabase, ref, onValue, onChildAdded, onChildChanged, onChildRemoved, off, set, get, update, remove, push, runTransaction, serverTimestamp, query, orderByChild, limitToLast, endBefore, endAt, equalTo } from "./db-client.js";
 import { staticItems } from "./data-static.js";
 import {
   TEMP_HOST_BLOCKLIST,
@@ -7542,7 +7542,6 @@ function attachPublicItemsListeners() {
             dynamicItemsMap = freshMap;
             fullPublicCatalogLoaded = false;
             ownStatsUid = '';
-            setTimeout(() => loadFullPublicCatalogFallback(), 600);
         }
         hasMoreServerItems = count >= ITEMS_PER_PAGE;
         publicItemsInitialLoaded = true;
@@ -15257,7 +15256,7 @@ window.askRefreshSite = () => {
 };
 
 // KOLABORASI ITEM
-import { orderByKey, startAt, limitToFirst } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+import { orderByKey, startAt, limitToFirst } from "./db-client.js";
 
 function renderCollabChip(item) {
     const c = item.collab;
@@ -15966,7 +15965,7 @@ function paintRings() {
 
 // PENGGUNA AKTIF
 (async () => {
-    const { onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js');
+    const { onDisconnect } = await import('./db-client.js');
     const bar = document.createElement('div');
     bar.className = 'online-bar'; bar.hidden = true;
     document.getElementById('public-items-container')?.before(bar);
