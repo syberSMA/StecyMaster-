@@ -5722,7 +5722,13 @@ window.processEmailAuth = async () => {
     }
 };
 
+if (/StecyMasterApp/.test(navigator.userAgent)) document.documentElement.classList.add('in-apk');
 window.loginGoogle = async () => {
+    // Google menolak login di dalam WebView, jadi di APK pakai email & password
+    if (/StecyMasterApp/.test(navigator.userAgent)) {
+        window.showModalAlert('Login Google tidak bisa dipakai di aplikasi. Masuk pakai email dan password. Kalau akunmu dibuat lewat Google, pakai "Lupa Password" untuk membuat password.');
+        return;
+    }
     if (isInAppBrowserEnv()) {
         updateWebViewOAuthNotice();
         window.showModalAlert('Google memblokir login di browser dalam aplikasi (WhatsApp/Instagram/TikTok). Buka halaman ini di Chrome atau browser bawaan HP Anda.');
@@ -11390,12 +11396,15 @@ async function renderFlatCommentsInto(listEl, commentNodeKey, allComments, isArt
         if (uid && uid === collabUid) return `<span class="comment-role-tag collab">${currentLang === 'id' ? 'Kolaborator' : 'Collaborator'}</span>`;
         return '';
     };
+    const ownerAvatar = ownerUid ? (await resolveCommentAuthorProfile(ownerUid, 'C')).avatarUrl : '';
     const loveBtn = (c) => {
         const likes = c.likes || {};
         const count = Object.keys(likes).length;
         const mine = !!(currentUser && likes[currentUser.uid]);
         const fromCreator = !!(ownerUid && likes[ownerUid]);
-        return `<button type="button" class="comment-inline-action comment-love${mine ? ' loved' : ''}" aria-pressed="${mine}" aria-label="Love" onclick="window.toggleCommentLove('${commentNodeKey}', '${c.id}')"><svg class="icon" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg> <span>${count || ''}</span></button>${fromCreator ? `<span class="comment-creator-love">${currentLang === 'id' ? 'disukai pembuat' : 'loved by creator'}</span>` : ''}`;
+        // gaya "love dari creator": foto pembuat dengan hati merah kecil
+        const creatorLove = fromCreator ? `<span class="creator-love" title="${currentLang === 'id' ? 'Disukai pembuat' : 'Loved by creator'}"><img src="${escapeHtml(ownerAvatar)}" alt=""><svg viewBox="0 0 24 24"><path d="M12 21s-9-5.7-9-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.3-9 12-9 12z"/></svg></span>` : '';
+        return `<button type="button" class="comment-inline-action comment-love${mine ? ' loved' : ''}" aria-pressed="${mine}" aria-label="Love" onclick="window.toggleCommentLove('${commentNodeKey}', '${c.id}')"><svg class="icon" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg> <span>${count || ''}</span></button>${creatorLove}`;
     };
 
     let htmlBuf = '';

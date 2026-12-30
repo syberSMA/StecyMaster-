@@ -13,6 +13,7 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS chat_group_sender ON chat_group (sender, at)',
   'CREATE INDEX IF NOT EXISTS chat_friends_b ON chat_friends (b)',
   'CREATE TABLE IF NOT EXISTS chat_typing (room TEXT, uid TEXT, at INTEGER, PRIMARY KEY (room, uid))',
+  'CREATE TABLE IF NOT EXISTS chat_gread (uid TEXT PRIMARY KEY, last_id INTEGER, at INTEGER)',
   'CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, uid TEXT, p256dh TEXT, auth TEXT)'
 ];
 let ready = false;
@@ -80,6 +81,10 @@ async function push(env, uid, message) {
 export async function handleChat(request, env, ctx) {
   try {
     if (!ready) { await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))); for (const col of ['del_a', 'del_b']) await env.DB.prepare(`ALTER TABLE chat_friends ADD COLUMN ${col} INTEGER DEFAULT 0`).run().catch(() => {});
+      for (const col of ['chat_msgs reply_to INTEGER', 'chat_msgs quote TEXT', 'chat_msgs got_at INTEGER', 'chat_msgs seen_at INTEGER', 'chat_group reply_to INTEGER', 'chat_group quote TEXT']) {
+        const [table, name, type] = col.split(' ');
+        await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`).run().catch(() => {});
+      }
       ready = true; }
     const op = new URL(request.url).pathname.split('/')[3];
     if (op === 'key') return reply({ key: (await vapid(env)).pub });
@@ -140,6 +145,8 @@ export async function handleChat(request, env, ctx) {
     };
     const saveGroup = (g) => db("INSERT OR REPLACE INTO records VALUES ('_meta','group',?)", JSON.stringify(g));
 
+    // kutipan balasan dibuat di server, jadi tidak bisa dipalsukan
+    const quoteOf = async (m) => (m ? [m.id, JSON.stringify({ n: (await profile(m.sender))?.username || 'User', t: m.text.slice(0, 90) })] : [null, null]);
     const typingIn = async (room) => {
       const rows = await all('SELECT uid FROM chat_typing WHERE room=? AND at>? AND uid!=? LIMIT 5', room, now - 7000, me);
       const names = [];
@@ -162,17 +169,23 @@ export async function handleChat(request, env, ctx) {
         const entry = { ...who, seen: (await db('SELECT at FROM chat_seen WHERE uid=?', peer).first())?.at || 0 };
         if (peer === other) {
           const after = Math.max(0, Number(input.after) || 0);
-          const messages = await all('SELECT id, sender, text, at FROM chat_msgs WHERE a=? AND b=? AND id>? ORDER BY id DESC LIMIT 100', x, y, after);
+          const messages = await all('SELECT id, sender, text, at, reply_to, quote FROM chat_msgs WHERE a=? AND b=? AND id>? ORDER BY id DESC LIMIT 100', x, y, after);
           messages.reverse();
           const top = messages.length ? messages[messages.length - 1].id : 0;
-          if (top > f[mine]) { await db(`UPDATE chat_friends SET ${mine}=? WHERE a=? AND b=?`, top, x, y).run(); f[mine] = top; }
-          open = { uid: peer, typing: await typingIn(`${x}|${y}`), messages, ttl: f.ttl, resetAt: f.reset_at, peerRead: x === me ? f.read_b : f.read_a, peerDelivered: (x === me ? f.del_b : f.del_a) || 0 };
+          if (top > f[mine]) {
+            await env.DB.batch([db(`UPDATE chat_friends SET ${mine}=? WHERE a=? AND b=?`, top, x, y),
+              db('UPDATE chat_msgs SET seen_at=? WHERE a=? AND b=? AND sender!=? AND id<=? AND seen_at IS NULL', now, x, y, me, top)]);
+            f[mine] = top;
+          }
+          const ids = (await all('SELECT id FROM chat_msgs WHERE a=? AND b=? ORDER BY id DESC LIMIT 100', x, y)).map((r) => r.id);
+          open = { uid: peer, ids, typing: await typingIn(`${x}|${y}`), messages, ttl: f.ttl, resetAt: f.reset_at, peerRead: x === me ? f.read_b : f.read_a, peerDelivered: (x === me ? f.del_b : f.del_a) || 0 };
         }
         entry.unread = (await db('SELECT COUNT(*) AS n FROM chat_msgs WHERE a=? AND b=? AND sender!=? AND id>?', x, y, me, f[mine]).first()).n;
         entry.last = await db('SELECT id, text, at, sender FROM chat_msgs WHERE a=? AND b=? ORDER BY id DESC LIMIT 1', x, y).first();
         // pesan sudah sampai di perangkat ini
         const got = x === me ? 'del_a' : 'del_b';
-        if (entry.last && entry.last.id > (f[got] || 0)) await db(`UPDATE chat_friends SET ${got}=? WHERE a=? AND b=?`, entry.last.id, x, y).run();
+        if (entry.last && entry.last.id > (f[got] || 0)) await env.DB.batch([db(`UPDATE chat_friends SET ${got}=? WHERE a=? AND b=?`, entry.last.id, x, y),
+          db('UPDATE chat_msgs SET got_at=? WHERE a=? AND b=? AND sender!=? AND id<=? AND got_at IS NULL', now, x, y, me, entry.last.id)]);
         friends.push(entry);
       }
       const followback = [];
@@ -185,7 +198,7 @@ export async function handleChat(request, env, ctx) {
       if (group.last) group.last.name = (await profile(group.last.sender))?.username || 'User';
       group.unread = (await db('SELECT COUNT(*) AS n FROM chat_group WHERE id>? AND sender!=?', Math.max(0, Number(input.seen) || 0), me).first()).n;
       if (other === 'group') {
-        const messages = await all('SELECT id, sender, text, at FROM chat_group WHERE id>? ORDER BY id DESC LIMIT 100', Math.max(0, Number(input.after) || 0));
+        const messages = await all('SELECT id, sender, text, at, reply_to, quote FROM chat_group WHERE id>? ORDER BY id DESC LIMIT 100', Math.max(0, Number(input.after) || 0));
         messages.reverse();
         const people = {};
         for (const uid of new Set(messages.map((m) => m.sender))) {
@@ -195,6 +208,7 @@ export async function handleChat(request, env, ctx) {
         }
         // daftar id yang masih ada, supaya pesan yang dihapus admin ikut hilang
         const ids = (await all('SELECT id FROM chat_group ORDER BY id DESC LIMIT 100')).map((r) => r.id);
+        if (ids.length) await db('INSERT INTO chat_gread VALUES (?,?,?) ON CONFLICT(uid) DO UPDATE SET last_id=excluded.last_id, at=excluded.at WHERE excluded.last_id > chat_gread.last_id', me, ids[0], now).run();
         open = { uid: 'group', typing: await typingIn('group'), messages, people, ids, ttl: g.ttl, resetAt: g.resetAt };
       }
       return reply({ me, now, friends, followback, group, open });
@@ -228,6 +242,20 @@ export async function handleChat(request, env, ctx) {
       await db('INSERT OR REPLACE INTO chat_typing VALUES (?,?,?)', other === 'group' ? 'group' : `${a}|${b}`, me, now).run();
       return reply({ ok: true });
     }
+    if (op === 'gdel') {
+      const id = Number(input.id) || 0;
+      if (await isAdmin()) await db('DELETE FROM chat_group WHERE id=?', id).run();
+      else await db('DELETE FROM chat_group WHERE id=? AND sender=?', id, me).run();
+      return reply({ ok: true });
+    }
+    if (op === 'ginfo') {
+      const m = await db('SELECT id, sender, at FROM chat_group WHERE id=?', Number(input.id) || 0).first();
+      if (!m || (m.sender !== me && !(await isAdmin()))) return bad('NOT_FOUND', 404);
+      const rows = await all('SELECT uid FROM chat_gread WHERE last_id>=? AND uid!=? ORDER BY at DESC LIMIT 30', m.id, m.sender);
+      const readers = [];
+      for (const r of rows) { const who = await profile(r.uid); if (who) readers.push(who.username); }
+      return reply({ at: m.at, readers });
+    }
     if (op === 'gsend') {
       const g = await groupState();
       const admin = await isAdmin();
@@ -237,7 +265,7 @@ export async function handleChat(request, env, ctx) {
       const recent = await db('SELECT COUNT(*) AS n, MAX(at) AS last FROM chat_group WHERE sender=? AND at>?', me, now - 60000).first();
       if (!admin && (recent.n >= 10 || now - (recent.last || 0) < 3000)) return bad('SLOW_DOWN', 429);
       const batch = [
-        db('INSERT INTO chat_group (sender,text,at) VALUES (?,?,?)', me, text, now),
+        db('INSERT INTO chat_group (sender,text,at,reply_to,quote) VALUES (?,?,?,?,?)', me, text, now, ...(await quoteOf(await db('SELECT id, sender, text FROM chat_group WHERE id=?', Number(input.reply) || 0).first()))),
         db('DELETE FROM chat_group WHERE id <= (SELECT id FROM chat_group ORDER BY id DESC LIMIT 1 OFFSET 200)')
       ];
       if (!g.resetAt) batch.push(saveGroup({ ...g, resetAt: now + g.ttl * HOUR }));
@@ -245,10 +273,9 @@ export async function handleChat(request, env, ctx) {
       await stopTyping('group');
       return reply({ ok: true });
     }
-    if (op === 'gset' || op === 'gdel' || op === 'gclear') {
+    if (op === 'gset' || op === 'gclear') {
       if (!(await isAdmin())) return bad('ADMIN_ONLY', 403);
       const g = await groupState();
-      if (op === 'gdel') await db('DELETE FROM chat_group WHERE id=?', Number(input.id) || 0).run();
       if (op === 'gclear') await env.DB.batch([db('DELETE FROM chat_group'), saveGroup({ ...g, resetAt: 0 })]);
       if (op === 'gset') {
         if (input.mode !== undefined) { if (!['all', 'admin'].includes(input.mode)) return bad('MODE'); g.mode = input.mode; }
@@ -278,13 +305,22 @@ export async function handleChat(request, env, ctx) {
       await db('UPDATE chat_friends SET ttl=?, reset_at=CASE WHEN reset_at=0 THEN 0 ELSE ? END WHERE a=? AND b=?', hours, now + hours * HOUR, a, b).run();
       return reply({ ok: true });
     }
+    if (op === 'del') {
+      await db('DELETE FROM chat_msgs WHERE id=? AND a=? AND b=? AND sender=?', Number(input.id) || 0, a, b, me).run();
+      return reply({ ok: true });
+    }
+    if (op === 'info') {
+      const m = await db('SELECT at, got_at, seen_at FROM chat_msgs WHERE id=? AND a=? AND b=? AND sender=?', Number(input.id) || 0, a, b, me).first();
+      if (!m) return bad('NOT_FOUND', 404);
+      return reply({ at: m.at, got: m.got_at || m.seen_at || 0, seen: m.seen_at || 0 });
+    }
     if (op === 'send') {
       const text = String(input.text || '').trim().slice(0, 500);
       if (!text) return bad('EMPTY');
       const recent = await db('SELECT COUNT(*) AS n FROM chat_msgs WHERE a=? AND b=? AND sender=? AND at>?', a, b, me, now - 60000).first();
       if (recent.n >= 25) return bad('SLOW_DOWN', 429);
       await env.DB.batch([
-        db('INSERT INTO chat_msgs (a,b,sender,text,at) VALUES (?,?,?,?,?)', a, b, me, text, now),
+        db('INSERT INTO chat_msgs (a,b,sender,text,at,reply_to,quote) VALUES (?,?,?,?,?,?,?)', a, b, me, text, now, ...(await quoteOf(await db('SELECT id, sender, text FROM chat_msgs WHERE id=? AND a=? AND b=?', Number(input.reply) || 0, a, b).first()))),
         db('UPDATE chat_friends SET reset_at=CASE WHEN reset_at=0 THEN ? ELSE reset_at END WHERE a=? AND b=?', now + f.ttl * HOUR, a, b),
         // simpan hanya 100 pesan terakhir tiap pasangan
         db('DELETE FROM chat_msgs WHERE a=? AND b=? AND id <= (SELECT id FROM chat_msgs WHERE a=? AND b=? ORDER BY id DESC LIMIT 1 OFFSET 100)', a, b, a, b),

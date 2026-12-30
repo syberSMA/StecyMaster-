@@ -55,6 +55,7 @@ const PATHS = {
   clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
   people: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  reply: '<path d="M10 8 4 13l6 5v-3c5 0 8 1 10 4 0-7-4-9-10-9z"/>',
   check: '<path d="M4 12l5 5L20 6"/>',
   read: '<path d="M2 12l5 5L17 7M11 16l1 1L22 7"/>'
 };
@@ -122,6 +123,43 @@ const followBack = (uid) => async (e) => {
   await sync(); render(true);
 };
 
+// ---------- centang biru, sembunyikan pesan ----------
+const verified = () => { const s = el('span', 'sc-verified'); s.title = 'Verified'; s.innerHTML = '<svg viewBox="0 0 24 24"><path class="bg" d="M12 1l2.6 2.2 3.4-.3 1 3.3 3 1.8-1.3 3.1 1.3 3.2-3 1.8-1 3.3-3.4-.3L12 21.3l-2.6-2.2-3.4.3-1-3.3-3-1.8L3.3 11 2 7.9l3-1.8 1-3.3 3.4.3z" transform="translate(0 1)"/><path class="tick" d="M7.5 12.3l3 3 6-6.2"/></svg>'; return s; };
+const named = (name) => { const b = el('b', 'sc-named'); b.append(el('span', null, name), verified()); return b; };
+const hidden = () => { try { return new Set(JSON.parse(localStorage.getItem('sc_hidden')) || []); } catch { return new Set(); } };
+const hide = (key) => { try { localStorage.setItem('sc_hidden', JSON.stringify([...hidden(), key].slice(-500))); } catch {} };
+let replyTo = null, replyBar = null;
+function showReply() {
+  if (!replyBar) return;
+  replyBar.hidden = !replyTo;
+  if (!replyTo) return;
+  const text = el('div');
+  text.append(el('b', null, replyTo.name), el('span', null, replyTo.text));
+  replyBar.replaceChildren(text, iconBtn('sc-x', 'close', t('Batal', 'Cancel'), () => { replyTo = null; showReply(); }));
+}
+const copy = (text) => navigator.clipboard?.writeText(text).catch(() => {});
+const full = (at) => (at ? `${day(at)} ${clock(at)}` : '-');
+async function showInfo(m) {
+  try {
+    const group = peer === 'group';
+    const r = await api(group ? 'ginfo' : 'info', { uid: peer, id: m.id });
+    const rows = group
+      ? [t('Terkirim: ', 'Sent: ') + full(r.at), t(`Dibaca ${r.readers.length} orang`, `Read by ${r.readers.length}`), ...r.readers]
+      : [t('Terkirim: ', 'Sent: ') + full(r.at), t('Sampai: ', 'Delivered: ') + full(r.got), t('Dibaca: ', 'Read: ') + full(r.seen)];
+    sheet(t('Info pesan', 'Message info'), rows.map((label) => ({ label })));
+  } catch (e) { note = errorText(e); render(); }
+}
+function menu(m, name, mine) {
+  const group = peer === 'group', admin = Boolean(data.group?.admin);
+  const items = [];
+  if (!group || admin || data.group?.mode === 'all') items.push({ label: t('Balas', 'Reply'), run: () => { replyTo = { id: m.id, name, text: m.text.slice(0, 90) }; showReply(); input?.focus(); } });
+  items.push({ label: t('Salin teks', 'Copy text'), run: () => copy(m.text) });
+  if (mine || (group && admin)) items.push({ label: t('Info pesan', 'Message info'), run: () => showInfo(m) });
+  items.push({ label: t('Hapus untuk saya', 'Delete for me'), run: () => { hide(`${peer}:${m.id}`); render(); } });
+  if (mine || (group && admin)) items.push({ label: t('Hapus untuk semua', 'Delete for everyone'), danger: true, run: () => { messages = messages.filter((x) => x.id !== m.id); run(group ? 'gdel' : 'del', { uid: peer, id: m.id }); } });
+  sheet(t('Pesan', 'Message'), items);
+}
+
 // ---------- kotak masuk ----------
 const when = (at) => {
   const m = Math.floor((Date.now() - at) / 60000);
@@ -179,6 +217,7 @@ function fillList() {
   if (g) {
     const preview = g.last ? (g.last.sender === data.me ? t('Kamu', 'You') : g.last.name) + ': ' + g.last.text : t('Ngobrol bareng semua pengguna', 'Chat with everyone');
     const r = line(avatar({ username: 'S', avatar: GROUP_AVATAR }), groupName(), preview, () => openChat('group'), g.unread);
+    r.querySelector('b').replaceWith(named(groupName()));
     if (g.last) r.querySelector('.sc-row-text').append(el('i', null, when(g.last.at)));
     if (g.unread) r.classList.add('new');
     out.push(r);
@@ -247,8 +286,10 @@ function composer(op, max) {
     field.style.height = '';
     // grup: tombol berputar selama jeda 3 detik (admin tidak kena jeda)
     if (op === 'gsend' && !data.group?.admin) coolUntil = Date.now() + 3200;
-    try { await api(op, { uid: peer, text }); note = ''; typedAt = 0; await sync(); }
-    catch (e) { field.value = text; note = errorText(e); coolUntil = 0; render(); }
+    const quoted = replyTo;
+    replyTo = null; showReply();
+    try { await api(op, { uid: peer, text, reply: quoted?.id }); note = ''; typedAt = 0; await sync(); }
+    catch (e) { field.value = text; replyTo = quoted; showReply(); note = errorText(e); coolUntil = 0; render(); }
     setTimeout(() => { send.disabled = false; send.classList.remove('wait'); }, Math.max(0, coolUntil - Date.now()));
   });
   if (coolUntil > Date.now()) {
@@ -264,8 +305,10 @@ function composer(op, max) {
   field.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send.click(); } };
   typingBox = el('div', 'sc-typing');
   typingBox.hidden = true;
-  foot.replaceChildren(typingBox, field, send);
+  replyBar = el('div', 'sc-reply');
+  foot.replaceChildren(typingBox, replyBar, field, send);
   foot.hidden = false;
+  showReply();
 }
 let typingBox = null;
 function showTyping() {
@@ -287,7 +330,7 @@ function buildGroup() {
   shownRole = g.mode + g.admin;
   const title = el('div', 'sc-title');
   status = el('small');
-  title.append(el('b', null, groupName()), status);
+  title.append(named(groupName()), status);
   head.replaceChildren(iconBtn('sc-back', 'back', t('Kembali', 'Back'), back), avatar({ username: 'S', avatar: GROUP_AVATAR }), title);
   timerText = el('p', 'sc-timer');
   thread = el('div', 'sc-thread');
@@ -328,12 +371,13 @@ function fillThread() {
   if (modeChip && data.group) modeChip.set(data.group.mode);
   showTyping();
   const delivered = info?.peerDelivered || 0;
-  const key = peer + ':' + messages.length + ':' + read + ':' + delivered + ':' + (messages.at(-1)?.id || 0);
+  const gone = hidden();
+  const key = gone.size + ':' + peer + ':' + messages.length + ':' + read + ':' + delivered + ':' + (messages.at(-1)?.id || 0);
   if (key === shownCount) return;
   shownCount = key;
   const bottom = body.scrollHeight - body.scrollTop - body.clientHeight < 90;
   let lastDay = '';
-  thread.replaceChildren(...messages.flatMap((m) => {
+  thread.replaceChildren(...messages.filter((m) => !gone.has(`${peer}:${m.id}`)).flatMap((m) => {
     const label = day(m.at);
     const sep = label === lastDay ? [] : [el('p', 'sc-day', label)];
     lastDay = label;
@@ -344,14 +388,26 @@ function fillThread() {
     const bubble = el('div', 'sc-bubble' + (mine ? ' mine' : ''));
     const meta = el('small', null, clock(m.at));
     if (mine && !group) meta.append(icon(m.id <= delivered || m.id <= read ? 'read' : 'check', 'sc-tick' + (m.id <= read ? ' seen' : '')));
-    if (!group) { bubble.append(el('span', null, m.text), meta); return bubble; }
-    const who = info?.people?.[m.sender] || { username: 'User' };
+    let quote = null;
+    if (m.quote) {
+      try {
+        const q = JSON.parse(m.quote);
+        quote = el('div', 'sc-quote');
+        quote.append(el('b', null, q.n), el('span', null, q.t));
+        quote.onclick = (e) => { e.stopPropagation(); const target = thread.querySelector(`[data-id="${Number(m.reply_to)}"]`); target?.scrollIntoView({ block: 'center', behavior: 'smooth' }); target?.classList.add('flash'); setTimeout(() => target?.classList.remove('flash'), 1200); };
+      } catch {}
+    }
+    bubble.dataset.id = m.id;
+    const who = group ? info?.people?.[m.sender] || { username: 'User' } : data.friends.find((x) => x.uid === peer) || { username: 'User' };
+    const open = (e) => { e.preventDefault(); menu(m, mine ? t('Kamu', 'You') : who.username, mine); };
+    bubble.onclick = open;
+    bubble.oncontextmenu = open;
+    if (!group) { bubble.append(...(quote ? [quote] : []), el('span', null, m.text), meta); return bubble; }
     const name = el('b', 'sc-who', who.username);
     if (who.admin) name.append(el('em', null, 'Admin'));
     const face = avatar(who);
-    if (!mine) face.onclick = name.onclick = profileOf(m.sender);
-    bubble.append(name, el('span', null, m.text), meta);
-    if (data.group?.admin) bubble.oncontextmenu = (e) => { e.preventDefault(); ask(t('Hapus pesan ini?', 'Delete this message?'), t('Hapus', 'Delete'), () => run('gdel', { id: m.id })); };
+    if (!mine) face.onclick = name.onclick = (e) => { e.stopPropagation(); profileOf(m.sender)(); };
+    bubble.append(name, ...(quote ? [quote] : []), el('span', null, m.text), meta);
     const line = el('div', 'sc-msg' + (mine ? ' mine' : ''));
     line.append(face, bubble);
     return line;
@@ -425,7 +481,7 @@ let touched = Date.now();
 for (const type of ['pointerdown', 'keydown', 'scroll']) addEventListener(type, () => { touched = Date.now(); }, { passive: true, capture: true });
 function schedule() {
   clearTimeout(timer);
-  const wait = isOpen ? (peer ? 4000 : 20000) : 120000;
+  const wait = isOpen ? (peer ? 3000 : 20000) : 120000;
   timer = setTimeout(async () => { if (!document.hidden && Date.now() - touched < 300000) await sync(); schedule(); }, wait);
 }
 function fit() {
@@ -464,6 +520,7 @@ async function openChat(uid = null) {
   messages = [];
   info = null;
   note = '';
+  replyTo = null;
   isOpen = true;
   panel.hidden = false;
   document.body.classList.add('sc-open');
@@ -492,7 +549,7 @@ window.addEventListener('popstate', (e) => {
   if (!isOpen) return;
   e.stopImmediatePropagation();
   closeSheet();
-  if (peer || view !== 'list') { peer = null; view = 'list'; messages = []; info = null; render(true); sync(); schedule(); }
+  if (peer || view !== 'list') { replyTo = null; note = ''; peer = null; view = 'list'; messages = []; info = null; render(true); sync(); schedule(); }
   else closeChat();
 }, true);
 // pindah menu lain menutup kotak masuk
@@ -532,6 +589,8 @@ async function dropPush() {
 const deepLink = new URLSearchParams(location.search).get('chat');
 let linked = false, lastUid = null;
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'open-chat') openChat(e.data.uid || null); });
+// sisa riwayat chat AI yang sudah dihapus
+try { Object.keys(localStorage).filter((k) => k.startsWith('sc_ai_')).forEach((k) => localStorage.removeItem(k)); } catch {}
 setTimeout(() => {
   auth = getAuth();
   auth.onIdTokenChanged((user) => {

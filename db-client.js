@@ -58,7 +58,9 @@ async function headers(extra) {
   return { ...extra, ...(token ? { Authorization: 'Bearer ' + token } : {}) };
 }
 async function call(url, options = {}) {
-  const res = await fetch(url, { ...options, headers: await headers(options.headers), cache: 'no-store' });
+  // Batas waktu supaya tombol kirim tidak terkunci selamanya saat sinyal macet
+  const signal = globalThis.AbortSignal?.timeout?.(60000);
+  const res = await fetch(url, { ...options, headers: await headers(options.headers), cache: 'no-store', signal });
   if (!res.ok) {
     const j = await res.json().catch(() => ({}));
     throw fail(j.error || 'NETWORK_ERROR');
@@ -178,7 +180,8 @@ function pushId() {
 }
 export function push(r, value) {
   const child = new Ref([...r.parts, pushId()]);
-  const done = value === undefined ? Promise.resolve(child) : set(child, value).then(() => child);
+  // jangan resolve dengan `child` sendiri: child punya .then, hasilnya saling menunggu selamanya
+  const done = value === undefined ? Promise.resolve() : set(child, value);
   child.then = (ok, no) => done.then(() => ok(new Ref(child.parts)), no);
   child.catch = (no) => done.catch(no);
   return child;

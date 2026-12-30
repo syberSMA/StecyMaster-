@@ -215,3 +215,43 @@ html body.sc-thread-open .online-bar { visibility: hidden !important; }
 .creator-overlay { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; padding: 16px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; background: rgba(0,0,0,.65); }
 /* v66: layar detail & artikel selalu penuh sampai atas keyboard (tanpa celah) */
 html body #screen-detail-container, html body #screen-article-container { top: 0 !important; bottom: 0 !important; height: auto !important; min-height: 0 !important; max-height: none !important; box-shadow: 0 100vh 0 0 var(--bg-dark); }
+
+/* v67: love dari pembuat */
+.creator-love { position: relative; display: inline-block; width: 24px; height: 24px; margin: 0 4px; vertical-align: middle; }
+.creator-love img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 1.5px solid #111; box-sizing: border-box; }
+.creator-love svg { position: absolute; right: -6px; bottom: -4px; width: 15px; height: 15px; fill: #ff0033; stroke: #fff; stroke-width: 3; paint-order: stroke; }
+/* v67: centang biru */
+.sc-named { display: flex !important; align-items: center; gap: 4px; min-width: 0; }
+.sc-named span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-verified { display: inline-flex; flex: none; width: 16px; height: 16px; }
+.sc-verified svg { width: 100%; height: 100%; }
+.sc-verified .bg { fill: #1d9bf0; }
+.sc-verified .tick { fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+/* v67: obrolan gaya WhatsApp */
+html body .sc-panel.thread header.sc-head { background: #008069 !important; background-image: none !important; border: 0 !important; }
+html body .sc-panel.thread { background: #efeae2; box-shadow: 0 100vh 0 0 #efeae2, 0 -100vh 0 0 #008069; }
+html body .sc-panel.thread .sc-title small { color: #d7f2ec; }
+html body .sc-panel.thread header.sc-head .sc-mini, html body .sc-panel.thread header.sc-head .sc-ttl { background: transparent !important; border: 0 !important; color: #fff !important; box-shadow: none !important; }
+html body .sc-panel.thread .sc-foot { background: #efeae2; }
+html body .sc-panel.thread .sc-input { border: 0 !important; background: #fff; box-shadow: 0 1px 1.5px rgba(0,0,0,.2); }
+html body .sc-panel.thread .sc-send { background: #00a884; color: #fff; }
+html body .sc-panel.thread .sc-send.wait { background: #8696a0 !important; }
+html body .sc-panel.thread .sc-typing { color: #008069; font-weight: 700; }
+html body .sc-panel.thread .sc-dots i { background: #008069; }
+html body .sc-panel.thread .sc-locked { color: #54656f; }
+.sc-bubble { cursor: pointer; -webkit-user-select: none; user-select: none; }
+.sc-bubble.flash { outline: 3px solid #00a884; }
+html body .sc-tick { width: 19px; height: 17px; }
+html body .sc-tick svg { stroke-width: 2.8; }
+html body .sc-tick.seen { color: #0a95ff; }
+.sc-quote { display: flex; flex-direction: column; margin: 0 0 4px; padding: 4px 8px; border-left: 4px solid #06cf9c; border-radius: 6px; background: rgba(0,0,0,.06); font-size: 12px; white-space: normal; }
+.sc-quote b { color: #008069; }
+.sc-quote span { color: #54656f; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sc-reply { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; background: #fff; border-left: 4px solid #06cf9c; border-radius: 10px; font-size: 12px; color: #54656f; }
+.sc-reply[hidden] { display: none; }
+.sc-reply div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sc-reply b { color: #008069; }
+.sc-reply span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-x { flex: none; border: 0; background: none; color: #54656f; padding: 2px; }
+/* v68: di aplikasi Android tombol login Google disembunyikan */
+html.in-apk #btn-google-login, html.in-apk #google-auth-helper, html.in-apk .auth-or, html.in-apk #webview-oauth-warning { display: none !important; }
