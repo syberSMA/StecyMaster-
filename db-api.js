@@ -238,7 +238,13 @@ const parsePath = (p) => {
 const hash = async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 async function syncApproved(db, uid) {
-  const count = "(SELECT COUNT(*) FROM items WHERE node='items_public' AND uid=profiles.id)";
+  // Item sendiri, ditambah item tim (minimal 3 orang) yang diikuti sebagai kolaborator
+  const slots = ['collab', 'collab2', 'collab3'];
+  const uidOf = (s) => `json_extract(data,'$.${s}.uid')`;
+  const ok = (s) => `IFNULL(json_extract(data,'$.${s}.status'),'')='accepted'`;
+  const team = [[0, 1], [0, 2], [1, 2]].map(([a, b]) => `(${ok(slots[a])} AND ${ok(slots[b])} AND ${uidOf(slots[a])}!=${uidOf(slots[b])})`).join(' OR ');
+  const member = slots.map((s) => `(${ok(s)} AND ${uidOf(s)}=profiles.id)`).join(' OR ');
+  const count = `(SELECT COUNT(*) FROM items WHERE node='items_public' AND (uid=profiles.id OR ((${member}) AND (${team}))))`;
   await db.prepare(`UPDATE profiles SET data=json_set(data,'$.approvedCount',${count}) WHERE id=? AND COALESCE(json_extract(data,'$.approvedCount'),-1)!=${count}`).bind(uid).run();
 }
 

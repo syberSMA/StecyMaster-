@@ -8,9 +8,32 @@ import { handleImport } from './import-api.js';
 import { handleDb } from './db-api.js';
 import { handleChat } from './chat-api.js';
 
+// Versi aplikasi Android, diambil dari artikel rilis APK yang dibuat admin
+async function handleAppVersion(env) {
+  let releases = [];
+  try {
+    const { results } = await env.DB.prepare("SELECT data FROM records WHERE node='articles'").all();
+    releases = results.map((r) => JSON.parse(r.data)).filter((a) => a?.apk?.code > 0 && /^https:\/\//.test(a.apk.url || ''));
+  } catch (e) {
+    console.error(e);
+  }
+  releases.sort((a, b) => b.apk.code - a.apk.code);
+  const latest = releases[0];
+  const forced = releases.find((a) => a.apk.force);
+  return Response.json({
+    minVersion: forced ? forced.apk.code : 0,
+    latestVersion: latest ? latest.apk.code : 0,
+    url: latest ? latest.apk.url : '',
+    message: latest ? `Versi ${latest.apk.version} sudah tersedia. ${forced && forced.apk.code === latest.apk.code ? 'Pasang untuk lanjut.' : 'Pasang untuk dapat yang terbaru.'}` : ''
+  }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/app/version') {
+      return handleAppVersion(env);
+    }
     if (url.pathname.startsWith('/api/chat/')) {
       return handleChat(request, env, ctx);
     }

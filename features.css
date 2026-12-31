@@ -328,3 +328,42 @@ html body .sc-panel.thread .sc-dots i { background: #ff8c00; }
 .sc-stickers[hidden] { display: none; }
 .sc-stickers button { border: 0; padding: 0; background: none; cursor: pointer; }
 .sc-stickers img { display: block; width: 92px; height: 92px; object-fit: cover; border-radius: 12px; }
+
+/* v70: bingkai profil lebih tegas */
+html body .sc-avatar:not(.avatar-ring), html body .comment-avatar:not(.avatar-ring), html body .creator-card-avatar:not(.avatar-ring), html body .article-creator-mini-avatar:not(.avatar-ring), html body .admin-user-avatar:not(.avatar-ring) { box-sizing: border-box; border: 2px solid #17171a !important; background-color: #fff; }
+html body .sc-panel.thread header .sc-avatar:not(.avatar-ring) { border-color: #fff !important; }
+html body .creator-chip-avatar:not(.avatar-ring) { box-sizing: border-box; border: 2px solid #fff !important; background-color: #fff; }
+html body .online-bar img { border: 2px solid #fff; }
+img.avatar-ring { filter: drop-shadow(0 0 1px #17171a) drop-shadow(0 0 1px #17171a); }
+/* v70: centang lebih jelas */
+html body .sc-tick { color: #454b57; }
+html body .sc-tick.seen { color: #0070f0; }
+html body .sc-tick svg { stroke-width: 3.2; }
+/* v70: ikon di menu pesan */
+.sc-option { gap: 12px; justify-content: flex-start; }
+.sc-option .sc-check, .sc-option > .sc-ic:last-child:not(:first-child) { margin-left: auto; }
+.sc-opt-ic { flex: none; width: 20px; height: 20px; }
+.sc-opt-ic svg { width: 100%; height: 100%; }
+.sc-opt-ic.grey { color: #454b57; }
+.sc-opt-ic.blue { color: #0070f0; }
+.sc-thread, .sc-thread * { touch-action: pan-y; }
+/* v70: tampilan alasan hapus, rilis APK */
+.reason-overlay { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.6); }
+.reason-card { width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 2px solid #111; border-radius: 16px; background: #fff; color: #111; }
+.reason-card b { font-size: 17px; }
+.reason-card p { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.reason-card small { color: #666; }
+.reason-card textarea { margin: 0; resize: vertical; }
+.reason-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.reason-chips button { border: 1.5px solid #111; border-radius: 20px; background: #f4f1ea; color: #111; font: inherit; font-size: 12px; padding: 6px 10px; cursor: pointer; }
+.reason-actions { display: flex; gap: 8px; }
+.reason-actions .btn { margin: 0; flex: 1; }
+.reason-actions .btn:disabled { opacity: .45; }
+.apk-card { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; padding: 14px; border: 2px solid #111; border-radius: 14px; background: #fff4e0; color: #111; }
+.apk-card b { display: block; font-size: 17px; }
+.apk-card small { color: #555; }
+.apk-card p { margin: 0; font-size: 13px; }
+.apk-card a.btn { margin: 0; text-align: center; text-decoration: none; }
+.apk-toggle { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.apk-toggle input { width: 18px; height: 18px; accent-color: #ff8c00; }
+html.in-apk .web-only { display: none !important; }

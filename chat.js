@@ -57,6 +57,10 @@ const PATHS = {
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   reply: '<path d="M10 8 4 13l6 5v-3c5 0 8 1 10 4 0-7-4-9-10-9z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
+  reply: '<path d="M9 17l-5-5 5-5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+  eraser: '<path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M8 12h8"/>',
   sticker: '<path d="M20 12a8 8 0 1 1-8-8v4a4 4 0 0 0 4 4z"/><path d="M12 4l8 8M8.5 14.5c1 1.2 2.5 1.5 4 1"/>',
   check: '<path d="M4 12l5 5L20 6"/>',
   read: '<path d="M2 12l5 5L17 7M11 16l1 1L22 7"/>'
@@ -77,6 +81,7 @@ function sheet(title, items) {
   card.append(el('h4', null, title));
   for (const item of items) {
     const b = btn('sc-option' + (item.on ? ' on' : '') + (item.danger ? ' danger' : ''), null, () => { closeSheet(); item.run?.(); });
+    if (item.icon) b.append(icon(item.icon, 'sc-opt-ic ' + (item.tone || '')));
     b.append(el('span', null, item.label));
     if (item.on) b.append(icon('check'));
     card.append(b);
@@ -146,16 +151,18 @@ function gestures(target, m, name, mine) {
   target.addEventListener('touchmove', (e) => {
     const mx = e.touches[0].clientX - x, my = e.touches[0].clientY - y;
     if (Math.abs(mx) > 9 || Math.abs(my) > 9) clearTimeout(hold);
-    if (!mode && Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) mode = 'scroll';
-    if (!mode && mx > 12 && mx > Math.abs(my) * 1.4 && canSend()) { mode = 'swipe'; target.classList.add('swiping'); }
+    if (!mode && Math.abs(my) > 14 && Math.abs(my) > Math.abs(mx) * 1.2) mode = 'scroll';
+    if (!mode && mx > 8 && mx > Math.abs(my) && canSend()) { mode = 'swipe'; target.classList.add('swiping'); }
     if (mode !== 'swipe') return;
-    dx = Math.max(0, Math.min(mx, 76));
+    if (e.cancelable) e.preventDefault(); // geser ini milik balas pesan, bukan milik browser
+    e.stopPropagation();
+    dx = Math.max(0, Math.min(mx, 80));
     target.style.transform = `translateX(${dx}px)`;
-    target.classList.toggle('ready', dx > 52);
-  }, { passive: true });
+    target.classList.toggle('ready', dx > 44);
+  }, { passive: false });
   target.addEventListener('touchend', (e) => {
     if (mode === 'held') e.preventDefault(); // jangan sampai jari mengklik menu yang baru muncul
-    else if (mode === 'swipe' && dx > 52) startReply(m, name);
+    else if (mode === 'swipe' && dx > 44) { navigator.vibrate?.(10); startReply(m, name); }
     reset();
   });
   target.addEventListener('touchcancel', reset);
@@ -175,20 +182,21 @@ async function showInfo(m) {
   try {
     const group = peer === 'group';
     const r = await api(group ? 'ginfo' : 'info', { uid: peer, id: m.id });
+    const sent = { icon: 'check', tone: 'grey', label: t('Terkirim: ', 'Sent: ') + full(r.at) };
     const rows = group
-      ? [t('Terkirim: ', 'Sent: ') + full(r.at), t(`Dibaca ${r.readers.length} orang`, `Read by ${r.readers.length}`), ...r.readers]
-      : [t('Terkirim: ', 'Sent: ') + full(r.at), t('Sampai: ', 'Delivered: ') + full(r.got), t('Dibaca: ', 'Read: ') + full(r.seen)];
-    sheet(t('Info pesan', 'Message info'), rows.map((label) => ({ label })));
+      ? [sent, { icon: 'read', tone: 'blue', label: t(`Dibaca ${r.readers.length} orang`, `Read by ${r.readers.length}`) }, ...r.readers.map((label) => ({ label }))]
+      : [sent, { icon: 'read', tone: 'grey', label: t('Sampai: ', 'Delivered: ') + full(r.got) }, { icon: 'read', tone: 'blue', label: t('Dibaca: ', 'Read: ') + full(r.seen) }];
+    sheet(t('Info pesan', 'Message info'), rows);
   } catch (e) { note = errorText(e); render(); }
 }
 function menu(m, name, mine) {
   const group = peer === 'group', admin = Boolean(data.group?.admin);
   const items = [];
-  if (canSend()) items.push({ label: t('Balas', 'Reply'), run: () => startReply(m, name) });
-  if (!STICKERS[m.text]) items.push({ label: t('Salin teks', 'Copy text'), run: () => copy(m.text) });
-  if (mine || (group && admin)) items.push({ label: t('Info pesan', 'Message info'), run: () => showInfo(m) });
-  items.push({ label: t('Hapus untuk saya', 'Delete for me'), run: () => { hide(`${peer}:${m.id}`); render(); } });
-  if (mine || (group && admin)) items.push({ label: t('Hapus untuk semua', 'Delete for everyone'), danger: true, run: () => { messages = messages.filter((x) => x.id !== m.id); run(group ? 'gdel' : 'del', { uid: peer, id: m.id }); } });
+  if (canSend()) items.push({ icon: 'reply', label: t('Balas', 'Reply'), run: () => startReply(m, name) });
+  if (!STICKERS[m.text]) items.push({ icon: 'copy', label: t('Salin teks', 'Copy text'), run: () => copy(m.text) });
+  if (mine || (group && admin)) items.push({ icon: 'info', label: t('Info pesan', 'Message info'), run: () => showInfo(m) });
+  items.push({ icon: 'eraser', label: t('Hapus untuk saya', 'Delete for me'), run: () => { hide(`${peer}:${m.id}`); render(); } });
+  if (mine || (group && admin)) items.push({ icon: 'trash', label: t('Hapus untuk semua', 'Delete for everyone'), danger: true, run: () => { messages = messages.filter((x) => x.id !== m.id); run(group ? 'gdel' : 'del', { uid: peer, id: m.id }); } });
   sheet(t('Pesan', 'Message'), items);
   const bar = el('div', 'sc-reacts');
   const mineNow = info?.reacts?.[m.id]?.mine;

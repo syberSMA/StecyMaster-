@@ -660,6 +660,54 @@ window.saveArticleCoverEdit = async () => {
 
 let dynamicArticlesList = [];
 let adminArticleCoverFileObj = null;
+let editingArticleId = null;
+
+async function reloadArticles() {
+  articlesLoadedOnce = false;
+  dynamicArticlesList = [];
+  await loadArticlesAndCoversOnce().catch(() => {});
+  renderAdminArticlesManageList();
+}
+
+function latestApkRelease() {
+  return dynamicArticlesList.filter(a => a.apk?.url).sort((a, b) => b.apk.code - a.apk.code)[0] || null;
+}
+
+function fillArticleForm(art) {
+  const put = (id, value) => { const el = document.getElementById(id); if (el) el.value = value ?? ''; };
+  put('art-upload-title', art?.title); put('art-upload-desc', art?.description); put('art-upload-source', art?.source);
+  put('art-apk-version', art?.apk?.version); put('art-apk-code', art?.apk?.code); put('art-apk-url', art?.apk?.url);
+  const isApk = document.getElementById('art-is-apk'); if (isApk) isApk.checked = !!art?.apk;
+  const force = document.getElementById('art-apk-force'); if (force) force.checked = !!art?.apk?.force;
+  document.getElementById('art-apk-fields')?.classList.toggle('hidden', !art?.apk);
+  const img = document.getElementById('art-upload-img-preview');
+  if (img) { img.src = art?.coverImageUrl || ''; img.style.display = art?.coverImageUrl ? 'block' : 'none'; }
+  const btn = document.getElementById('btn-submit-admin-article');
+  if (btn) btn.innerText = art ? 'Simpan Perubahan' : 'Publikasikan Artikel';
+}
+
+function resetArticleForm() {
+  editingArticleId = null;
+  adminArticleCoverFileObj = null;
+  fillArticleForm(null);
+}
+
+window.editAdminArticle = (articleId) => {
+  const art = dynamicArticlesList.find(a => a.id === articleId);
+  if (!art || !isAdmin || !adminModeActive) return;
+  editingArticleId = articleId;
+  adminArticleCoverFileObj = null;
+  if (document.getElementById('admin-article-composer')?.classList.contains('hidden')) window.toggleAdminArticleComposer();
+  fillArticleForm(art);
+  document.getElementById('admin-article-composer')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+};
+
+window.openApkRelease = async () => {
+  await loadArticlesAndCoversOnce().catch(() => {});
+  const art = latestApkRelease();
+  if (art) window.openArticleReader(art.id);
+  else window.showModalAlert(t('File aplikasi belum tersedia.', 'The app file is not available yet.'));
+};
 
 function applyAdminArticleCoverFile(file) {
   if (!file || !file.type || !file.type.startsWith('image/')) {
@@ -713,7 +761,17 @@ window.submitAdminArticle = async () => {
     .slice(0, 12000);
   const source = sanitizePlainText(document.getElementById('art-upload-source')?.value || '', 300);
 
-  if (!adminArticleCoverFileObj) {
+  let apk = null;
+  if (document.getElementById('art-is-apk')?.checked) {
+    const val = (id) => (document.getElementById(id)?.value || '').trim();
+    apk = { version: val('art-apk-version').slice(0, 20), code: Math.floor(Number(val('art-apk-code')) || 0), url: val('art-apk-url').slice(0, 500), force: !!document.getElementById('art-apk-force')?.checked };
+    if (!apk.version) return window.showModalAlert('Isi versi APK, contoh 3.4.6');
+    if (apk.code < 1) return window.showModalAlert('Isi versionCode APK (angka di app/build.gradle).');
+    if (!/^https:\/\/\S+\.apk(\?\S*)?$/i.test(apk.url)) return window.showModalAlert('Link APK harus link langsung yang berakhiran .apk, contoh https://files.catbox.moe/abc123.apk');
+  }
+  const editing = editingArticleId ? dynamicArticlesList.find(a => a.id === editingArticleId) : null;
+
+  if (!adminArticleCoverFileObj && !editing) {
     window.showModalAlert('Gambar Preview wajib diunggah!');
     return;
   }
@@ -734,7 +792,7 @@ window.submitAdminArticle = async () => {
   }
 
   try {
-    const coverImageUrl = await uploadBinaryToFirebaseStorage(
+    const coverImageUrl = !adminArticleCoverFileObj ? editing.coverImageUrl : await uploadBinaryToFirebaseStorage(
       adminArticleCoverFileObj,
       'previews',
       adminArticleCoverFileObj.name || 'article_cover.jpg',
@@ -754,10 +812,14 @@ window.submitAdminArticle = async () => {
       authorName: currentUsername || 'Admin',
       createdAt: serverTimestamp()
     };
+    if (apk) payload.apk = apk;
 
-    await push(ref(db, 'articles'), payload);
+    if (editing) await set(ref(db, `articles/${editing.id}`), { ...payload, authorUid: editing.authorUid || currentUser.uid, authorName: editing.authorName });
+    else await push(ref(db, 'articles'), payload);
 
     // Reset form
+    resetArticleForm();
+    await reloadArticles();
     adminArticleCoverFileObj = null;
     const tEl = document.getElementById('art-upload-title'); if (tEl) tEl.value = '';
     const dEl = document.getElementById('art-upload-desc'); if (dEl) dEl.value = '';
@@ -767,7 +829,7 @@ window.submitAdminArticle = async () => {
     if (pImg) { pImg.src = ''; pImg.style.display = 'none'; }
     if (ph) ph.innerHTML = '<strong style="color:var(--primary);">Ketuk untuk pilih gambar</strong> atau drop gambar di sini (JPG/PNG/WEBP)';
 
-    window.showModalAlert('Artikel berhasil dipublikasikan!');
+    window.showModalAlert(editing ? 'Perubahan disimpan.' : 'Artikel berhasil dipublikasikan!');
   } catch (err) {
     window.showModalAlert('Gagal mempublikasikan artikel: ' + (err && err.message ? err.message : 'Terjadi kesalahan'));
   } finally {
@@ -784,6 +846,8 @@ window.deleteAdminArticle = (articleId, title, event) => {
   window.showModalConfirm(`Hapus artikel "${title}"?`, async () => {
     try {
       await remove(ref(db, `articles/${articleId}`));
+      if (editingArticleId === articleId) resetArticleForm();
+      await reloadArticles();
       window.showModalAlert('Artikel berhasil dihapus.');
     } catch (e) {
       window.showModalAlert('Gagal menghapus artikel: ' + e.message);
@@ -1016,6 +1080,15 @@ window.openArticleReader = (articleId) => {
   }
 
   let bodyHtml = renderSafeArticleProse(rawBodyText);
+  if (art.apk?.url) {
+    const inApk = /StecyMasterApp/.test(navigator.userAgent);
+    bodyHtml = `<div class="apk-card">
+      <div><b>StecyMaster ${escapeHtml(art.apk.version || '')}</b><small>${t('Aplikasi Android', 'Android app')}</small></div>
+      ${inApk
+        ? `<p>${t('Kalau ada versi baru, aplikasi menampilkan pop up update sendiri.', 'The app shows its own update pop up when a new version is out.')}</p>`
+        : `<a class="btn btn-primary" href="${escapeHtml(art.apk.url)}" rel="noopener noreferrer" download>${t('Download APK', 'Download APK')}</a>`}
+    </div>` + bodyHtml;
+  }
 
   if (art.creators) bodyHtml += `<div id="article-creators"></div>`;
 
@@ -3523,7 +3596,7 @@ function ensureCreatorProfileLoaded(uid) {
             allProfilesMap[cleanUid] = p;
             globalProfilesCache[cleanUid] = p;
             enqueueRealtimeDomOp(`creator_${cleanUid}`, () => patchVisibleCreatorChips(cleanUid));
-            if (globalAllItems.some(i => i.collab?.uid === cleanUid)) { lastCatalogStructureSig = ''; renderItemsToUI(true); }
+            if (globalAllItems.some(i => collabList(i, '').some(c => c.uid === cleanUid))) { lastCatalogStructureSig = ''; renderItemsToUI(true); }
         } else missingProfileUids.add(cleanUid);
     }).catch(() => {}).finally(() => {
         inFlightProfileFetches.delete(cleanUid);
@@ -4661,6 +4734,10 @@ async function computeApprovedCountsPlan() {
                 return;
             }
             approvedCounts[uid] = (approvedCounts[uid] || 0) + 1;
+            const team = collabList(v);
+            if (new Set(team.map(c => c.uid)).size >= 2) {
+                new Set(team.map(c => c.uid)).forEach(cu => { if (cu !== uid && existingProfiles[cu]) approvedCounts[cu] = (approvedCounts[cu] || 0) + 1; });
+            }
         });
     }
 
@@ -6533,6 +6610,15 @@ function drawNotifications(cont) {
                 ${excerpt ? `<div style="font-size:12px; color:var(--text-muted); background:var(--bg-dark); padding:7px 9px; border-radius:6px; margin-top:4px;">"${excerpt}"</div>` : ''}
                 <div class="notif-card-meta"><span>${timeStr}</span><span>${n.read ? 'Dibaca' : 'Baru'}</span></div>
             </div>`;
+        } else if (n.type === 'deleted') {
+            const binIcon = '<svg class="icon icon-sm" style="width:14px !important; height:14px !important;" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg>';
+            html += `
+            <div class="notif-card${unreadCls}" onclick="window.openNotificationTarget('${n.id}', '')">
+                <div style="font-weight:700; color:var(--danger); margin-bottom:4px; display:flex; align-items:center; gap:6px;">${binIcon} ${currentLang === 'id' ? 'Item Dihapus Admin' : 'Item Removed by Admin'}</div>
+                <div style="font-size:13px; color:var(--text-main); margin-bottom:4px;"><b>${escapeHtml(n.title || 'Item')}</b></div>
+                <div style="font-size:12.5px; color:var(--text-main); background:var(--bg-dark); padding:8px 10px; border-radius:6px;">${currentLang === 'id' ? 'Alasan' : 'Reason'}: ${escapeHtml(n.reason || '-')}</div>
+                <div class="notif-card-meta"><span>${timeStr}</span><span>${n.read ? 'Dibaca' : 'Baru'}</span></div>
+            </div>`;
         } else {
             const isAccepted = n.type === 'accepted';
             const color = isAccepted ? 'var(--success)' : 'var(--danger)';
@@ -7314,7 +7400,7 @@ function buildCatalogStructureSignature(displayItems) {
         currentSearchQuery,
         currentLang,
         isAdmin && adminModeActive ? '1' : '0',
-        displayItems.map(i => `${i.id}:${i.collab?.uid || ''}${i.collab?.status || ''}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}`).join('|')
+        displayItems.map(i => `${i.id}:${collabSig(i)}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}`).join('|')
     ].join('::');
 }
 
@@ -7655,6 +7741,7 @@ async function loadArticlesAndCoversOnce() {
                 source: val.source || '',
                 authorUid: val.authorUid || '',
                 authorName: val.authorName || 'Admin',
+                apk: val.apk && val.apk.url ? val.apk : null,
                 createdAt: val.createdAt || 0
             });
         });
@@ -7884,7 +7971,8 @@ async function checkLatestPublicItemSync(showIndicator = false) {
 function getBannerArticles() {
     const combined = [...dynamicArticlesList, ...mcpeArticlesData];
     combined.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
-    return combined.slice(0, 5);
+    const release = latestApkRelease();
+    return (release ? [release, ...combined.filter(a => a !== release)] : combined).slice(0, 5);
 }
 
 function stopBannerAutoSlide() {
@@ -7945,7 +8033,7 @@ function renderHomeNewsBanner() {
         const cov = art.isDynamic ? art.coverImageUrl : getArticleCover(art);
         const dateStr = art.createdAt ? formatShortDateOnly(art.createdAt) : 'Berita MCPE';
         const loadAttr = i === 0 ? 'eager' : 'lazy';
-        const badgeLabel = currentLang === 'id' ? 'Berita' : 'News';
+        const badgeLabel = art.apk ? `APK ${escapeHtml(art.apk.version || '')}` : currentLang === 'id' ? 'Berita' : 'News';
         return `<div class="banner-slide skeleton" role="button" tabindex="0" onclick="window.openArticleReader('${art.id}')" onkeydown="if(event.key==='Enter')window.openArticleReader('${art.id}')">
             <img src="${cov}" alt="" class="banner-slide-img lazy-img" loading="${loadAttr}" decoding="async" onload="this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER; this.classList.add('loaded'); this.parentElement.classList.remove('skeleton')">
             <div class="banner-slide-gradient"></div>
@@ -8378,7 +8466,7 @@ window.openDetail = async (itemId) => {
     // Kartu Kreator (komponen bersama CreatorCard)
     const creatorSlot = document.getElementById('detail-creator-card-slot');
     if (creatorSlot) {
-        creatorSlot.innerHTML = renderCreatorCard(item.uid, item.username, item.createdAt) + (item.collab?.status === 'accepted' ? '<p style="margin:8px 0 4px;font-size:12px;color:var(--text-muted);">Kolaborator</p>' + renderCreatorCard(item.collab.uid, '', null) : '');
+        creatorSlot.innerHTML = renderCreatorCard(item.uid, item.username, item.createdAt) + (collabList(item).length ? '<p style="margin:8px 0 4px;font-size:12px;color:var(--text-muted);">Kolaborator</p>' + collabList(item).map(c => renderCreatorCard(c.uid, '', null)).join('') : '');
     }
 
     const catEl = document.getElementById('detail-category');
@@ -8846,7 +8934,7 @@ function renderItemsToUI(forceFullRender = false) {
       currentSearchQuery,
       currentLang,
       isAdmin && adminModeActive ? '1' : '0',
-      displayItems.map(i => `${i.id}:${i.collab?.uid || ''}${i.collab?.status || ''}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}`).join('|')
+      displayItems.map(i => `${i.id}:${collabSig(i)}:${i.title}:${i.category}:${i.version || ''}:${i.url_img}:${i.url_file}`).join('|')
   ].join('::');
 
   if (!forceFullRender && structSig === lastCatalogStructureSig && container.children.length > 0) {
@@ -10457,7 +10545,7 @@ function renderAdminArticlesManageList() {
         const cov = art.isDynamic ? art.coverImageUrl : getArticleCover(art);
         const safeT = escapeHtml(art.title || '').replace(/'/g, "\\'");
         const actBtn = art.isDynamic
-            ? `<button type="button" class="btn btn-danger" style="width:auto; padding:6px 10px; font-size:11px; min-height:38px;" onclick="window.deleteAdminArticle('${art.id}', '${safeT}', event)">Hapus</button>`
+            ? `<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; min-height:38px;" onclick="window.editAdminArticle('${art.id}')">Edit</button><button type="button" class="btn btn-danger" style="width:auto; padding:6px 10px; font-size:11px; min-height:38px;" onclick="window.deleteAdminArticle('${art.id}', '${safeT}', event)">Hapus</button>`
             : `<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; min-height:38px;" onclick="window.openEditArticleCover('${art.id}', event)">Edit Foto</button>`;
         return `<div class="admin-user-row">
             <img src="${cov}" class="admin-user-avatar" style="border-radius:6px;" loading="lazy" decoding="async" alt="" onerror="this.onerror=null; this.src=window.BROKEN_IMG_PLACEHOLDER">
@@ -10798,11 +10886,21 @@ window.deletePublicItem = (id, title, status) => {
     const confirmText = isAdminSoft
         ? t(`Pindahkan "${title}" ke Sampah (dapat dipulihkan 30 hari)?`, `Move "${title}" to Trash (restorable for 30 days)?`)
         : t(`Hapus permanen: "${title}"?`, `Permanently delete: "${title}"?`);
-    window.showModalConfirm(confirmText, async () => {
+    const run = async (reason) => {
         try {
             const origNode = status === 'Pending' ? 'items_pending' : 'items_public';
             if (isAdminSoft) {
+                let ownerUid = globalAllItems.find(i => String(i.id) === String(id))?.uid || '';
+                if (!ownerUid) {
+                    const snap = await get(ref(db, `${origNode}/${id}/uid`)).catch(() => null);
+                    ownerUid = snap && snap.exists() ? snap.val() : '';
+                }
                 await moveItemToTrash(origNode, id, 'manual_delete');
+                if (ownerUid && ownerUid !== 'deleted_user' && ownerUid !== currentUser?.uid) {
+                    await push(ref(db, `notifications/${ownerUid}`), {
+                        type: 'deleted', title: String(title || 'Item').slice(0, 160), reason: String(reason || '').slice(0, 300), time: serverTimestamp(), read: false
+                    }).catch(() => window.showToast(t('Item terhapus, tapi pesan ke pengunggah gagal dikirim.', 'Item removed, but the message to the uploader failed.'), 'error'));
+                }
                 window.showToast(t(`"${title}" dipindahkan ke Sampah (30 hari).`, `"${title}" moved to Trash (30 days).`), 'success');
             } else {
                 if (origNode === 'items_pending') {
@@ -10816,8 +10914,36 @@ window.deletePublicItem = (id, title, status) => {
         } catch (e) {
             window.showModalAlert(e?.isAdminWriteError ? e.message : t('Gagal menghapus item.', 'Failed deleting item.'));
         }
-    });
+    };
+    if (isAdminSoft) askDeleteReason(title, run);
+    else window.showModalConfirm(confirmText, () => run(''));
 };
+
+// Admin wajib menulis alasan; alasannya dikirim ke pengunggah lewat notifikasi
+function askDeleteReason(title, onSend) {
+    const box = document.createElement('div');
+    box.className = 'reason-overlay';
+    box.innerHTML = `<div class="reason-card">
+        <b>${t('Hapus item', 'Remove item')}</b>
+        <p>${escapeHtml(title || 'Item')}</p>
+        <div class="reason-chips"></div>
+        <textarea class="input-field text-selectable" rows="3" maxlength="300" placeholder="${t('Alasan yang akan dibaca pengunggah', 'Reason the uploader will read')}"></textarea>
+        <small>${t('Item pindah ke Sampah (bisa dipulihkan 30 hari).', 'The item goes to Trash (restorable for 30 days).')}</small>
+        <div class="reason-actions"><button type="button" class="btn btn-secondary" data-no>${t('Batal', 'Cancel')}</button><button type="button" class="btn btn-danger" data-yes disabled>${t('Hapus dan kirim', 'Remove and send')}</button></div>
+    </div>`;
+    const area = box.querySelector('textarea'), yes = box.querySelector('[data-yes]');
+    const check = () => { yes.disabled = area.value.trim().length < 4; };
+    ['Link download rusak', 'Konten duplikat', 'Bukan karya sendiri tanpa sumber', 'File bermasalah atau berbahaya', 'Melanggar aturan komunitas'].forEach((text) => {
+        const chip = document.createElement('button');
+        chip.type = 'button'; chip.textContent = text;
+        chip.onclick = () => { area.value = text; check(); };
+        box.querySelector('.reason-chips').append(chip);
+    });
+    area.oninput = check;
+    box.querySelector('[data-no]').onclick = () => box.remove();
+    yes.onclick = () => { const reason = area.value.trim(); box.remove(); onSend(reason); };
+    document.body.append(box);
+}
 
 function applyEditModalCategoryUI(cat) {
     const cleanCat = categoryOptions.includes(cat) ? cat : 'Mod';
@@ -11390,10 +11516,10 @@ async function renderFlatCommentsInto(listEl, commentNodeKey, allComments, isArt
     const ownerUid = isArticleMode
         ? (dynamicArticlesList.find(a => 'article_' + String(a.id).replace(/[^a-zA-Z0-9_-]/g, '') === commentNodeKey) || {}).authorUid
         : (ownerItem && ownerItem.uid);
-    const collabUid = ownerItem && ownerItem.collab && ownerItem.collab.status === 'accepted' ? ownerItem.collab.uid : null;
+    const collabUids = collabList(ownerItem).map(c => c.uid);
     const roleTag = (uid) => {
         if (uid && uid === ownerUid) return `<span class="comment-role-tag owner">${currentLang === 'id' ? 'Pembuat' : 'Creator'}</span>`;
-        if (uid && uid === collabUid) return `<span class="comment-role-tag collab">${currentLang === 'id' ? 'Kolaborator' : 'Collaborator'}</span>`;
+        if (uid && collabUids.includes(uid)) return `<span class="comment-role-tag collab">${currentLang === 'id' ? 'Kolaborator' : 'Collaborator'}</span>`;
         return '';
     };
     const ownerAvatar = ownerUid ? (await resolveCommentAuthorProfile(ownerUid, 'C')).avatarUrl : '';
@@ -15507,13 +15633,25 @@ window.askRefreshSite = () => {
 // KOLABORASI ITEM
 import { orderByKey, startAt, limitToFirst } from "./db-client.js";
 
+const COLLAB_SLOTS = ['collab', 'collab2', 'collab3'];
+function collabList(item, status = 'accepted') {
+    if (!item) return [];
+    return COLLAB_SLOTS.map((slot) => ({ slot, ...(item[slot] || {}) })).filter((c) => c.uid && (!status || c.status === status));
+}
+function collabSig(item) {
+    return collabList(item, '').map((c) => c.uid + c.status).join(',');
+}
+
 function renderCollabChip(item) {
-    const c = item.collab;
-    if (!c || c.status !== 'accepted') return '';
-    if (!allProfilesMap[c.uid]) ensureCreatorProfileLoaded(c.uid);
-    const a = resolveCreatorInfo(item.uid, item.username), b = resolveCreatorInfo(c.uid, '');
-    const img = (src, extra) => `<img src="${src}" alt="" class="creator-chip-avatar" style="width:24px;height:24px;border-radius:50%;border:2px solid var(--bg-surface);${extra}">`;
-    return `<div class="creator-chip">${img(a.avatar, '')}${img(b.avatar, 'margin-left:-14px;')}<span class="creator-chip-name">${escapeHtml(a.name)} ${t('dan', 'and')} ${escapeHtml(b.name)}</span></div>`;
+    const list = collabList(item);
+    if (!list.length) return '';
+    list.forEach((c) => { if (!allProfilesMap[c.uid]) ensureCreatorProfileLoaded(c.uid); });
+    const people = [resolveCreatorInfo(item.uid, item.username), ...list.map((c) => resolveCreatorInfo(c.uid, ''))];
+    const imgs = people.map((p, i) => `<img src="${p.avatar}" alt="" class="creator-chip-avatar" style="width:24px;height:24px;border-radius:50%;border:2px solid var(--bg-surface);${i ? 'margin-left:-14px;' : ''}">`).join('');
+    const names = people.length > 2
+        ? `${escapeHtml(people[0].name)} +${people.length - 1}`
+        : `${escapeHtml(people[0].name)} ${t('dan', 'and')} ${escapeHtml(people[1].name)}`;
+    return `<div class="creator-chip">${imgs}<span class="creator-chip-name">${names}</span></div>`;
 }
 
 async function collabPerson(el, uid, text) {
@@ -15539,10 +15677,9 @@ const sayFail = () => window.showToast('Gagal menyimpan kolaborasi.', 'error');
 window.openCollabSheet = (itemId) => {
     const item = globalAllItems.find(i => String(i.id) === String(itemId));
     if (!item || !currentUser) return;
-    const c = item.collab;
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;';
-    box.innerHTML = '<div style="background:var(--bg-surface);color:var(--text-main);width:100%;max-width:480px;padding:16px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:10px;"><b>Kolaborator</b><div data-body style="display:flex;flex-direction:column;gap:8px;"></div><button type="button" class="btn btn-secondary" data-close>Tutup</button></div>';
+    box.innerHTML = '<div style="background:var(--bg-surface);color:var(--text-main);width:100%;max-width:480px;max-height:85vh;overflow-y:auto;padding:16px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:10px;"><b>Kolaborator</b><small style="color:var(--text-muted)">Maksimal 3 kolaborator. Kalau 2 orang atau lebih sudah menerima, tiap kolaborator dapat 1 poin badge.</small><div data-body style="display:flex;flex-direction:column;gap:8px;"></div><button type="button" class="btn btn-secondary" data-close>Tutup</button></div>';
     const body = box.querySelector('[data-body]');
     const close = () => box.remove();
     box.querySelector('[data-close]').onclick = close;
@@ -15551,19 +15688,22 @@ window.openCollabSheet = (itemId) => {
         el.type = 'button'; el.className = 'btn'; el.textContent = text; el.onclick = fn;
         return el;
     };
-    if (c && c.status !== 'declined') {
+    const team = collabList(item, '').filter((c) => c.status !== 'declined');
+    team.forEach((c) => {
         const name = resolveCreatorInfo(c.uid, 'pengguna').name;
         const row = document.createElement('div');
         body.append(row);
         collabPerson(row, c.uid, (c.status === 'pending' ? 'Menunggu persetujuan ' : 'Kolaborasi dengan ') + name);
         body.append(button(c.status === 'pending' ? 'Batalkan Undangan' : 'Keluarkan Kolaborator', () =>
-            update(ref(db), { [`items_public/${item.id}/collab`]: null, [`collabInvites/${c.uid}/${item.id}`]: null })
-                .then(() => { delete item.collab; close(); }).catch(sayFail)));
-    } else {
+            update(ref(db), { [`items_public/${item.id}/${c.slot}`]: null, [`collabInvites/${c.uid}/${item.id}`]: null })
+                .then(() => { delete item[c.slot]; close(); window.openCollabSheet(item.id); }).catch(sayFail)));
+    });
+    const free = COLLAB_SLOTS.find((slot) => !item[slot] || item[slot].status === 'declined');
+    if (free) {
         const input = document.createElement('input');
-        input.className = 'form-control'; input.placeholder = 'Cari username';
+        input.className = 'form-control'; input.placeholder = 'Cari username untuk diundang';
         const list = document.createElement('div');
-        list.style.cssText = 'display:flex;flex-direction:column;gap:8px;max-height:40vh;overflow-y:auto;';
+        list.style.cssText = 'display:flex;flex-direction:column;gap:8px;max-height:36vh;overflow-y:auto;';
         let timer;
         input.oninput = () => {
             clearTimeout(timer);
@@ -15575,14 +15715,16 @@ window.openCollabSheet = (itemId) => {
                     const snap = await withTimeout(get(query(ref(db, 'usernames'), orderByKey(), startAt(q), endAt(q + '\uf8ff'), limitToFirst(6))), 8000);
                     snap.forEach(s => {
                         const uid = s.val(), uname = s.key.replace(/__dot__/g, '.');
-                        if (uid === currentUser.uid) return;
+                        if (uid === currentUser.uid || team.some((c) => c.uid === uid)) return;
                         const choice = button(uname, () => {
                             const at = Date.now();
-                            if (c?.status === 'declined' && c.uid === uid && at - (Number(c.respondedAt) || 0) < 86400000) return window.showToast('Tunggu 24 jam sebelum mengundang pengguna ini lagi.', 'info');
+                            const old = collabList(item, 'declined').find((c) => c.uid === uid);
+                            if (old && at - (Number(old.respondedAt) || 0) < 86400000) return window.showToast('Tunggu 24 jam sebelum mengundang pengguna ini lagi.', 'info');
+                            const slot = old ? old.slot : free;
                             update(ref(db), {
-                                [`items_public/${item.id}/collab`]: { uid, status: 'pending', invitedAt: at },
+                                [`items_public/${item.id}/${slot}`]: { uid, status: 'pending', invitedAt: at },
                                 [`collabInvites/${uid}/${item.id}`]: { ownerUid: currentUser.uid, title: String(item.title || '').slice(0, 200), status: 'pending', at }
-                            }).then(() => { item.collab = { uid, status: 'pending', invitedAt: at }; close(); window.showToast('Undangan dikirim.', 'info'); }).catch(sayFail);
+                            }).then(() => { item[slot] = { uid, status: 'pending', invitedAt: at }; close(); window.showToast('Undangan dikirim.', 'info'); }).catch(sayFail);
                         });
                         list.append(choice);
                         collabPerson(choice, uid, uname);
@@ -15622,13 +15764,21 @@ onAuthStateChanged(getAuth(), (user) => {
             const act = (text, status) => {
                 const el = document.createElement('button');
                 el.type = 'button'; el.className = 'btn btn-secondary'; el.textContent = text; el.style.marginTop = '8px';
-                el.onclick = () => {
+                el.onclick = async () => {
                     if (!status && el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'Ketuk lagi untuk keluar'; return; }
-                    const patch = status
-                        ? { [`items_public/${id}/collab/status`]: status, [`items_public/${id}/collab/respondedAt`]: Date.now(), [`collabInvites/${user.uid}/${id}/status`]: status }
-                        : { [`items_public/${id}/collab`]: null, [`collabInvites/${user.uid}/${id}`]: null };
                     el.disabled = true;
-                    update(ref(db), patch).catch(() => { el.disabled = false; sayFail(); });
+                    try {
+                        let slot = '';
+                        for (const key of COLLAB_SLOTS) {
+                            const snap = await get(ref(db, `items_public/${id}/${key}`));
+                            if (snap.exists() && snap.val().uid === user.uid) { slot = key; break; }
+                        }
+                        if (!slot) throw new Error('slot');
+                        const patch = status
+                            ? { [`items_public/${id}/${slot}/status`]: status, [`items_public/${id}/${slot}/respondedAt`]: Date.now(), [`collabInvites/${user.uid}/${id}/status`]: status }
+                            : { [`items_public/${id}/${slot}`]: null, [`collabInvites/${user.uid}/${id}`]: null };
+                        await update(ref(db), patch);
+                    } catch { el.disabled = false; sayFail(); }
                 };
                 card.append(el);
             };

@@ -93,12 +93,12 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
-  <link rel="modulepreload" href="app.js?v=69">
+  <link rel="modulepreload" href="app.js?v=70">
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="style.css?v=39">
-  <link rel="stylesheet" href="features.css?v=69">
+  <link rel="stylesheet" href="features.css?v=70">
   <style>.has-auth-snap #btn-login-header{display:none!important;}</style>
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
@@ -975,6 +975,16 @@
               <textarea id="art-upload-desc" rows="5" class="input-field text-selectable" placeholder="Tulis isi lengkap artikel atau berita di sini..."></textarea>
               <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Sumber <span style="font-weight:normal; color:var(--text-muted);">(Opsional)</span></label>
               <input type="text" id="art-upload-source" class="input-field text-selectable" placeholder="Contoh: https://... atau nama sumber">
+              <label class="apk-toggle"><input type="checkbox" id="art-is-apk" onchange="document.getElementById('art-apk-fields').classList.toggle('hidden', !this.checked)"> Ini rilis aplikasi (APK)</label>
+              <div id="art-apk-fields" class="hidden">
+                <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Versi*</label>
+                <input type="text" id="art-apk-version" class="input-field text-selectable" placeholder="3.4.6" maxlength="20">
+                <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">versionCode*</label>
+                <input type="number" id="art-apk-code" class="input-field text-selectable" placeholder="346" min="1">
+                <label class="form-label" style="display:block; font-size:12px; margin-bottom:6px;">Link APK langsung*</label>
+                <input type="url" id="art-apk-url" class="input-field text-selectable" placeholder="https://files.catbox.moe/abc123.apk">
+                <label class="apk-toggle"><input type="checkbox" id="art-apk-force"> Wajib update (versi lama dikunci)</label>
+              </div>
               <button type="button" id="btn-submit-admin-article" class="btn btn-primary" onclick="window.submitAdminArticle()">Publikasikan Artikel</button>
             </div>
 
@@ -1597,6 +1607,10 @@
 
     <!-- SECTION 2: BANTUAN & KOMUNITAS (IKON SVG RESMI) -->
     <ul class="sidebar-section">
+      <li class="web-only" onclick="window.closeAllDrawers(); window.openApkRelease()">
+        <svg class="sidebar-brand-icon" viewBox="0 0 24 24" fill="none" stroke="#ff8c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M12 7v8M9 12l3 3 3-3"/></svg>
+        <span>Download Aplikasi</span>
+      </li>
       <li onclick="window.openFeedbackForm()">
         <!-- IKON BUG REPORT VEKTOR ASLI -->
         <svg class="sidebar-brand-icon" viewBox="0 0 24 24" fill="none" stroke="#ff8c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2169,7 +2183,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=69"></script>
+  <script type="module" src="app.js?v=70"></script>
   <script>
     setTimeout(function () {
       var sp = document.getElementById('screen-splash');
@@ -2187,8 +2201,8 @@
       if (sp) { sp.classList.add('splash-fade-out', 'hidden'); }
     };
   </script>
-  <script type="module" src="chat.js?v=69"></script>
-  <script type="module" src="i18n-en.js?v=69"></script>
-  <script type="module" src="search.js?v=69"></script>
+  <script type="module" src="chat.js?v=70"></script>
+  <script type="module" src="i18n-en.js?v=70"></script>
+  <script type="module" src="search.js?v=70"></script>
 </body>
 </html>
