@@ -93,12 +93,12 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
-  <link rel="modulepreload" href="app.js?v=71">
+  <link rel="modulepreload" href="app.js?v=73">
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="style.css?v=39">
-  <link rel="stylesheet" href="features.css?v=71">
+  <link rel="stylesheet" href="features.css?v=73">
   <style>.has-auth-snap #btn-login-header{display:none!important;}</style>
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
@@ -425,6 +425,7 @@
           </div>
           <button type="button" id="btn-badge-quick-claim" class="btn btn-primary badge-quick-claim-btn hidden">Klaim</button>
         </div>
+        <button type="button" class="badge-map-btn" onclick="window.openBadgeMap()">Lihat peta keuntungan</button>
 
         <div id="profile-badge-expanded" class="badge-expanded-list" aria-hidden="true">
           <div id="profile-badge-expanded-inner" class="badge-expanded-inner"></div>
@@ -1925,12 +1926,13 @@
 
     <!-- DIALOG EDIT LINK OLEH PEMILIK ITEM (TANPA HAPUS & UPLOAD ULANG) -->
     <div id="dialog-owner-edit-link" class="dialog-box" style="max-width: 430px;">
-      <h3 class="text-primary font-bold" style="margin-bottom: 6px;">Perbarui Link Item</h3>
+      <h3 class="text-primary font-bold" style="margin-bottom: 6px;">Edit Item</h3>
       <p id="owner-edit-item-title" style="font-size:12px; color:var(--text-muted); margin-bottom:12px; font-weight:600;"></p>
       <input type="hidden" id="owner-edit-item-id">
       <input type="hidden" id="owner-edit-item-status">
 
       <input type="hidden" id="owner-edit-orig-stored-url" value="">
+      <div id="owner-edit-file-group">
       <div id="owner-edit-stored-summary" class="media-attachment-summary hidden" style="margin-bottom:10px; padding:7px 9px;">
         <div class="media-attach-icon"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
         <div id="owner-edit-stored-summary-text" class="media-attach-info">File tersimpan langsung di database</div>
@@ -1957,15 +1959,20 @@
         </div>
       </div>
 
-      <label class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">URL Gambar Preview (Opsional):</label>
-      <input type="url" id="owner-edit-img-url" class="input-field text-selectable" placeholder="https://..." style="padding:10px; font-size:12px; margin-bottom:8px;">
+      </div>
+
+      <label id="owner-edit-img-label" class="form-label" style="text-align:left; font-size:11px; display:block; margin-bottom:4px;">Gambar Preview:</label>
+      <img id="owner-edit-img-preview" class="hidden" alt="" style="width:100%; max-height:150px; object-fit:contain; border-radius:10px; margin-bottom:8px;">
+      <button type="button" id="btn-owner-pick-img" class="btn btn-secondary" style="padding:10px; font-size:12px; margin-bottom:8px;" onclick="document.getElementById('owner-edit-img-file').click()">Ganti Gambar dari HP</button>
+      <input type="file" id="owner-edit-img-file" class="hidden" accept="image/jpeg,image/png,image/webp" onchange="window.pickOwnerPreview(this)">
+      <input type="url" id="owner-edit-img-url" class="input-field text-selectable" placeholder="atau tempel URL gambar https://..." style="padding:10px; font-size:12px; margin-bottom:8px;" oninput="window.onOwnerImgUrl(this.value)">
 
       <p style="font-size:11px; color:var(--text-muted); text-align:left; margin-bottom:14px; line-height:1.4;">
         Gunakan hosting permanen seperti MediaFire, Google Drive, Catbox permanen (files.catbox.moe), atau GitHub. Link hosting sementara (tmpfiles, litterbox, gofile, dll) akan ditolak otomatis.
       </p>
       <div class="flex" style="gap:10px;">
         <button type="button" class="btn btn-secondary" style="flex:1; padding:10px;" onclick="window.closeDialog('dialog-owner-edit-link')" data-i18n="cancel">Batal</button>
-        <button type="button" id="btn-save-owner-link" class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveOwnerLinkEdit()">Simpan Link</button>
+        <button type="button" id="btn-save-owner-link" class="btn btn-primary" style="flex:1; padding:10px;" onclick="window.saveOwnerLinkEdit()">Simpan</button>
       </div>
     </div>
 
@@ -2183,7 +2190,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=71"></script>
+  <script type="module" src="app.js?v=73"></script>
   <script>
     setTimeout(function () {
       var sp = document.getElementById('screen-splash');
@@ -2201,8 +2208,8 @@
       if (sp) { sp.classList.add('splash-fade-out', 'hidden'); }
     };
   </script>
-  <script type="module" src="chat.js?v=71"></script>
-  <script type="module" src="i18n-en.js?v=71"></script>
-  <script type="module" src="search.js?v=71"></script>
+  <script type="module" src="chat.js?v=73"></script>
+  <script type="module" src="i18n-en.js?v=73"></script>
+  <script type="module" src="search.js?v=73"></script>
 </body>
 </html>

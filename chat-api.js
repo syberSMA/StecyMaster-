@@ -1,5 +1,5 @@
 // Chat teman (teks saja), terakhir aktif, dan notifikasi push.
-import { verifyToken } from './db-api.js';
+import { verifyToken, spamGuard, MUTE_TABLES } from './db-api.js';
 
 const HOUR = 3600000;
 const TTL_CHOICES = [1, 24, 72, 168];
@@ -15,12 +15,16 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS chat_typing (room TEXT, uid TEXT, at INTEGER, PRIMARY KEY (room, uid))',
   'CREATE TABLE IF NOT EXISTS chat_gread (uid TEXT PRIMARY KEY, last_id INTEGER, at INTEGER)',
   'CREATE TABLE IF NOT EXISTS chat_react (room TEXT, msg_id INTEGER, msg_at INTEGER, uid TEXT, emoji TEXT, PRIMARY KEY (room, msg_id, uid))',
-  'CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, uid TEXT, p256dh TEXT, auth TEXT)'
+  'CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, uid TEXT, p256dh TEXT, auth TEXT)',
+  ...MUTE_TABLES
 ];
 let ready = false;
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const bad = (error, status = 400) => reply({ error }, status);
 const pair = (x, y) => (x < y ? [x, y] : [y, x]);
+// Tingkat badge menentukan panjang pesan: keuntungan ini ditegakkan di server
+const tierOf = (p) => (p?.badges?.tier3 === true ? 3 : p?.badges?.tier2 === true ? 2 : p?.badges?.tier1 === true ? 1 : 0);
+const CHAT_LIMIT = [500, 1000, 1500, 2000];
 
 // ---------- Web Push (VAPID + RFC 8291) ----------
 const enc = new TextEncoder();
@@ -108,7 +112,11 @@ export async function handleChat(request, env, ctx) {
       const row = await db('SELECT data FROM profiles WHERE id=?', uid).first();
       if (!row) return null;
       const p = JSON.parse(row.data);
-      return { uid, username: p.username || 'User', avatar: p.avatar || '' };
+      return { uid, username: p.username || 'User', avatar: p.avatar || '', tier: tierOf(p) };
+    };
+    const chatLimit = async () => {
+      const boss = (await db("SELECT data FROM records WHERE node='admins' AND id=?", me).first())?.data === 'true';
+      return CHAT_LIMIT[boss ? 3 : (await profile(me))?.tier || 0];
     };
     // Kalau waktunya habis, seluruh isi chat pasangan ini dihapus
     const expire = async (f) => {
@@ -226,7 +234,7 @@ export async function handleChat(request, env, ctx) {
         for (const uid of new Set(messages.map((m) => m.sender))) {
           const who = await profile(uid);
           const boss = (await db("SELECT data FROM records WHERE node='admins' AND id=?", uid).first())?.data === 'true';
-          people[uid] = { username: who?.username || 'User', avatar: who?.avatar || '', admin: boss };
+          people[uid] = { username: who?.username || 'User', avatar: who?.avatar || '', admin: boss, tier: who?.tier || 0 };
         }
         // daftar id yang masih ada, supaya pesan yang dihapus admin ikut hilang
         const ids = (await all('SELECT id FROM chat_group ORDER BY id DESC LIMIT 100')).map((r) => r.id);
@@ -235,7 +243,7 @@ export async function handleChat(request, env, ctx) {
         const read = (await db('SELECT MAX(last_id) AS n FROM chat_gread WHERE uid!=?', me).first())?.n || 0;
         open = { uid: 'group', peerRead: read, reacts: await reactsIn('group', 'chat_group'), typing: await typingIn('group'), messages, people, ids, ttl: g.ttl, resetAt: g.resetAt };
       }
-      return reply({ me, now, friends, followback, group, open });
+      return reply({ me, now, max: await chatLimit(), friends, followback, group, open });
     }
 
     if (op === 'search') {
@@ -285,8 +293,9 @@ export async function handleChat(request, env, ctx) {
       const g = await groupState();
       const admin = await isAdmin();
       if (g.mode === 'admin' && !admin) return bad('ADMIN_ONLY', 403);
-      const text = String(input.text || '').trim().slice(0, 300);
+      const text = String(input.text || '').trim().slice(0, await chatLimit());
       if (!text) return bad('EMPTY');
+      if (!admin) { const until = await spamGuard(env, me, text); if (until) return bad(`MUTED:${until}`, 429); }
       const recent = await db('SELECT COUNT(*) AS n, MAX(at) AS last FROM chat_group WHERE sender=? AND at>?', me, now - 60000).first();
       if (!admin && (recent.n >= 10 || now - (recent.last || 0) < 3000)) return bad('SLOW_DOWN', 429);
       const batch = [
@@ -301,7 +310,7 @@ export async function handleChat(request, env, ctx) {
     if (op === 'gset' || op === 'gclear') {
       if (!(await isAdmin())) return bad('ADMIN_ONLY', 403);
       const g = await groupState();
-      if (op === 'gclear') await env.DB.batch([db('DELETE FROM chat_group'), saveGroup({ ...g, resetAt: 0 })]);
+      if (op === 'gclear') await env.DB.batch([db('DELETE FROM chat_group'), saveGroup({ ...g, resetAt: 0 }), db('DELETE FROM chat_mute'), db('DELETE FROM chat_hits')]);
       if (op === 'gset') {
         if (input.mode !== undefined) { if (!['all', 'admin'].includes(input.mode)) return bad('MODE'); g.mode = input.mode; }
         if (input.hours !== undefined) {
@@ -341,8 +350,9 @@ export async function handleChat(request, env, ctx) {
       return reply({ at: m.at, got: m.got_at || m.seen_at || 0, seen: m.seen_at || 0 });
     }
     if (op === 'send') {
-      const text = String(input.text || '').trim().slice(0, 500);
+      const text = String(input.text || '').trim().slice(0, await chatLimit());
       if (!text) return bad('EMPTY');
+      if (!(await isAdmin())) { const until = await spamGuard(env, me, text); if (until) return bad(`MUTED:${until}`, 429); }
       const recent = await db('SELECT COUNT(*) AS n FROM chat_msgs WHERE a=? AND b=? AND sender=? AND at>?', a, b, me, now - 60000).first();
       if (recent.n >= 25) return bad('SLOW_DOWN', 429);
       await env.DB.batch([
@@ -355,7 +365,7 @@ export async function handleChat(request, env, ctx) {
       ]);
       await stopTyping(`${a}|${b}`);
       const who = await profile(me);
-      ctx.waitUntil(push(env, other, { title: who?.username || 'StecyMaster', body: /^\[stiker:\d\]$/.test(text) ? 'Stiker' : text.slice(0, 120), uid: me }));
+      ctx.waitUntil(push(env, other, { title: who?.username || 'StecyMaster', body: /^\[stiker:\d{1,3}\]$/.test(text) ? 'Stiker' : text.slice(0, 120), uid: me }));
       return reply({ ok: true });
     }
     return bad('NOT_FOUND', 404);

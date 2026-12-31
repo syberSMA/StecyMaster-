@@ -21,7 +21,7 @@ async function api(op, body = {}) {
   if (!res.ok) throw new Error(json.error || 'NET');
   return json;
 }
-const errorText = (e) => ({
+const errorText = (e) => /^MUTED:/.test(e.message) ? t(`Kamu dijeda karena spam. Bisa chat lagi dalam ${left(Number(e.message.slice(6)))}.`, `Muted for spamming. You can chat again in ${left(Number(e.message.slice(6)))}.`) : ({
   SLOW_DOWN: t('Terlalu cepat, tunggu sebentar.', 'Too fast, wait a moment.'),
   NOT_FRIEND: t('Kalian harus saling follow dulu.', 'You need to follow each other first.'),
   ADMIN_ONLY: t('Hanya admin yang bisa mengirim di grup.', 'Only admins can send in this group.'),
@@ -137,8 +137,12 @@ const hidden = () => { try { return new Set(JSON.parse(localStorage.getItem('sc_
 const hide = (key) => { try { localStorage.setItem('sc_hidden', JSON.stringify([...hidden(), key].slice(-500))); } catch {} };
 let replyTo = null, replyBar = null;
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-const STICKERS = { '[stiker:1]': '/stiker-1.webp', '[stiker:2]': '/stiker-2.webp' };
-const pretty = (text) => (STICKERS[text] || /^\[stiker:\d\]$/.test(text) ? t('Stiker', 'Sticker') : text);
+// Tambah stiker baru: taruh stiker-N.webp di root web lalu naikkan angka ini
+const STICKERS = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`[stiker:${i + 1}]`, `/stiker-${i + 1}.webp`]));
+const recentStickers = () => { try { return JSON.parse(localStorage.getItem('sc_recent_stickers') || '[]').filter((k) => STICKERS[k]); } catch { return []; } };
+const useSticker = (token) => { try { localStorage.setItem('sc_recent_stickers', JSON.stringify([token, ...recentStickers().filter((k) => k !== token)].slice(0, 8))); } catch {} };
+const TIER_NAMES = ['', 'Perak', 'Emas', 'Diamond'];
+const pretty = (text) => (STICKERS[text] || /^\[stiker:\d{1,3}\]$/.test(text) ? t('Stiker', 'Sticker') : text);
 const canSend = () => peer !== 'group' || Boolean(data.group?.admin) || data.group?.mode === 'all';
 const startReply = (m, name) => { replyTo = { id: m.id, name, text: pretty(m.text).slice(0, 90) }; showReply(); input?.focus(); };
 const react = (m, emoji) => run('react', { uid: peer, id: m.id, emoji });
@@ -374,22 +378,34 @@ function composer(op, max) {
   replyBar = el('div', 'sc-reply');
   const tray = el('div', 'sc-stickers');
   tray.hidden = true;
-  tray.append(...Object.entries(STICKERS).map(([token, src]) => {
+  const tabs = el('div', 'sc-sticker-tabs'), grid = el('div', 'sc-sticker-grid');
+  const tile = ([token, src]) => {
     const b = btn('', null, async () => {
       if (tray.dataset.busy) return;
       tray.dataset.busy = '1';
       tray.hidden = true;
+      useSticker(token);
       const quoted = replyTo;
       replyTo = null; showReply();
       try { await api(op, { uid: peer, text: token, reply: quoted?.id }); note = ''; await sync(); }
       catch (e) { replyTo = quoted; showReply(); note = errorText(e); render(); }
       delete tray.dataset.busy;
     });
-    const img = el('img'); img.src = src; img.alt = t('Stiker', 'Sticker');
+    const img = el('img'); img.src = src; img.alt = t('Stiker', 'Sticker'); img.loading = 'lazy';
     b.append(img);
     return b;
-  }));
-  const stick = iconBtn('sc-stick', 'sticker', t('Stiker', 'Stickers'), () => { tray.hidden = !tray.hidden; });
+  };
+  let tab = recentStickers().length ? 'recent' : 'all';
+  const fill = () => {
+    const list = tab === 'recent' ? recentStickers().map((k) => [k, STICKERS[k]]) : Object.entries(STICKERS);
+    grid.replaceChildren(...(list.length ? list.map(tile) : [el('p', null, t('Belum ada stiker yang dipakai.', 'No stickers used yet.'))]));
+    tabs.replaceChildren(...[['recent', t('Terakhir', 'Recent')], ['all', t(`Semua (${Object.keys(STICKERS).length})`, `All (${Object.keys(STICKERS).length})`)]]
+      .map(([key, label]) => btn(tab === key ? 'on' : '', label, () => { tab = key; fill(); })));
+    grid.scrollTop = 0;
+  };
+  fill();
+  tray.append(tabs, grid);
+  const stick = iconBtn('sc-stick', 'sticker', t('Stiker', 'Stickers'), () => { tray.hidden = !tray.hidden; if (!tray.hidden) fill(); });
   foot.replaceChildren(typingBox, replyBar, tray, stick, field, send);
   foot.hidden = false;
   showReply();
@@ -452,6 +468,7 @@ function fillThread() {
   timerText.textContent = note || (info?.resetAt ? t(`Semua chat direset dalam ${left(info.resetAt)}`, `All messages reset in ${left(info.resetAt)}`) : t('Belum ada pesan. Hitung mundur mulai dari pesan pertama.', 'No messages yet. The countdown starts with the first one.'));
   const read = info?.peerRead || 0;
   if (ttlChip && info?.ttl) ttlChip.set(info.ttl);
+  if (input) input.maxLength = data.max || 500;
   if (modeChip && data.group) modeChip.set(data.group.mode);
   showTyping();
   const delivered = info?.peerDelivered || 0;
@@ -495,6 +512,7 @@ function fillThread() {
     if (group && !mine) {
       const label = el('b', 'sc-who', who.username);
       if (who.admin) label.append(el('em', null, 'Admin'));
+      else if (who.tier) { label.append(el('em', 'sc-tier', TIER_NAMES[who.tier])); label.classList.add('tier' + who.tier); bubble.classList.add('tier' + who.tier); }
       label.onclick = (e) => { e.stopPropagation(); profileOf(m.sender)(); };
       bubble.append(label);
     }

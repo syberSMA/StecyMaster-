@@ -1230,7 +1230,7 @@ window.postArticleComment = async () => {
     if (newRef && newRef.key) setTimeout(() => window.scrollToAndHighlightComment(newRef.key), 250);
   } catch (e) {
     if (!inputEl.value) inputEl.value = txt;
-    window.showModalAlert('Gagal mengirim komentar artikel.');
+    window.showModalAlert(muteMessage(e) || 'Gagal mengirim komentar artikel.');
   } finally {
     lockCommentSend(false);
   }
@@ -3395,6 +3395,44 @@ function getUserActivePerks(pData, uid = '') {
     };
 }
 
+// Peta semua tingkat: syarat, keuntungan, dan posisi pengguna sekarang
+window.openBadgeMap = () => {
+    if (!currentUser) return;
+    const { approvedCount, owned, tiers } = getTierClaimState(allProfilesMap[currentUser.uid] || {});
+    const current = owned.tier3 ? 3 : owned.tier2 ? 2 : owned.tier1 ? 1 : 0;
+    const base = [
+        `Komentar sampai ${badgePerksConfig.baseCommentLimit || 160} karakter`,
+        `Ganti username ${badgePerksConfig.baseUsernameChangesPerMonth || 1}x per 30 hari`,
+        `Upload sampai ${badgePerksConfig.baseDailyUploadLimit || 5} item per hari`,
+        'Pesan chat sampai 500 karakter'
+    ];
+    const rows = [{ n: 0, title: 'Anggota', req: 'Semua pengguna', body: base.map((text) => `<li>${escapeHtml(text)}</li>`).join('') }]
+        .concat(tiers.map((tier, i) => {
+            const meta = getBadgeMeta(tier.id);
+            const list = buildTierPerksListHTML(tier.id, !!owned[tier.id]).replace(/<div class="badge-perks-title">.*?<\/div>/, '');
+            const left = Math.max(0, tier.req - approvedCount);
+            return { n: i + 1, title: meta.name, req: `${meta.req}${owned[tier.id] ? '' : left ? ` \u2022 kurang ${left}` : ' \u2022 siap diklaim'}`, body: list, id: tier.id };
+        }));
+    const box = document.createElement('div');
+    box.className = 'reason-overlay';
+    box.innerHTML = `<div class="reason-card badge-map">
+        <b>Peta Badge Kreator</b>
+        <small>Poin kamu: ${approvedCount} (upload disetujui, termasuk item collab).${Date.now() > BADGE_EVENT_END ? ' Event klaim sudah berakhir.' : ` Klaim badge dibuka sampai ${escapeHtml(formatShortDateOnly(BADGE_EVENT_END))}.`}</small>
+        ${rows.map((row) => `<section class="map-row${row.n === current ? ' now' : ''}${row.n <= current ? ' done' : ''}" ${row.id ? `data-tier="${row.id}"` : ''}>
+            <div class="map-head"><i>${row.n}</i><div><b>${escapeHtml(row.title)}</b><small>${escapeHtml(row.req)}</small></div>${row.n === current ? '<em>Kamu di sini</em>' : ''}</div>
+            ${row.n ? `<div class="map-perks">${row.body}</div>` : `<ul>${row.body}</ul>`}
+        </section>`).join('')}
+        <button type="button" class="btn btn-secondary" data-no>Tutup</button>
+    </div>`;
+    box.querySelector('[data-no]').onclick = () => box.remove();
+    box.onclick = (e) => { if (e.target === box) box.remove(); };
+    box.querySelectorAll('[data-tier] .map-head').forEach((head) => {
+        head.style.cursor = 'pointer';
+        head.onclick = () => { box.remove(); window.openBadgeDetailSheet(head.parentElement.dataset.tier); };
+    });
+    document.body.append(box);
+};
+
 function getActiveCommentMaxLen() {
     if (!currentUser) return badgePerksConfig.baseCommentLimit || 160;
     const pData = allProfilesMap[currentUser.uid] || {};
@@ -3424,22 +3462,28 @@ function buildTierPerksListHTML(tierId, isUnlocked) {
     const lockSvg = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
 
     const t1List = [
-        `Batas karakter komentar naik menjadi ${c1} karakter (ditegakkan RTDB)`,
-        `Ganti username hingga ${u1}x per 30 hari (ditegakkan RTDB)`,
-        'Bingkai avatar perunggu-perak di profil'
+        `Batas karakter komentar naik menjadi ${c1} karakter`,
+        `Ganti username hingga ${u1}x per 30 hari`,
+        'Bingkai avatar perunggu-perak di profil',
+        'Tanda Perak dan nama berwarna di grup chat',
+        'Pesan chat sampai 1000 karakter (biasanya 500)'
     ];
     const t2List = [
         'Semua keuntungan Tingkat 1',
-        'Antrean Prioritas: tampil paling atas di review admin (ditegakkan RTDB)',
-        `Batas upload harian naik hingga ${up2} item/hari (ditegakkan RTDB)`,
-        `Sematkan ${p2} item sebagai Unggulan di profil (ditegakkan RTDB)`,
-        'Bingkai avatar perunggu-emas di profil'
+        'Antrean Prioritas: tampil paling atas di review admin',
+        `Batas upload harian naik hingga ${up2} item/hari`,
+        `Sematkan ${p2} item sebagai Unggulan di profil`,
+        'Bingkai avatar perunggu-emas di profil',
+        'Tanda Emas dan garis emas di pesan grup',
+        'Pesan chat sampai 1500 karakter'
     ];
     const t3List = [
         'Semua keuntungan Tingkat 1 & 2',
-        'Terbit Otomatis: item langsung tayang tanpa menunggu antrean (ditegakkan RTDB)',
-        `Sematkan hingga ${p3} item Unggulan di profil (ditegakkan RTDB)`,
-        'Bingkai avatar bersayap diamond & kilau halus nama di profil'
+        'Terbit Otomatis: item langsung tayang tanpa menunggu antrean',
+        `Sematkan hingga ${p3} item Unggulan di profil`,
+        'Bingkai avatar bersayap diamond & kilau halus nama di profil',
+        'Tanda Diamond di pesan grup',
+        'Pesan chat sampai 2000 karakter'
     ];
     const items = tierId === 'tier3' ? t3List : (tierId === 'tier2' ? t2List : t1List);
     const cls = isUnlocked ? '' : ' is-locked';
@@ -6452,7 +6496,7 @@ window.loadMyContent = () => {
                 ? `<span class="link-status-badge dead">${t('Link bermasalah', 'Broken link')}</span>`
                 : (isStored ? `<span class="link-status-badge stored">${t('File tersimpan langsung', 'Directly stored file')}</span>` : '');
             const editLinkBtn = !isSrv
-                ? `<button type="button" class="btn btn-secondary" style="width:auto; min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="event.stopPropagation(); window.openOwnerEditLink('${item.id}', '${item.status}')">${isStored ? t('Edit File', 'Edit File') : t('Edit Link', 'Edit Link')}</button>${item.status === 'Approved' ? `<button type="button" class="btn btn-secondary" style="width:auto;min-height:30px;padding:4px 9px;font-size:11px;" onclick="event.stopPropagation(); window.openCollabSheet('${item.id}')">Kolaborator</button>` : ''}`
+                ? `<button type="button" class="btn btn-secondary" style="width:auto; min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="event.stopPropagation(); window.openOwnerEditLink('${item.id}', '${item.status}')">${t('Edit', 'Edit')}</button>${item.status === 'Approved' ? `<button type="button" class="btn btn-secondary" style="width:auto;min-height:30px;padding:4px 9px;font-size:11px;" onclick="event.stopPropagation(); window.openCollabSheet('${item.id}')">Kolaborator</button>` : ''}`
                 : '';
             const myPerks = getUserActivePerks(allProfilesMap[currentUser.uid] || {}, currentUser.uid);
             const rawPins = allProfilesMap[currentUser.uid]?.pinnedItems;
@@ -8464,7 +8508,7 @@ window.openDetail = async (itemId) => {
     // Kartu Kreator (komponen bersama CreatorCard)
     const creatorSlot = document.getElementById('detail-creator-card-slot');
     if (creatorSlot) {
-        creatorSlot.innerHTML = renderCreatorCard(item.uid, item.username, item.createdAt) + (collabList(item).length ? '<p style="margin:8px 0 4px;font-size:12px;color:var(--text-muted);">Kolaborator</p>' + collabList(item).map(c => renderCreatorCard(c.uid, '', null)).join('') : '');
+        creatorSlot.innerHTML = renderCreatorCard(item.uid, item.username, item.createdAt) + (collabList(item).length ? '<p style="margin:8px 0 4px;font-size:12px;color:var(--text-muted);">' + t('Kolaborator', 'Collaborators') + '</p>' + collabList(item).map(c => renderCreatorCard(c.uid, '', null)).join('') : '');
     }
 
     const catEl = document.getElementById('detail-category');
@@ -8539,7 +8583,7 @@ window.openDetail = async (itemId) => {
 
         const ownerBtnStyle = isTempExpired ? 'btn-primary' : 'btn-secondary';
         const ownerEditSelfBtn = (currentUser && item.uid && item.uid === currentUser.uid)
-            ? `<button type="button" class="btn ${ownerBtnStyle}" style="width:auto; padding:6px 12px; font-size:11.5px; margin-right:auto;" onclick="window.openOwnerEditLink('${item.id}', 'Approved')">${isStored ? t('Perbarui File', 'Edit File Info') : t('Perbarui Link', 'Update Link')}</button>`
+            ? `<button type="button" class="btn ${ownerBtnStyle}" style="width:auto; padding:6px 12px; font-size:11.5px; margin-right:auto;" onclick="window.openOwnerEditLink('${item.id}', 'Approved')">${t('Edit Item', 'Edit Item')}</button>`
             : '';
 
         const reportLinkBtn = !isStored
@@ -8731,7 +8775,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
 
   const dlCountVal = Math.max(0, Math.floor(Number(item.downloadCount) || 0));
   const dlCountPillHTML = `<span class="dl-count-pill" data-dl-count-item-id="${item.id}"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>${formatCompactCount(dlCountVal)}</span></span>`;
-  const autoPubTag = item.autoPublished ? `<span class="badge-autopub">Terbit otomatis</span>` : '';
+  const autoPubTag = item.autoPublished ? `<span class="badge-autopub">${t('Terbit otomatis', 'Auto-published')}</span>` : '';
   const creatorChipHtml = renderCollabChip(item) || renderCreatorChip(item.uid, item.username);
 
   if (isSemua) {
@@ -11724,11 +11768,20 @@ window.postComment = async () => {
         setTimeout(() => window.scrollToAndHighlightComment(refC.key), 250);
     } catch (e) {
         if (!tEl.value) tEl.value = txt;
-        window.showModalAlert((currentLang === 'id' ? 'Gagal mengirim komentar: ' : 'Failed posting comment: ') + (e && e.message ? e.message : ''));
+        window.showModalAlert(muteMessage(e) || (currentLang === 'id' ? 'Gagal mengirim komentar: ' : 'Failed posting comment: ') + (e && e.message ? e.message : ''));
     } finally {
         lockCommentSend(false);
     }
 };
+
+// Pesan jeda spam dari server (MUTED:<waktu selesai>)
+function muteMessage(e) {
+    const until = Number((/MUTED:(\d+)/.exec(e?.message || '') || [])[1]);
+    if (!until) return '';
+    const m = Math.max(1, Math.ceil((until - Date.now()) / 60000));
+    const span = m >= 60 ? `${Math.floor(m / 60)} ${t('jam', 'h')} ${m % 60} ${t('menit', 'min')}` : `${m} ${t('menit', 'min')}`;
+    return t(`Kamu dijeda karena spam. Bisa berkomentar lagi dalam ${span}.`, `Muted for spamming. You can comment again in ${span}.`);
+}
 
 window.toggleCommentLove = async (node, commentId) => {
     if (!currentUser) {
@@ -13099,7 +13152,21 @@ window.openOwnerEditLink = async (itemId, status = 'Approved') => {
     }
     if (fileEl) fileEl.value = (isStored || safeIsTempHostUrl(item.url_file)) ? '' : (item.url_file || '');
     const imgEl = document.getElementById('owner-edit-img-url');
-    if (imgEl) imgEl.value = (isHttpLink(item.url_img) && !safeIsTempHostUrl(item.url_img)) ? item.url_img : '';
+    const isSrvItem = item.category === 'Server';
+    ownerPickedImg = '';
+    if (imgEl) {
+        imgEl.value = '';
+        imgEl.dataset.current = item.url_img || '';
+        imgEl.dataset.server = isSrvItem ? '1' : '';
+    }
+    showOwnerPreview(item.url_img || '');
+    document.getElementById('owner-edit-img-label').textContent = isSrvItem ? t('Banner Server:', 'Server Banner:') : t('Gambar Preview:', 'Preview Image:');
+    document.getElementById('owner-edit-img-file').accept = isSrvItem ? 'image/*,video/mp4,video/webm' : 'image/jpeg,image/png,image/webp';
+    document.getElementById('owner-edit-file-group').classList.toggle('hidden', isSrvItem);
+    if (fileEl) {
+        fileEl.dataset.current = fileEl.value;
+        fileEl.dataset.broken = item.linkStatus && item.linkStatus !== 'active' ? '1' : '';
+    }
     const oInfo = resolveItemDownloadInfo(item, item.url_file);
     const oFn = document.getElementById('owner-edit-file-name');
     const oEv = document.getElementById('owner-edit-file-ext-value');
@@ -13112,6 +13179,51 @@ window.openOwnerEditLink = async (itemId, status = 'Approved') => {
     window.openDialog('dialog-owner-edit-link');
 };
 
+// Gambar preview pilihan pemilik (hasil unggah dari HP)
+let ownerPickedImg = '';
+function showOwnerPreview(src) {
+    const img = document.getElementById('owner-edit-img-preview');
+    if (!img) return;
+    const show = !!src && !/^data:video|\.(mp4|webm)(\?|$)/i.test(src);
+    img.classList.toggle('hidden', !show);
+    if (show) img.src = src; else img.removeAttribute('src');
+}
+window.onOwnerImgUrl = (val) => {
+    ownerPickedImg = '';
+    showOwnerPreview(val.trim() || document.getElementById('owner-edit-img-url').dataset.current || '');
+};
+window.pickOwnerPreview = async (input) => {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    const isSrv = document.getElementById('owner-edit-img-url').dataset.server === '1';
+    const maxMB = isSrv ? (uploadLimitsConfig.maxServerBannerMB || 8) : (uploadLimitsConfig.maxImageMB || 5);
+    if (!(file.type.startsWith('image/') || (isSrv && /^video\/(mp4|webm)$/.test(file.type)))) {
+        window.showModalAlert(t('Format gambar tidak didukung.', 'Unsupported image format.'));
+        return;
+    }
+    if (file.size > maxMB * 1024 * 1024) {
+        window.showModalAlert(t(`Terlalu besar (maks ${maxMB}MB).`, `Too large (max ${maxMB}MB).`));
+        return;
+    }
+    const pick = document.getElementById('btn-owner-pick-img');
+    const save = document.getElementById('btn-save-owner-link');
+    const label = pick.innerText;
+    pick.disabled = save.disabled = true;
+    pick.innerText = t('Memproses gambar...', 'Processing image...');
+    try {
+        const copy = await readFileIntoMemoryCopy(file, () => {});
+        ownerPickedImg = await uploadBinaryToFirebaseStorage(copy.blob, 'previews', copy.name, () => {});
+        document.getElementById('owner-edit-img-url').value = '';
+        showOwnerPreview(ownerPickedImg);
+    } catch (err) {
+        window.showModalAlert(getFriendlyUploadError(err));
+    } finally {
+        pick.disabled = save.disabled = false;
+        pick.innerText = label;
+    }
+};
+
 window.saveOwnerLinkEdit = async () => {
     if (!currentUser) return;
     const itemId = document.getElementById('owner-edit-item-id')?.value;
@@ -13119,15 +13231,20 @@ window.saveOwnerLinkEdit = async () => {
     const rawNewUrl = (document.getElementById('owner-edit-file-url')?.value || '').trim();
     const origStoredUrl = (document.getElementById('owner-edit-orig-stored-url')?.value || '').trim();
     const newFileUrl = rawNewUrl || origStoredUrl;
-    const newImgUrl = (document.getElementById('owner-edit-img-url')?.value || '').trim();
+    const imgEl = document.getElementById('owner-edit-img-url');
+    const typedImg = (imgEl?.value || '').trim();
+    const newImgUrl = ownerPickedImg || (typedImg !== imgEl?.dataset.current ? typedImg : '');
+    const fileEl = document.getElementById('owner-edit-file-url');
+    const isSrvItem = imgEl?.dataset.server === '1';
     const keepingStored = !rawNewUrl && isDirectStoredFile(origStoredUrl);
+    const fileChanged = !isSrvItem && !keepingStored && (rawNewUrl !== (fileEl?.dataset.current || '') || fileEl?.dataset.broken === '1');
 
     if (!itemId) return;
-    if (safeIsTempHostUrl(newFileUrl) || (newImgUrl && safeIsTempHostUrl(newImgUrl))) {
+    if ((fileChanged && safeIsTempHostUrl(newFileUrl)) || (newImgUrl && safeIsTempHostUrl(newImgUrl))) {
         window.showModalAlert(TEMP_HOST_ERROR_MESSAGE);
         return;
     }
-    if (!keepingStored && (!isSafeMediaOrFileUrl(newFileUrl) || !isValidDownloadUrl(newFileUrl))) {
+    if (fileChanged && (!isSafeMediaOrFileUrl(newFileUrl) || !isValidDownloadUrl(newFileUrl))) {
         window.showModalAlert(t('Masukkan URL file HTTPS dari hosting permanen yang valid (MediaFire, Google Drive, Catbox permanen, GitHub, Dropbox).', 'Enter a valid permanent HTTPS download URL.'));
         return;
     }
@@ -13137,16 +13254,17 @@ window.saveOwnerLinkEdit = async () => {
     }
 
     const btn = document.getElementById('btn-save-owner-link');
-    const orig = btn ? btn.innerText : t('Simpan Link', 'Save Link');
+    const orig = btn ? btn.innerText : t('Simpan', 'Save');
     if (btn) {
         btn.disabled = true;
-        btn.innerText = keepingStored ? t('Menyimpan...', 'Saving...') : t('Memeriksa link...', 'Checking link...');
+        btn.innerText = fileChanged ? t('Memeriksa link...', 'Checking link...') : t('Menyimpan...', 'Saving...');
     }
 
     try {
         let checkRes = { file: null, image: null };
-        if (!keepingStored || newImgUrl) {
-            checkRes = await checkLinksViaBackend(keepingStored ? null : newFileUrl, newImgUrl || null);
+        const imgToCheck = newImgUrl && !newImgUrl.startsWith('data:') ? newImgUrl : null;
+        if (fileChanged || imgToCheck) {
+            checkRes = await checkLinksViaBackend(fileChanged ? newFileUrl : null, imgToCheck);
             if (checkRes.file) {
                 if (checkRes.file.status === 'blocked_temp_host') throw new Error(TEMP_HOST_ERROR_MESSAGE);
                 if (checkRes.file.status === 'broken') throw new Error(t('Link file baru tidak dapat diakses: ', 'New file link is unreachable: ') + (checkRes.file.reason || '404'));
@@ -13158,30 +13276,32 @@ window.saveOwnerLinkEdit = async () => {
         }
 
         const nodePath = status === 'Pending' ? `items_pending/${itemId}` : `items_public/${itemId}`;
-        const patch = {
-            url_file: newFileUrl,
-            linkStatus: keepingStored ? 'active' : (checkRes?.file?.status || 'active'),
-            linkStatusLabel: keepingStored ? t('File tersimpan langsung', 'Directly stored file') : (checkRes?.file?.label || t('Link aktif', 'Active link')),
-            linkFailCount: 0,
-            linkLastError: null,
-            linkCheckedAt: Date.now(),
-            isHidden: false
-        };
+        const patch = {};
+        if (fileChanged || (!isSrvItem && keepingStored)) {
+            if (fileChanged) patch.url_file = newFileUrl;
+            Object.assign(patch, {
+                linkStatus: keepingStored ? 'active' : (checkRes?.file?.status || 'active'),
+                linkStatusLabel: keepingStored ? t('File tersimpan langsung', 'Directly stored file') : (checkRes?.file?.label || t('Link aktif', 'Active link')),
+                linkFailCount: 0,
+                linkLastError: null,
+                linkCheckedAt: Date.now()
+            });
+        }
         if (newImgUrl) patch.url_img = newImgUrl;
         const ownerExt = normalizeFileExt(document.getElementById('owner-edit-file-ext-value')?.value || '') || extractFileInfoFromUrlOrName(newFileUrl).fileExt;
         const ownerNameRaw = (document.getElementById('owner-edit-file-name')?.value || '').trim();
-        if (ownerExt) patch.fileExt = ownerExt;
-        if (ownerNameRaw) {
+        if (ownerExt && !isSrvItem) patch.fileExt = ownerExt;
+        if (ownerNameRaw && !isSrvItem) {
             const base = ownerNameRaw.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9._ -]/g, '_').trim().replace(/\s+/g, '_').slice(0, 90);
             patch.fileName = ownerExt ? `${base}.${ownerExt}` : ownerNameRaw.slice(0, 120);
         }
 
-        await update(ref(db, nodePath), patch);
+        if (Object.keys(patch).length) await update(ref(db, nodePath), patch);
         window.closeDialog('dialog-owner-edit-link');
-        window.showModalAlert('Link item berhasil diperbarui! Terima kasih.');
+        window.showModalAlert(t('Item berhasil diperbarui.', 'Item updated.'));
         if (window.loadMyContent) window.loadMyContent();
     } catch (err) {
-        window.showModalAlert('Gagal memperbarui link: ' + (err && err.message ? err.message : ''));
+        window.showModalAlert('Gagal memperbarui item: ' + (err && err.message ? err.message : ''));
     } finally {
         if (btn) {
             btn.disabled = false;

@@ -7,6 +7,36 @@ const MAX_BLOB = 9 * 1024 * 1024;
 
 class Denied extends Error {}
 class Miss extends Error { constructor(path) { super('miss'); this.path = path; } }
+class Muted extends Error {}
+
+// ---------- jeda sementara untuk tukang spam (grup, chat pribadi, komentar) ----------
+export const MUTE_TABLES = [
+  'CREATE TABLE IF NOT EXISTS chat_mute (uid TEXT PRIMARY KEY, until INTEGER)',
+  'CREATE TABLE IF NOT EXISTS chat_hits (uid TEXT, at INTEGER, text TEXT)',
+  'CREATE INDEX IF NOT EXISTS chat_hits_uid ON chat_hits (uid, at)'
+];
+let muteReady = false;
+// Dipanggil setiap kali anggota biasa mencoba mengirim. Hasil 0 = boleh, selain itu = dijeda sampai waktu tsb.
+// Kena jeda: 8 kiriman dalam 30 detik, atau teks yang sama 5 kali dalam 2 menit.
+export async function spamGuard(env, uid, text) {
+  if (!muteReady) { await env.DB.batch(MUTE_TABLES.map((s) => env.DB.prepare(s))); muteReady = true; }
+  const db = (sql, ...a) => env.DB.prepare(sql).bind(...a);
+  const now = Date.now();
+  const row = await db('SELECT until FROM chat_mute WHERE uid=?', uid).first();
+  if (row && row.until > now) return row.until;
+  const clean = String(text || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 200);
+  await env.DB.batch([db('DELETE FROM chat_hits WHERE at<?', now - 120000), db('INSERT INTO chat_hits VALUES (?,?,?)', uid, now, clean)]);
+  const hit = await db('SELECT SUM(at>?) AS fast, SUM(text=?) AS same FROM chat_hits WHERE uid=?', now - 30000, clean, uid).first();
+  if ((hit?.fast || 0) < 8 && (hit?.same || 0) < 5) return 0;
+  // Jeda berakhir bersamaan dengan timer reset chat grup (paling sebentar 10 menit)
+  const saved = await db("SELECT data FROM records WHERE node='_meta' AND id='group'").first();
+  let group = {};
+  try { group = JSON.parse(saved.data) || {}; } catch {}
+  const reset = group.resetAt > now ? group.resetAt : now + (group.ttl || 24) * 3600000;
+  const until = Math.max(reset, now + 600000);
+  await env.DB.batch([db('INSERT OR REPLACE INTO chat_mute VALUES (?,?)', uid, until), db('DELETE FROM chat_hits WHERE uid=?', uid)]);
+  return until;
+}
 
 // ---------- login Firebase ----------
 let keyCache = { at: 0, keys: [] };
@@ -317,6 +347,14 @@ async function doWrite(env, store, auth, writes) {
     }
     list.push({ path, value, old });
   }
+  // Komentar baru ikut dihitung sebagai kiriman chat
+  if (auth && !isAdmin) {
+    for (const w of list) {
+      if (w.path[0] !== 'comments' || w.path.length !== 3 || w.old || !isObj(w.value)) continue;
+      const until = await spamGuard(env, auth.uid, w.value.text);
+      if (until) throw new Muted(`MUTED:${until}`);
+    }
+  }
   const over = new Map();
   const apply = async (path, value) => {
     const depth = depthOf(path[0]);
@@ -413,6 +451,7 @@ export async function handleDb(request, env) {
     return reply({ error: 'NOT_FOUND' }, 404);
   } catch (e) {
     if (e instanceof Denied) return reply({ error: 'PERMISSION_DENIED', detail: e.message }, 403);
+    if (e instanceof Muted) return reply({ error: e.message }, 429);
     console.error(e);
     return reply({ error: 'INTERNAL' }, 500);
   }

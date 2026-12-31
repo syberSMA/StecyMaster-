@@ -367,3 +367,37 @@ html body .sc-tick svg { stroke-width: 3.2; }
 .apk-toggle { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .apk-toggle input { width: 18px; height: 18px; accent-color: #ff8c00; }
 html.in-apk .web-only { display: none !important; }
+
+/* v72: koleksi stiker */
+html body .sc-stickers { display: block; padding: 8px; }
+.sc-stickers[hidden] { display: none !important; }
+.sc-sticker-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+html body .sc-stickers .sc-sticker-tabs button { padding: 5px 12px; border: 1.5px solid #17171a; border-radius: 16px; background: #fff; color: #17171a; font: inherit; font-size: 12px; font-weight: 700; }
+html body .sc-stickers .sc-sticker-tabs button.on { background: #ff8c00; }
+.sc-sticker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-height: min(210px, 30vh); overflow-y: auto; overscroll-behavior: contain; }
+.sc-sticker-grid p { grid-column: 1 / -1; margin: 14px 0; text-align: center; font-size: 12.5px; color: #6b7280; }
+html body .sc-stickers .sc-sticker-grid img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; border-radius: 10px; }
+html body .sc-sticker { object-fit: contain; }
+/* v72: tingkat badge di chat */
+.sc-who em.sc-tier { background: #c9ced8; color: #17171a; }
+.sc-who.tier2 em.sc-tier { background: #ffcf4d; }
+.sc-who.tier3 em.sc-tier { background: #8fe3ff; }
+html body .sc-msg .sc-who.tier1 { color: #5b6473; }
+html body .sc-msg .sc-who.tier2 { color: #a36a00; }
+html body .sc-msg .sc-who.tier3 { color: #0077a8; }
+html body .sc-msg .sc-bubble.tier2:not(.sticker) { border-left: 3px solid #f0b400; }
+html body .sc-msg .sc-bubble.tier3:not(.sticker) { border-left: 3px solid #22b8e8; }
+/* v72: peta badge */
+.badge-map-btn { width: 100%; margin-top: 10px; padding: 9px; border: 1.5px solid #111; border-radius: 10px; background: #fff4e0; color: #111; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.reason-card.badge-map > * { flex: none; }
+.badge-map .badge-perk-item { font-weight: 600; }
+.map-row { border: 1.5px solid #cfccc3; border-radius: 12px; padding: 12px; }
+.map-row.now { border: 2.5px solid #ff8c00; background: #fff8ec; }
+.map-head { display: flex; align-items: center; gap: 10px; }
+.map-head i { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #d9d6cd; font-style: normal; font-weight: 800; }
+.map-row.done .map-head i { background: #ff8c00; }
+.map-head div { flex: 1; min-width: 0; }
+.map-head b { display: block; font-size: 14px; }
+.map-head em { font-style: normal; font-size: 11px; font-weight: 800; color: #c2540a; }
+.map-row ul { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.6; }
+.map-perks { margin-top: 8px; }
