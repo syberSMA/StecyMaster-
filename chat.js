@@ -56,6 +56,8 @@ const PATHS = {
   people: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   reply: '<path d="M10 8 4 13l6 5v-3c5 0 8 1 10 4 0-7-4-9-10-9z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
+  sticker: '<path d="M20 12a8 8 0 1 1-8-8v4a4 4 0 0 0 4 4z"/><path d="M12 4l8 8M8.5 14.5c1 1.2 2.5 1.5 4 1"/>',
   check: '<path d="M4 12l5 5L20 6"/>',
   read: '<path d="M2 12l5 5L17 7M11 16l1 1L22 7"/>'
 };
@@ -129,6 +131,36 @@ const named = (name) => { const b = el('b', 'sc-named'); b.append(el('span', nul
 const hidden = () => { try { return new Set(JSON.parse(localStorage.getItem('sc_hidden')) || []); } catch { return new Set(); } };
 const hide = (key) => { try { localStorage.setItem('sc_hidden', JSON.stringify([...hidden(), key].slice(-500))); } catch {} };
 let replyTo = null, replyBar = null;
+const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const STICKERS = { '[stiker:1]': '/stiker-1.webp', '[stiker:2]': '/stiker-2.webp' };
+const pretty = (text) => (STICKERS[text] || /^\[stiker:\d\]$/.test(text) ? t('Stiker', 'Sticker') : text);
+const canSend = () => peer !== 'group' || Boolean(data.group?.admin) || data.group?.mode === 'all';
+const startReply = (m, name) => { replyTo = { id: m.id, name, text: pretty(m.text).slice(0, 90) }; showReply(); input?.focus(); };
+const react = (m, emoji) => run('react', { uid: peer, id: m.id, emoji });
+// geser ke kanan untuk balas, tahan (atau klik kanan) untuk reaksi dan menu
+function gestures(target, m, name, mine) {
+  let x = 0, y = 0, dx = 0, hold = 0, mode = '';
+  const open = () => { mode = 'held'; navigator.vibrate?.(15); menu(m, name, mine); };
+  const reset = () => { clearTimeout(hold); target.style.transform = ''; target.classList.remove('swiping', 'ready'); };
+  target.addEventListener('touchstart', (e) => { x = e.touches[0].clientX; y = e.touches[0].clientY; dx = 0; mode = ''; clearTimeout(hold); hold = setTimeout(open, 450); }, { passive: true });
+  target.addEventListener('touchmove', (e) => {
+    const mx = e.touches[0].clientX - x, my = e.touches[0].clientY - y;
+    if (Math.abs(mx) > 9 || Math.abs(my) > 9) clearTimeout(hold);
+    if (!mode && Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) mode = 'scroll';
+    if (!mode && mx > 12 && mx > Math.abs(my) * 1.4 && canSend()) { mode = 'swipe'; target.classList.add('swiping'); }
+    if (mode !== 'swipe') return;
+    dx = Math.max(0, Math.min(mx, 76));
+    target.style.transform = `translateX(${dx}px)`;
+    target.classList.toggle('ready', dx > 52);
+  }, { passive: true });
+  target.addEventListener('touchend', (e) => {
+    if (mode === 'held') e.preventDefault(); // jangan sampai jari mengklik menu yang baru muncul
+    else if (mode === 'swipe' && dx > 52) startReply(m, name);
+    reset();
+  });
+  target.addEventListener('touchcancel', reset);
+  target.oncontextmenu = (e) => { e.preventDefault(); clearTimeout(hold); if (mode !== 'held') open(); };
+}
 function showReply() {
   if (!replyBar) return;
   replyBar.hidden = !replyTo;
@@ -152,12 +184,16 @@ async function showInfo(m) {
 function menu(m, name, mine) {
   const group = peer === 'group', admin = Boolean(data.group?.admin);
   const items = [];
-  if (!group || admin || data.group?.mode === 'all') items.push({ label: t('Balas', 'Reply'), run: () => { replyTo = { id: m.id, name, text: m.text.slice(0, 90) }; showReply(); input?.focus(); } });
-  items.push({ label: t('Salin teks', 'Copy text'), run: () => copy(m.text) });
+  if (canSend()) items.push({ label: t('Balas', 'Reply'), run: () => startReply(m, name) });
+  if (!STICKERS[m.text]) items.push({ label: t('Salin teks', 'Copy text'), run: () => copy(m.text) });
   if (mine || (group && admin)) items.push({ label: t('Info pesan', 'Message info'), run: () => showInfo(m) });
   items.push({ label: t('Hapus untuk saya', 'Delete for me'), run: () => { hide(`${peer}:${m.id}`); render(); } });
   if (mine || (group && admin)) items.push({ label: t('Hapus untuk semua', 'Delete for everyone'), danger: true, run: () => { messages = messages.filter((x) => x.id !== m.id); run(group ? 'gdel' : 'del', { uid: peer, id: m.id }); } });
   sheet(t('Pesan', 'Message'), items);
+  const bar = el('div', 'sc-reacts');
+  const mineNow = info?.reacts?.[m.id]?.mine;
+  bar.append(...REACTIONS.map((emoji) => btn(emoji === mineNow ? 'on' : '', emoji, () => { closeSheet(); react(m, emoji); })));
+  sheetBox.firstChild.querySelector('h4').replaceWith(bar);
 }
 
 // ---------- kotak masuk ----------
@@ -180,42 +216,54 @@ const line = (icon, title, sub, onTap, count) => {
   return r;
 };
 
-let listBox, search;
+let listBox, search, filter = 'all';
 function buildList() {
-  const add = btn('sc-mini', t('Cari', 'Search'), () => { searching = !searching; search.hidden = !searching; results = []; query = ''; search.value = ''; fillList(); if (searching) search.focus(); });
-  head.replaceChildren(el('h2', null, t('Kotak Masuk', 'Inbox')), add);
+  head.replaceChildren(el('h2', null, t('Kotak Masuk', 'Inbox')));
+  const box = el('label', 'sc-searchbox');
   search = el('input', 'sc-search');
-  search.placeholder = t('Cari username untuk difollow…', 'Search a username to follow…');
+  search.placeholder = t('Cari chat atau username', 'Search chats or usernames');
   search.value = query;
-  search.hidden = !searching;
+  box.append(icon('search'), search);
   let wait;
   search.oninput = () => {
     query = search.value;
     clearTimeout(wait);
+    if (query.trim().length < 2) results = [];
+    fillList();
     wait = setTimeout(async () => {
+      if (query.trim().length < 2) return;
       try { results = (await api('search', { q: query })).users; } catch (e) { note = errorText(e); }
       fillList();
     }, 450);
   };
-  listBox = el('div');
-  body.replaceChildren(search, listBox);
+  const chips = el('div', 'sc-chips');
+  chips.append(...[['all', t('Semua', 'All')], ['unread', t('Belum dibaca', 'Unread')], ['group', t('Grup', 'Groups')]].map(([key, label]) => {
+    const chip = btn('sc-chip' + (filter === key ? ' on' : ''), label, () => { filter = key; chips.querySelectorAll('.sc-chip').forEach((n) => n.classList.toggle('on', n === chip)); fillList(); });
+    return chip;
+  }));
+  listBox = el('div', 'sc-list');
+  body.replaceChildren(box, chips, listBox);
   foot.replaceChildren();
   foot.hidden = true;
 }
 function fillList() {
   const out = [];
+  const q = query.trim().toLowerCase();
+  const match = (name) => !q || String(name).toLowerCase().includes(q);
   if (note) out.push(el('p', 'sc-note', note));
-  for (const u of results) out.push(line(avatar(u), u.username, t('Ketuk untuk lihat profil & follow', 'Tap to view profile & follow'), profileOf(u.uid)));
   const followers = window.stecyFollowers || [];
-  out.push(line(circle('pink', '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/>'), t('Notifikasi', 'Notifications'),
-    notifUnread ? t(`${notifUnread} notifikasi baru`, `${notifUnread} new notifications`) : followers.length ? t(`@${followers[0].name} mengikuti Anda`, `@${followers[0].name} follows you`) : t('Balasan, status item, pengikut', 'Replies, item status, followers'),
-    () => go('notif'), notifUnread));
-  if (window.Notification && Notification.permission !== 'granted') {
+  if (!q && filter !== 'group' && (filter === 'all' || notifUnread)) {
+    out.push(line(circle('pink', '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/>'), t('Notifikasi', 'Notifications'),
+      notifUnread ? t(`${notifUnread} notifikasi baru`, `${notifUnread} new notifications`) : followers.length ? t(`@${followers[0].name} mengikuti Anda`, `@${followers[0].name} follows you`) : t('Balasan, status item, pengikut', 'Replies, item status, followers'),
+      () => go('notif'), notifUnread));
+  }
+  if (!q && filter === 'all' && window.Notification && Notification.permission !== 'granted') {
     out.push(line(circle('dark', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>'), t('Aktifkan notifikasi HP', 'Turn on phone alerts'), t('Pesan baru muncul walau web ditutup', 'Get messages even when the site is closed'), enablePush));
   }
+  const lastLine = (last, prefix) => prefix + pretty(last.text);
   const g = data.group;
-  if (g) {
-    const preview = g.last ? (g.last.sender === data.me ? t('Kamu', 'You') : g.last.name) + ': ' + g.last.text : t('Ngobrol bareng semua pengguna', 'Chat with everyone');
+  if (g && match(groupName()) && (filter !== 'unread' || g.unread)) {
+    const preview = g.last ? lastLine(g.last, (g.last.sender === data.me ? t('Kamu', 'You') : g.last.name) + ': ') : t('Ngobrol bareng semua pengguna', 'Chat with everyone');
     const r = line(avatar({ username: 'S', avatar: GROUP_AVATAR }), groupName(), preview, () => openChat('group'), g.unread);
     r.querySelector('b').replaceWith(named(groupName()));
     if (g.last) r.querySelector('.sc-row-text').append(el('i', null, when(g.last.at)));
@@ -224,14 +272,18 @@ function fillList() {
   }
   const ok = [...data.friends].sort((x, y) => (y.last?.at || 0) - (x.last?.at || 0));
   for (const f of ok) {
-    const preview = f.last ? (f.last.sender === data.me ? t('Kamu: ', 'You: ') : '') + f.last.text : ago(f.seen);
+    if (filter === 'group' || !match(f.username) || (filter === 'unread' && !f.unread)) continue;
+    const preview = f.last ? lastLine(f.last, f.last.sender === data.me ? t('Kamu: ', 'You: ') : '') : ago(f.seen);
     const r = line(avatar(f), f.username, preview, () => openChat(f.uid), f.unread);
     if (f.last) r.querySelector('.sc-row-text').append(el('i', null, when(f.last.at)));
     if (ago(f.seen) === 'online') r.classList.add('on');
     if (f.unread) r.classList.add('new');
     out.push(r);
   }
-  const waiting = data.followback || [];
+  const found = q ? results.filter((u) => !ok.some((f) => f.uid === u.uid)) : [];
+  if (found.length) out.push(el('h3', null, t('Pengguna lain', 'Other users')));
+  for (const u of found) out.push(line(avatar(u), u.username, t('Ketuk untuk lihat profil & follow', 'Tap to view profile & follow'), profileOf(u.uid)));
+  const waiting = filter === 'all' && !q ? data.followback || [] : [];
   if (waiting.length) out.push(el('h3', null, t('Mengikuti kamu', 'Follows you')));
   for (const u of waiting) {
     const r = row(u, t('Follow balik supaya bisa chat', 'Follow back to chat'), btn('sc-mini dark', t('Follback', 'Follow back'), followBack(u.uid)));
@@ -239,7 +291,13 @@ function fillList() {
     r.onclick = profileOf(u.uid);
     out.push(r);
   }
-  if (!ok.length && !waiting.length && !results.length) out.push(el('p', 'sc-note', t('Saling follow dengan pengguna lain untuk mulai chat.', 'Follow each other to start chatting.')));
+  if (!ok.length && !waiting.length && !q && filter === 'all') {
+    const empty = el('div', 'sc-empty');
+    empty.append(el('b', null, t('Belum ada teman chat', 'No chat friends yet')), el('span', null, t('Saling follow dengan pengguna lain untuk mulai chat.', 'Follow each other to start chatting.')),
+      btn('sc-mini dark', t('Cari teman', 'Find friends'), () => search.focus()));
+    out.push(empty);
+  }
+  if (!out.length) out.push(el('p', 'sc-note', t('Tidak ada yang cocok.', 'Nothing found.')));
   listBox.replaceChildren(...out);
 }
 
@@ -306,7 +364,25 @@ function composer(op, max) {
   typingBox = el('div', 'sc-typing');
   typingBox.hidden = true;
   replyBar = el('div', 'sc-reply');
-  foot.replaceChildren(typingBox, replyBar, field, send);
+  const tray = el('div', 'sc-stickers');
+  tray.hidden = true;
+  tray.append(...Object.entries(STICKERS).map(([token, src]) => {
+    const b = btn('', null, async () => {
+      if (tray.dataset.busy) return;
+      tray.dataset.busy = '1';
+      tray.hidden = true;
+      const quoted = replyTo;
+      replyTo = null; showReply();
+      try { await api(op, { uid: peer, text: token, reply: quoted?.id }); note = ''; await sync(); }
+      catch (e) { replyTo = quoted; showReply(); note = errorText(e); render(); }
+      delete tray.dataset.busy;
+    });
+    const img = el('img'); img.src = src; img.alt = t('Stiker', 'Sticker');
+    b.append(img);
+    return b;
+  }));
+  const stick = iconBtn('sc-stick', 'sticker', t('Stiker', 'Stickers'), () => { tray.hidden = !tray.hidden; });
+  foot.replaceChildren(typingBox, replyBar, tray, stick, field, send);
   foot.hidden = false;
   showReply();
 }
@@ -372,7 +448,7 @@ function fillThread() {
   showTyping();
   const delivered = info?.peerDelivered || 0;
   const gone = hidden();
-  const key = gone.size + ':' + peer + ':' + messages.length + ':' + read + ':' + delivered + ':' + (messages.at(-1)?.id || 0);
+  const key = gone.size + ':' + peer + ':' + messages.length + ':' + read + ':' + delivered + ':' + (messages.at(-1)?.id || 0) + ':' + JSON.stringify(info?.reacts || {});
   if (key === shownCount) return;
   shownCount = key;
   const bottom = body.scrollHeight - body.scrollTop - body.clientHeight < 90;
@@ -385,32 +461,53 @@ function fillThread() {
   }));
   function draw(m) {
     const mine = m.sender === data.me;
-    const bubble = el('div', 'sc-bubble' + (mine ? ' mine' : ''));
+    const sticker = STICKERS[m.text];
+    const bubble = el('div', 'sc-bubble' + (mine ? ' mine' : '') + (sticker ? ' sticker' : ''));
     const meta = el('small', null, clock(m.at));
-    if (mine && !group) meta.append(icon(m.id <= delivered || m.id <= read ? 'read' : 'check', 'sc-tick' + (m.id <= read ? ' seen' : '')));
+    if (mine) meta.append(icon(group || m.id <= delivered || m.id <= read ? 'read' : 'check', 'sc-tick' + (m.id <= read ? ' seen' : '')));
     let quote = null;
     if (m.quote) {
       try {
         const q = JSON.parse(m.quote);
         quote = el('div', 'sc-quote');
-        quote.append(el('b', null, q.n), el('span', null, q.t));
+        quote.append(el('b', null, q.n), el('span', null, pretty(q.t)));
         quote.onclick = (e) => { e.stopPropagation(); const target = thread.querySelector(`[data-id="${Number(m.reply_to)}"]`); target?.scrollIntoView({ block: 'center', behavior: 'smooth' }); target?.classList.add('flash'); setTimeout(() => target?.classList.remove('flash'), 1200); };
       } catch {}
     }
     bubble.dataset.id = m.id;
     const who = group ? info?.people?.[m.sender] || { username: 'User' } : data.friends.find((x) => x.uid === peer) || { username: 'User' };
-    const open = (e) => { e.preventDefault(); menu(m, mine ? t('Kamu', 'You') : who.username, mine); };
-    bubble.onclick = open;
-    bubble.oncontextmenu = open;
-    if (!group) { bubble.append(...(quote ? [quote] : []), el('span', null, m.text), meta); return bubble; }
-    const name = el('b', 'sc-who', who.username);
-    if (who.admin) name.append(el('em', null, 'Admin'));
-    const face = avatar(who);
-    if (!mine) face.onclick = name.onclick = (e) => { e.stopPropagation(); profileOf(m.sender)(); };
-    bubble.append(name, ...(quote ? [quote] : []), el('span', null, m.text), meta);
-    const line = el('div', 'sc-msg' + (mine ? ' mine' : ''));
-    line.append(face, bubble);
-    return line;
+    const name = mine ? t('Kamu', 'You') : who.username;
+    let content = el('span', null, m.text);
+    if (sticker) {
+      content = el('img', 'sc-sticker');
+      content.src = sticker;
+      content.alt = t('Stiker', 'Sticker');
+      content.onload = () => { if (bottom) body.scrollTop = body.scrollHeight; };
+    }
+    if (group && !mine) {
+      const label = el('b', 'sc-who', who.username);
+      if (who.admin) label.append(el('em', null, 'Admin'));
+      label.onclick = (e) => { e.stopPropagation(); profileOf(m.sender)(); };
+      bubble.append(label);
+    }
+    bubble.append(...(quote ? [quote] : []), content, meta);
+    const reacted = info?.reacts?.[m.id];
+    const column = el('div', 'sc-col');
+    column.append(bubble);
+    if (reacted) {
+      const chips = el('div', 'sc-reacted');
+      chips.append(...Object.entries(reacted.n).map(([emoji, n]) => btn(emoji === reacted.mine ? 'on' : '', n > 1 ? `${emoji} ${n}` : emoji, () => react(m, emoji))));
+      column.append(chips);
+    }
+    const row = el('div', 'sc-msg' + (mine ? ' mine' : ''));
+    if (group && !mine) {
+      const face = avatar(who);
+      face.onclick = (e) => { e.stopPropagation(); profileOf(m.sender)(); };
+      row.append(face);
+    }
+    row.append(column);
+    gestures(row, m, name, mine);
+    return row;
   }
   if (bottom || messages.at(-1)?.sender === data.me) body.scrollTop = body.scrollHeight;
 }

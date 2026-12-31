@@ -14,6 +14,7 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS chat_friends_b ON chat_friends (b)',
   'CREATE TABLE IF NOT EXISTS chat_typing (room TEXT, uid TEXT, at INTEGER, PRIMARY KEY (room, uid))',
   'CREATE TABLE IF NOT EXISTS chat_gread (uid TEXT PRIMARY KEY, last_id INTEGER, at INTEGER)',
+  'CREATE TABLE IF NOT EXISTS chat_react (room TEXT, msg_id INTEGER, msg_at INTEGER, uid TEXT, emoji TEXT, PRIMARY KEY (room, msg_id, uid))',
   'CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, uid TEXT, p256dh TEXT, auth TEXT)'
 ];
 let ready = false;
@@ -78,6 +79,7 @@ async function push(env, uid, message) {
 }
 
 // ---------- chat ----------
+const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 export async function handleChat(request, env, ctx) {
   try {
     if (!ready) { await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))); for (const col of ['del_a', 'del_b']) await env.DB.prepare(`ALTER TABLE chat_friends ADD COLUMN ${col} INTEGER DEFAULT 0`).run().catch(() => {});
@@ -147,6 +149,26 @@ export async function handleChat(request, env, ctx) {
 
     // kutipan balasan dibuat di server, jadi tidak bisa dipalsukan
     const quoteOf = async (m) => (m ? [m.id, JSON.stringify({ n: (await profile(m.sender))?.username || 'User', t: m.text.slice(0, 90) })] : [null, null]);
+    // reaksi per pesan; msg_at mencegah reaksi lama menempel ke pesan baru
+    const reactsIn = async (room, table) => {
+      const rows = await all(`SELECT r.msg_id AS id, r.emoji, r.uid FROM chat_react r JOIN ${table} m ON m.id=r.msg_id AND m.at=r.msg_at WHERE r.room=?`, room);
+      const out = {};
+      for (const r of rows) {
+        const o = (out[r.id] ||= { n: {}, mine: '' });
+        o.n[r.emoji] = (o.n[r.emoji] || 0) + 1;
+        if (r.uid === me) o.mine = r.emoji;
+      }
+      return out;
+    };
+    const react = async (room, m) => {
+      const emoji = String(input.emoji || '');
+      if (!REACTIONS.includes(emoji)) return bad('EMOJI');
+      if (!m) return bad('NOT_FOUND', 404);
+      const old = await db('SELECT emoji FROM chat_react WHERE room=? AND msg_id=? AND uid=?', room, m.id, me).first();
+      if (old?.emoji === emoji) await db('DELETE FROM chat_react WHERE room=? AND msg_id=? AND uid=?', room, m.id, me).run();
+      else await db('INSERT OR REPLACE INTO chat_react VALUES (?,?,?,?,?)', room, m.id, m.at, me, emoji).run();
+      return reply({ ok: true });
+    };
     const typingIn = async (room) => {
       const rows = await all('SELECT uid FROM chat_typing WHERE room=? AND at>? AND uid!=? LIMIT 5', room, now - 7000, me);
       const names = [];
@@ -178,7 +200,7 @@ export async function handleChat(request, env, ctx) {
             f[mine] = top;
           }
           const ids = (await all('SELECT id FROM chat_msgs WHERE a=? AND b=? ORDER BY id DESC LIMIT 100', x, y)).map((r) => r.id);
-          open = { uid: peer, ids, typing: await typingIn(`${x}|${y}`), messages, ttl: f.ttl, resetAt: f.reset_at, peerRead: x === me ? f.read_b : f.read_a, peerDelivered: (x === me ? f.del_b : f.del_a) || 0 };
+          open = { uid: peer, ids, reacts: await reactsIn(`${x}|${y}`, 'chat_msgs'), typing: await typingIn(`${x}|${y}`), messages, ttl: f.ttl, resetAt: f.reset_at, peerRead: x === me ? f.read_b : f.read_a, peerDelivered: (x === me ? f.del_b : f.del_a) || 0 };
         }
         entry.unread = (await db('SELECT COUNT(*) AS n FROM chat_msgs WHERE a=? AND b=? AND sender!=? AND id>?', x, y, me, f[mine]).first()).n;
         entry.last = await db('SELECT id, text, at, sender FROM chat_msgs WHERE a=? AND b=? ORDER BY id DESC LIMIT 1', x, y).first();
@@ -209,7 +231,9 @@ export async function handleChat(request, env, ctx) {
         // daftar id yang masih ada, supaya pesan yang dihapus admin ikut hilang
         const ids = (await all('SELECT id FROM chat_group ORDER BY id DESC LIMIT 100')).map((r) => r.id);
         if (ids.length) await db('INSERT INTO chat_gread VALUES (?,?,?) ON CONFLICT(uid) DO UPDATE SET last_id=excluded.last_id, at=excluded.at WHERE excluded.last_id > chat_gread.last_id', me, ids[0], now).run();
-        open = { uid: 'group', typing: await typingIn('group'), messages, people, ids, ttl: g.ttl, resetAt: g.resetAt };
+        // centang biru grup: sudah dibaca minimal satu orang lain
+        const read = (await db('SELECT MAX(last_id) AS n FROM chat_gread WHERE uid!=?', me).first())?.n || 0;
+        open = { uid: 'group', peerRead: read, reacts: await reactsIn('group', 'chat_group'), typing: await typingIn('group'), messages, people, ids, ttl: g.ttl, resetAt: g.resetAt };
       }
       return reply({ me, now, friends, followback, group, open });
     }
@@ -242,6 +266,7 @@ export async function handleChat(request, env, ctx) {
       await db('INSERT OR REPLACE INTO chat_typing VALUES (?,?,?)', other === 'group' ? 'group' : `${a}|${b}`, me, now).run();
       return reply({ ok: true });
     }
+    if (op === 'react' && other === 'group') return react('group', await db('SELECT id, at FROM chat_group WHERE id=?', Number(input.id) || 0).first());
     if (op === 'gdel') {
       const id = Number(input.id) || 0;
       if (await isAdmin()) await db('DELETE FROM chat_group WHERE id=?', id).run();
@@ -305,6 +330,7 @@ export async function handleChat(request, env, ctx) {
       await db('UPDATE chat_friends SET ttl=?, reset_at=CASE WHEN reset_at=0 THEN 0 ELSE ? END WHERE a=? AND b=?', hours, now + hours * HOUR, a, b).run();
       return reply({ ok: true });
     }
+    if (op === 'react') return react(`${a}|${b}`, await db('SELECT id, at FROM chat_msgs WHERE id=? AND a=? AND b=?', Number(input.id) || 0, a, b).first());
     if (op === 'del') {
       await db('DELETE FROM chat_msgs WHERE id=? AND a=? AND b=? AND sender=?', Number(input.id) || 0, a, b, me).run();
       return reply({ ok: true });
@@ -329,7 +355,7 @@ export async function handleChat(request, env, ctx) {
       ]);
       await stopTyping(`${a}|${b}`);
       const who = await profile(me);
-      ctx.waitUntil(push(env, other, { title: who?.username || 'StecyMaster', body: text.slice(0, 120), uid: me }));
+      ctx.waitUntil(push(env, other, { title: who?.username || 'StecyMaster', body: /^\[stiker:\d\]$/.test(text) ? 'Stiker' : text.slice(0, 120), uid: me }));
       return reply({ ok: true });
     }
     return bad('NOT_FOUND', 404);

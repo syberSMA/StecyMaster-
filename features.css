@@ -255,3 +255,76 @@ html body .sc-tick.seen { color: #0a95ff; }
 .sc-x { flex: none; border: 0; background: none; color: #54656f; padding: 2px; }
 /* v68: di aplikasi Android tombol login Google disembunyikan */
 html.in-apk #btn-google-login, html.in-apk #google-auth-helper, html.in-apk .auth-or, html.in-apk #webview-oauth-warning { display: none !important; }
+
+/* v69: garis hitam di tepi kiri berasal dari bayangan menu samping yang tertutup */
+html body .side-drawer:not(.active) { box-shadow: none !important; }
+html body .sc-panel { left: 0 !important; right: 0 !important; width: 100% !important; border: 0 !important; }
+/* v69: kotak masuk */
+html body.theme-manga .sc-panel header.sc-head, html body .sc-panel header.sc-head { border: 0 !important; background: #17171a !important; box-shadow: 0 1px 4px rgba(0,0,0,.28) !important; position: relative; z-index: 2; }
+html body .sc-panel:not(.thread) { background: #fff; }
+html body .sc-panel:not(.thread) .sc-body { padding: 10px 0 calc(100px + env(safe-area-inset-bottom)); }
+html body .sc-panel:not(.thread) header.sc-head { min-height: 58px; padding: 12px 16px; }
+html body .sc-panel:not(.thread) header.sc-head h2 { font-size: 21px; }
+.sc-searchbox { display: flex; align-items: center; gap: 10px; margin: 0 14px; padding: 0 16px; height: 44px; border-radius: 22px; background: #f0f1f4; color: #6b7280; }
+html body .sc-searchbox .sc-search { flex: 1; min-width: 0; border: 0 !important; outline: 0; background: transparent !important; box-shadow: none !important; padding: 0 !important; margin: 0; font-size: 14.5px; color: #111; }
+.sc-chips { display: flex; gap: 8px; padding: 10px 14px 4px; }
+.sc-chip { border: 1px solid #d8dae0; border-radius: 18px; background: #fff; color: #44474f; font: 600 12.5px 'Poppins', sans-serif; padding: 6px 14px; cursor: pointer; }
+.sc-chip.on { background: #17171a; border-color: #17171a; color: #ffa31a; }
+html body .sc-panel:not(.thread) .sc-list .sc-row { padding: 12px 16px; gap: 14px; border-bottom: 0; }
+html body .sc-panel:not(.thread) .sc-list .sc-row:active { background: #f2f3f5; }
+html body .sc-panel:not(.thread) .sc-list .sc-row-text { border-bottom: 1px solid #eceef1; padding-bottom: 12px; margin-bottom: -12px; min-height: 52px; justify-content: center; }
+html body .sc-panel:not(.thread) .sc-list .sc-row-text i { right: 16px; top: 16px; }
+html body .sc-panel:not(.thread) .sc-list .sc-row-text b { font-size: 15px; padding-right: 46px; }
+html body .sc-panel:not(.thread) .sc-list .sc-row-text small { font-size: 13px; padding-right: 26px; }
+html body .sc-panel:not(.thread) .sc-list .sc-row .sc-count { position: absolute; right: 16px; bottom: 16px; background: #ff8c00; color: #111; }
+.sc-list h3 { padding: 0 16px; color: #6b7280; }
+.sc-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 36px 28px; text-align: center; }
+.sc-empty b { font-size: 15px; }
+.sc-empty span { font-size: 12.5px; color: #6b7280; }
+/* v69: ruang obrolan */
+html body .sc-panel.thread { background: #e8ebf0; box-shadow: 0 100vh 0 0 #e8ebf0, 0 -100vh 0 0 #17171a; }
+html body .sc-panel.thread header.sc-head { background: #17171a !important; }
+html body .sc-panel.thread .sc-title small { color: #b9bcc6; }
+html body .sc-panel.thread .sc-title b { font-size: 15.5px; }
+html body .sc-panel.thread .sc-body { border: 0; padding: 10px 8px; background-color: #e8ebf0; background-image: radial-gradient(rgba(23,23,26,.07) 1px, transparent 1.4px); background-size: 18px 18px; }
+.sc-thread { gap: 6px; }
+html body .sc-panel.thread .sc-timer { background: #fff; color: #55575f; }
+.sc-msg { position: relative; max-width: 100%; align-self: stretch; touch-action: pan-y; transition: transform .18s ease-out; }
+.sc-msg.swiping { transition: none; }
+.sc-msg.swiping::before { content: ''; position: absolute; left: -40px; top: 50%; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%; background: #c3c7cf url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 8 4 13l6 5v-3c5 0 8 1 10 4 0-7-4-9-10-9z'/%3E%3C/svg%3E") center / 18px no-repeat; }
+.sc-msg.ready::before { background-color: #ff8c00; }
+.sc-msg.mine { align-self: stretch; flex-direction: row; justify-content: flex-end; }
+.sc-col { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 86%; }
+.sc-msg.mine .sc-col { align-items: flex-end; max-width: 86%; }
+html body .sc-msg .sc-bubble { align-self: auto; max-width: 100%; min-width: 92px; padding: 7px 10px 6px 11px; font-size: 14.5px; border-radius: 12px; border-top-left-radius: 3px; background: #fff; box-shadow: 0 1px 2px rgba(20,22,30,.14); -webkit-touch-callout: none; }
+html body .sc-msg .sc-bubble.mine { background: #ffe7bd; border-top-left-radius: 12px; border-top-right-radius: 3px; }
+.sc-bubble.flash { outline-color: #ff8c00; }
+.sc-bubble small { color: #6d7078; font-size: 11px; }
+html body .sc-tick { width: 20px; height: 17px; color: #6f7682; }
+html body .sc-tick.seen { color: #0a7cff; }
+.sc-who { color: #c2540a; }
+.sc-quote { border-left-color: #00a884; min-width: 140px; align-self: stretch; }
+.sc-quote b { color: #00795f; }
+html body .sc-msg .sc-bubble.sticker { background: transparent; box-shadow: none; padding: 0; }
+.sc-bubble.sticker small { float: none; display: flex; width: max-content; margin: 3px 0 0 auto; padding: 3px 8px; border-radius: 10px; background: #fff; }
+.sc-bubble.sticker.mine small { background: #ffe7bd; }
+.sc-sticker { display: block; width: 156px; max-width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; -webkit-user-drag: none; pointer-events: none; }
+.sc-reacted { display: flex; flex-wrap: wrap; gap: 4px; margin: -4px 8px 0; position: relative; z-index: 1; }
+.sc-reacted button { border: 1px solid #e2e4ea; border-radius: 12px; background: #fff; color: #222; font-size: 12.5px; line-height: 1; padding: 4px 7px; box-shadow: 0 1px 2px rgba(0,0,0,.12); cursor: pointer; }
+.sc-reacted button.on { border-color: #ff8c00; background: #fff1da; }
+.sc-reacts { display: flex; justify-content: space-between; margin: 0 0 6px; padding: 6px; border-radius: 30px; background: #f0f1f4; }
+.sc-reacts button { border: 0; background: none; border-radius: 50%; width: 44px; height: 44px; font-size: 25px; line-height: 1; cursor: pointer; }
+.sc-reacts button.on { background: #ffd899; }
+html body .sc-panel.thread .sc-foot { background: #e8ebf0; gap: 6px; }
+html body .sc-panel.thread .sc-input { border-radius: 24px; min-height: 46px; padding: 11px 16px; font-size: 15px; }
+html body .sc-panel.thread .sc-send { background: #ff8c00; color: #111; width: 46px; height: 46px; }
+html body .sc-panel.thread .sc-send.wait { background: #9aa0aa !important; }
+html body .sc-panel.thread .sc-typing { color: #c2540a; }
+html body .sc-panel.thread .sc-dots i { background: #ff8c00; }
+.sc-reply { border-left-color: #00a884; }
+.sc-stick { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 46px; border: 0; background: none; color: #555a66; cursor: pointer; }
+.sc-stick .sc-ic { width: 25px; height: 25px; }
+.sc-stickers { width: 100%; display: flex; gap: 12px; padding: 10px; border-radius: 14px; background: #fff; }
+.sc-stickers[hidden] { display: none; }
+.sc-stickers button { border: 0; padding: 0; background: none; cursor: pointer; }
+.sc-stickers img { display: block; width: 92px; height: 92px; object-fit: cover; border-radius: 12px; }
