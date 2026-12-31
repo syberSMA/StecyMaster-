@@ -238,14 +238,20 @@ const parsePath = (p) => {
 const hash = async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 async function syncApproved(db, uid) {
-  // Item sendiri, ditambah item tim (minimal 3 orang) yang diikuti sebagai kolaborator
-  const slots = ['collab', 'collab2', 'collab3'];
-  const uidOf = (s) => `json_extract(data,'$.${s}.uid')`;
-  const ok = (s) => `IFNULL(json_extract(data,'$.${s}.status'),'')='accepted'`;
-  const team = [[0, 1], [0, 2], [1, 2]].map(([a, b]) => `(${ok(slots[a])} AND ${ok(slots[b])} AND ${uidOf(slots[a])}!=${uidOf(slots[b])})`).join(' OR ');
-  const member = slots.map((s) => `(${ok(s)} AND ${uidOf(s)}=profiles.id)`).join(' OR ');
-  const count = `(SELECT COUNT(*) FROM items WHERE node='items_public' AND (uid=profiles.id OR ((${member}) AND (${team}))))`;
-  await db.prepare(`UPDATE profiles SET data=json_set(data,'$.approvedCount',${count}) WHERE id=? AND COALESCE(json_extract(data,'$.approvedCount'),-1)!=${count}`).bind(uid).run();
+  // Item sendiri, ditambah item orang lain yang diikuti sebagai kolaborator
+  const member = ['collab', 'collab2', 'collab3']
+    .map((s) => `(IFNULL(json_extract(data,'$.${s}.status'),'')='accepted' AND json_extract(data,'$.${s}.uid')=profiles.id)`).join(' OR ');
+  const count = `(SELECT COUNT(*) FROM items WHERE node='items_public' AND (uid=profiles.id OR ${member}))`;
+  const done = await db.prepare(`UPDATE profiles SET data=json_set(data,'$.approvedCount',${count}) WHERE id=? AND COALESCE(json_extract(data,'$.approvedCount'),-1)!=${count}`).bind(uid).run();
+  return done.meta.changes > 0;
+}
+
+// Profil orang lain cukup dicek sesekali supaya hemat baca D1
+const checkedAt = new Map();
+async function freshApproved(env, auth, uid) {
+  if (auth?.uid !== uid && Date.now() - (checkedAt.get(uid) || 0) < 600000) return;
+  checkedAt.set(uid, Date.now());
+  if (await syncApproved(env.DB, uid)) await env.DB.prepare("INSERT OR REPLACE INTO records VALUES ('_meta','ver',?)").bind(crypto.randomUUID()).run();
 }
 
 async function doRead(store, auth, req, version) {
@@ -256,7 +262,7 @@ async function doRead(store, auth, req, version) {
     if (!path.length) throw new Denied('root');
     const ctx = { store, auth, over: null, now: Date.now() };
     if (!(await retry(store, () => granted('.read', ctx, path)))) throw new Denied('read');
-    if (path[0] === 'profiles' && auth && path[1] === auth.uid) await syncApproved(store.db, auth.uid);
+    if (path[0] === 'profiles' && path[1]) await freshApproved({ DB: store.db }, auth, path[1]);
     let value = await retry(store, () => store.read(path));
     if (value === null) value = await inlineFileKey(store, path);
     value = outgoing(path, value);
@@ -353,6 +359,17 @@ async function doWrite(env, store, auth, writes) {
   statements.push(env.DB.prepare("INSERT OR IGNORE INTO records VALUES ('_meta','live','true')"));
   if (list.some((w) => w.path[0] !== 'presence')) statements.push(env.DB.prepare("INSERT OR REPLACE INTO records VALUES ('_meta','ver',?)").bind(crypto.randomUUID()));
   await env.DB.batch(statements);
+
+  // Item atau tim berubah: hitung ulang upload pemilik dan kolaboratornya
+  const members = new Set();
+  for (const w of list) {
+    if (w.path[0] !== 'items_public' || !w.path[1] || w.path[2] === 'downloadCount' || w.path[2] === 'votes') continue;
+    const item = await retry(store, () => store.read(['items_public', w.path[1]], over));
+    for (const v of [w.old, w.value, item, item?.collab, item?.collab2, item?.collab3]) {
+      if (typeof v?.uid === 'string') members.add(v.uid);
+    }
+  }
+  for (const uid of [...members].slice(0, 12)) await syncApproved(env.DB, uid);
 }
 
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });

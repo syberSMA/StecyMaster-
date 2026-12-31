@@ -4735,9 +4735,7 @@ async function computeApprovedCountsPlan() {
             }
             approvedCounts[uid] = (approvedCounts[uid] || 0) + 1;
             const team = collabList(v);
-            if (new Set(team.map(c => c.uid)).size >= 2) {
-                new Set(team.map(c => c.uid)).forEach(cu => { if (cu !== uid && existingProfiles[cu]) approvedCounts[cu] = (approvedCounts[cu] || 0) + 1; });
-            }
+            new Set(team.map(c => c.uid)).forEach(cu => { if (cu !== uid && existingProfiles[cu]) approvedCounts[cu] = (approvedCounts[cu] || 0) + 1; });
         });
     }
 
@@ -8795,12 +8793,23 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
 let cachedFilteredItems = [];
 
 let ownStatsUid = '', ownStatsBusy = false;
+// Item orang lain yang diikuti pengguna ini sebagai kolaborator, sebagai [id, data]
+async function fetchCollabItems(uid) {
+  const found = new Map();
+  await Promise.all(COLLAB_SLOTS.map(async (slot) => {
+      const snap = await withTimeout(get(query(ref(db, 'items_public'), orderByChild(`${slot}/uid`), equalTo(uid))), 10000);
+      snap.forEach(c => { const v = c.val(); if (v.uid !== uid && v[slot]?.status === 'accepted') found.set(c.key, v); });
+  }));
+  return [...found];
+}
+
 async function loadOwnItems(uid) {
   if (ownStatsBusy) return;
   ownStatsBusy = true;
   try {
       const snap = await withTimeout(get(query(ref(db, 'items_public'), orderByChild('uid'), equalTo(uid))), 10000);
       snap.forEach(c => { const item = normalizeDynamicItem(c.key, c.val()); if (item) dynamicItemsMap.set(item.id, item); });
+      (await fetchCollabItems(uid).catch(() => [])).forEach(([key, val]) => { const item = normalizeDynamicItem(key, val); if (item) dynamicItemsMap.set(item.id, item); });
       ownStatsUid = uid;
       syncGlobalArraysFromDynamicMap(true);
       updateMyProfileStats();
@@ -8818,6 +8827,7 @@ function updateMyProfileStats() {
   let totalMyUploads = 0;
   let totalMyDownloads = 0;
   globalAllItems.forEach(it => {
+      if (it.uid !== currentUser.uid && collabList(it).some(c => c.uid === currentUser.uid)) totalMyUploads++;
       if (it.uid === currentUser.uid) {
           totalMyUploads++;
           const catLow = String(it.category || '').toLowerCase();
@@ -15679,7 +15689,7 @@ window.openCollabSheet = (itemId) => {
     if (!item || !currentUser) return;
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;';
-    box.innerHTML = '<div style="background:var(--bg-surface);color:var(--text-main);width:100%;max-width:480px;max-height:85vh;overflow-y:auto;padding:16px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:10px;"><b>Kolaborator</b><small style="color:var(--text-muted)">Maksimal 3 kolaborator. Kalau 2 orang atau lebih sudah menerima, tiap kolaborator dapat 1 poin badge.</small><div data-body style="display:flex;flex-direction:column;gap:8px;"></div><button type="button" class="btn btn-secondary" data-close>Tutup</button></div>';
+    box.innerHTML = '<div style="background:var(--bg-surface);color:var(--text-main);width:100%;max-width:480px;max-height:85vh;overflow-y:auto;padding:16px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:10px;"><b>Kolaborator</b><small style="color:var(--text-muted)">Maksimal 3 kolaborator. Item ini dihitung sebagai upload untuk tiap kolaborator yang menerima.</small><div data-body style="display:flex;flex-direction:column;gap:8px;"></div><button type="button" class="btn btn-secondary" data-close>Tutup</button></div>';
     const body = box.querySelector('[data-body]');
     const close = () => box.remove();
     box.querySelector('[data-close]').onclick = close;
@@ -15873,15 +15883,18 @@ window.openPublicProfile = async (uid) => {
     const status = document.createElement('p'); status.innerHTML = '<div class="sk sk-avatar"></div><div class="sk sk-line"></div><div class="sk sk-box"></div><div class="sk-grid">' + '<div class="sk sk-card"></div>'.repeat(6) + '</div>';
     status.setAttribute('aria-busy', 'true'); inner.append(status);
     try {
-        const [pr, fr, ir] = await Promise.allSettled([
+        const [pr, fr, ir, cr] = await Promise.allSettled([
             withTimeout(get(ref(db, `profiles/${uid}`)), 12000), withTimeout(get(ref(db, `follows/${uid}`)), 8000),
-            withTimeout(get(query(ref(db, 'items_public'), orderByChild('uid'), equalTo(uid))), 12000)
+            withTimeout(get(query(ref(db, 'items_public'), orderByChild('uid'), equalTo(uid))), 12000),
+            fetchCollabItems(uid)
         ]);
         const profile = (pr.status === 'fulfilled' && pr.value.val()) || allProfilesMap[uid];
         if (!profile) throw new Error('profile');
         const f = fr.status === 'fulfilled' ? fr.value : { exists: () => false, val: () => null };
         const local = globalAllItems.filter(x => x.uid === uid);
-        const items = ir.status === 'fulfilled' ? ir.value : { forEach: (cb) => local.forEach(x => cb({ key: x.id, val: () => x })) };
+        const own = ir.status === 'fulfilled' ? ir.value : { forEach: (cb) => local.forEach(x => cb({ key: x.id, val: () => x })) };
+        const shared = cr.status === 'fulfilled' ? cr.value : [];
+        const items = { forEach: (cb) => { own.forEach(cb); shared.forEach(([key, val]) => cb({ key, val: () => val })); } };
         allProfilesMap[uid] = profile;
         const info = resolveCreatorInfo(uid, profile.username);
         status.remove();
