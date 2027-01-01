@@ -650,9 +650,9 @@ function fit() {
   if (!vv || !isOpen || !peer) { panel.style.top = panel.style.bottom = ''; return; }
   const bottom = body.scrollHeight - body.scrollTop - body.clientHeight < 90;
   // bagian layar yang ketutup keyboard (0 kalau browser sudah mengecilkan halamannya sendiri)
-  const cover = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-  panel.style.top = vv.offsetTop > 1 ? vv.offsetTop + 'px' : '';
-  panel.style.bottom = cover > 1 ? cover + 'px' : '';
+  const cover = Math.max(0, window.innerHeight - vv.height - vv.offsetTop), z = window.uiZoom || 1;
+  panel.style.top = vv.offsetTop > 1 ? vv.offsetTop / z + 'px' : '';
+  panel.style.bottom = cover > 1 ? cover / z + 'px' : '';
   if (bottom || document.activeElement === input) body.scrollTop = body.scrollHeight;
 }
 window.addEventListener('resize', fit);

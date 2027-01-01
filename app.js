@@ -2922,7 +2922,7 @@ window.switchScreen = (id) => {
     } else if (id === 'screen-profile') {
         if (currentUser) loadNotifications();
         const hasActiveTab = Boolean(document.querySelector('#screen-profile .profile-content-section.active'));
-        if (!hasActiveTab && window.innerWidth >= 900) {
+        if (!hasActiveTab && window.innerWidth / (window.uiZoom || 1) >= 900) {
             window.switchProfileTab('content', false);
         }
     } else if (id === 'screen-admin') {
@@ -6442,7 +6442,7 @@ window.switchProfileTab = (tab, autoScroll = true) => {
     if (target) {
         target.classList.remove('hidden');
         target.classList.add('active');
-        if (autoScroll && window.innerWidth < 900) {
+        if (autoScroll && window.innerWidth / (window.uiZoom || 1) < 900) {
             requestAnimationFrame(() => {
                 target.scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
@@ -15857,7 +15857,7 @@ window.openCollabSheet = (itemId) => {
     if (!item || !currentUser) return;
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;';
-    box.innerHTML = '<div style="background:var(--bg-surface);color:var(--text-main);width:100%;max-width:480px;max-height:85vh;overflow-y:auto;padding:16px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:10px;"><b>Kolaborator</b><small style="color:var(--text-muted)">Maksimal 3 kolaborator. Item ini dihitung sebagai upload untuk tiap kolaborator yang menerima.</small><div data-body style="display:flex;flex-direction:column;gap:8px;"></div><button type="button" class="btn btn-secondary" data-close>Tutup</button></div>';
+    box.innerHTML = '<div style="background:var(--bg-surface);color:var(--text-main);width:100%;max-width:480px;max-height:calc(85vh / var(--z, 1));overflow-y:auto;padding:16px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:10px;"><b>Kolaborator</b><small style="color:var(--text-muted)">Maksimal 3 kolaborator. Item ini dihitung sebagai upload untuk tiap kolaborator yang menerima.</small><div data-body style="display:flex;flex-direction:column;gap:8px;"></div><button type="button" class="btn btn-secondary" data-close>Tutup</button></div>';
     const body = box.querySelector('[data-body]');
     const close = () => box.remove();
     box.querySelector('[data-close]').onclick = close;
@@ -15881,7 +15881,7 @@ window.openCollabSheet = (itemId) => {
         const input = document.createElement('input');
         input.className = 'form-control'; input.placeholder = 'Cari username untuk diundang';
         const list = document.createElement('div');
-        list.style.cssText = 'display:flex;flex-direction:column;gap:8px;max-height:36vh;overflow-y:auto;';
+        list.style.cssText = 'display:flex;flex-direction:column;gap:8px;max-height:calc(36vh / var(--z, 1));overflow-y:auto;';
         let timer;
         input.oninput = () => {
             clearTimeout(timer);

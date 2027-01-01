@@ -38,7 +38,7 @@ body.theme-manga .comment-author { background: #202024; color: #fff !important; 
 /* ===== Chat teman ===== */
 .sc-panel[hidden], .sc-foot[hidden] { display: none !important; }
 .sc-count { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #d91e36; color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
-.sc-panel { position: fixed; inset: 0; z-index: 950; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; background: #e9e5db; color: #111; font-family: 'Poppins', sans-serif; height: 100dvh; }
+.sc-panel { position: fixed; inset: 0; z-index: 950; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; background: #e9e5db; color: #111; font-family: 'Poppins', sans-serif; height: calc(100dvh / var(--z, 1)); }
 .sc-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #17171a; color: #fff; }
 .sc-head h2 { flex: 1; margin: 0; font-size: 17px; color: #fff; }
 .sc-back { background: none; border: 0; color: #fff; font-size: 22px; padding: 2px 6px; cursor: pointer; }
@@ -207,14 +207,14 @@ html body.theme-manga .sc-panel header.sc-head h2, html body.theme-manga .sc-pan
 html body .article-creator-chip-row { flex-wrap: wrap; }
 html body .article-creator-chip-row img.article-creator-mini-avatar { width: 24px !important; height: 24px !important; min-width: 24px; max-width: 24px !important; min-height: 24px; max-height: 24px !important; flex: 0 0 24px; padding: 0; border-radius: 50% !important; object-fit: cover !important; aspect-ratio: 1; }
 /* v65: beranda tidak boleh mengintip di sekitar chat saat keyboard terbuka */
-html body .sc-panel.thread { box-shadow: 0 100vh 0 0 #17171a, 0 -100vh 0 0 #17171a; }
+html body .sc-panel.thread { box-shadow: 0 calc(100vh / var(--z, 1)) 0 0 #17171a, 0 -100vh 0 0 #17171a; }
 html body.sc-thread-open { overflow: hidden !important; }
 html body.sc-thread-open .online-bar { visibility: hidden !important; }
 
 /* v66: popup form channel bisa digeser, latar diam */
 .creator-overlay { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; padding: 16px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; background: rgba(0,0,0,.65); }
 /* v66: layar detail & artikel selalu penuh sampai atas keyboard (tanpa celah) */
-html body #screen-detail-container, html body #screen-article-container { top: 0 !important; bottom: 0 !important; height: auto !important; min-height: 0 !important; max-height: none !important; box-shadow: 0 100vh 0 0 var(--bg-dark); }
+html body #screen-detail-container, html body #screen-article-container { top: 0 !important; bottom: 0 !important; height: auto !important; min-height: 0 !important; max-height: none !important; box-shadow: 0 calc(100vh / var(--z, 1)) 0 0 var(--bg-dark); }
 
 /* v67: love dari pembuat */
 .creator-love { position: relative; display: inline-block; width: 24px; height: 24px; margin: 0 4px; vertical-align: middle; }
@@ -229,7 +229,7 @@ html body #screen-detail-container, html body #screen-article-container { top: 0
 .sc-verified .tick { fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
 /* v67: obrolan gaya WhatsApp */
 html body .sc-panel.thread header.sc-head { background: #008069 !important; background-image: none !important; border: 0 !important; }
-html body .sc-panel.thread { background: #efeae2; box-shadow: 0 100vh 0 0 #efeae2, 0 -100vh 0 0 #008069; }
+html body .sc-panel.thread { background: #efeae2; box-shadow: 0 calc(100vh / var(--z, 1)) 0 0 #efeae2, 0 -100vh 0 0 #008069; }
 html body .sc-panel.thread .sc-title small { color: #d7f2ec; }
 html body .sc-panel.thread header.sc-head .sc-mini, html body .sc-panel.thread header.sc-head .sc-ttl { background: transparent !important; border: 0 !important; color: #fff !important; box-shadow: none !important; }
 html body .sc-panel.thread .sc-foot { background: #efeae2; }
@@ -282,7 +282,7 @@ html body .sc-panel:not(.thread) .sc-list .sc-row .sc-count { position: absolute
 .sc-empty b { font-size: 15px; }
 .sc-empty span { font-size: 12.5px; color: #6b7280; }
 /* v69: ruang obrolan */
-html body .sc-panel.thread { background: #e8ebf0; box-shadow: 0 100vh 0 0 #e8ebf0, 0 -100vh 0 0 #17171a; }
+html body .sc-panel.thread { background: #e8ebf0; box-shadow: 0 calc(100vh / var(--z, 1)) 0 0 #e8ebf0, 0 -100vh 0 0 #17171a; }
 html body .sc-panel.thread header.sc-head { background: #17171a !important; }
 html body .sc-panel.thread .sc-title small { color: #b9bcc6; }
 html body .sc-panel.thread .sc-title b { font-size: 15.5px; }
@@ -349,7 +349,7 @@ html body .sc-tick svg { stroke-width: 3.2; }
 .sc-thread, .sc-thread * { touch-action: pan-y; }
 /* v70: tampilan alasan hapus, rilis APK */
 .reason-overlay { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.6); }
-.reason-card { width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 2px solid #111; border-radius: 16px; background: #fff; color: #111; }
+.reason-card { width: 100%; max-width: 420px; max-height: calc(90vh / var(--z, 1)); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 2px solid #111; border-radius: 16px; background: #fff; color: #111; }
 .reason-card b { font-size: 17px; }
 .reason-card p { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .reason-card small { color: #666; }
@@ -374,7 +374,7 @@ html body .sc-stickers { display: block; padding: 8px; }
 .sc-sticker-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
 html body .sc-stickers .sc-sticker-tabs button { padding: 5px 12px; border: 1.5px solid #17171a; border-radius: 16px; background: #fff; color: #17171a; font: inherit; font-size: 12px; font-weight: 700; }
 html body .sc-stickers .sc-sticker-tabs button.on { background: #ff8c00; }
-.sc-sticker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-height: min(210px, 30vh); overflow-y: auto; overscroll-behavior: contain; }
+.sc-sticker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-height: min(210px, calc(30vh / var(--z, 1))); overflow-y: auto; overscroll-behavior: contain; }
 .sc-sticker-grid p { grid-column: 1 / -1; margin: 14px 0; text-align: center; font-size: 12.5px; color: #6b7280; }
 html body .sc-stickers .sc-sticker-grid img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; border-radius: 10px; }
 html body .sc-sticker { object-fit: contain; }
@@ -404,7 +404,7 @@ html body .sc-msg .sc-bubble.tier3:not(.sticker) { border-left: 3px solid #22b8e
 
 /* v74: chat selalu menempel di atas keyboard, tanpa celah */
 html body .sc-panel.thread { top: 0; bottom: 0; height: auto; }
-html body .sc-panel.thread::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 100vh; background: #e8ebf0; }
+html body .sc-panel.thread::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: calc(100vh / var(--z, 1)); background: #e8ebf0; }
 /* v74: badge di chat */
 .sc-badges { display: inline-flex; flex: none; align-items: center; gap: 3px; vertical-align: middle; }
 .sc-badges:empty { display: none; }
@@ -415,7 +415,7 @@ html body .sc-panel.thread::after { content: ''; position: absolute; left: 0; ri
 .sc-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sc-who { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 /* v74: info pesan */
-.sc-sheet-card { max-height: 78dvh; overflow-y: auto; }
+.sc-sheet-card { max-height: calc(78dvh / var(--z, 1)); overflow-y: auto; }
 .sc-info-msg { margin: 4px 0 2px; padding: 8px 10px; border-radius: 9px; background: #e8ebf0; font-size: 13px; overflow-wrap: anywhere; }
 .sc-person { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 8px; padding: 6px 2px; border: 0; background: none; text-align: left; font-family: 'Poppins', sans-serif; color: #111; cursor: pointer; }
 .sc-person .sc-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
@@ -448,27 +448,9 @@ button, [role="button"] { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) { body #main-bottom-nav.bottom-nav { transition: none; } }
 
 /* v75: desktop (juga mode "Situs desktop" di HP) */
-@media (min-width: 900px) and (min-height: 521px) {
-  body { padding-left: 110px; }
-  body #main-bottom-nav .nav-item span { letter-spacing: 0; white-space: nowrap; font-size: 10.5px; }
-  body #main-bottom-nav.bottom-nav { left: 12px !important; right: auto !important; top: 50% !important; bottom: auto !important; transform: translateY(-50%) !important; translate: none; flex-direction: column; gap: 6px; width: 92px !important; max-width: 92px !important; height: auto !important; padding: 8px 6px !important; border-radius: 22px; }
-  body #main-bottom-nav .bottom-nav-slider { display: none; }
-  body #main-bottom-nav .nav-item { flex: none; width: 100%; min-height: 58px; border-radius: 16px; }
-  body #main-bottom-nav .nav-item.active { background: #ff8c00; color: #111; }
-  body #main-bottom-nav .nav-item:not(.active):hover { background: rgba(255,140,0,.16); }
-  body.sc-thread-open #main-bottom-nav { display: none; }
-}
-@media (min-width: 900px) {
-  html body .sc-panel { max-width: 720px; border-left: 2px solid #111; border-right: 2px solid #111; box-shadow: 0 0 60px rgba(0,0,0,.28); }
-  html body .sc-panel.thread::after { content: none; }
-  .bottom-sheet { max-width: 560px; left: 50%; margin-left: -280px; }
-  .detail-header-img-wrapper { width: calc(100% - 64px); max-width: 920px; margin: 18px auto 0; border: 2px solid #111; border-radius: 14px; overflow: hidden; }
-  .detail-header-img-wrapper img { object-fit: contain; }
-  .detail-content-area { margin-left: auto; margin-right: auto; width: 100%; }
-}
-@media (hover: hover) and (min-width: 900px) {
-  .content-list > * { transition: translate .15s ease; }
-  .content-list > *:hover { translate: 0 -3px; }
-  ::-webkit-scrollbar { width: 11px; height: 11px; }
-  ::-webkit-scrollbar-thumb { background: #8f8a7d; border: 3px solid transparent; border-radius: 10px; background-clip: padding-box; }
-}
+
+
+
+
+/* v76: di layar lebar tampilannya sama dengan HP, hanya diperbesar */
+html body .sc-panel { max-width: none; }

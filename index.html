@@ -93,12 +93,32 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
-  <link rel="modulepreload" href="app.js?v=75">
+  <link rel="modulepreload" href="app.js?v=76">
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="style.css?v=39">
-  <link rel="stylesheet" href="features.css?v=75">
+  <script>
+    // Mode "Situs desktop" di HP: tampilan tetap versi HP, hanya diperbesar mengisi layar
+    (function () {
+      var lastWidth = 0;
+      function fitUI() {
+        var w = window.innerWidth;
+        if (w === lastWidth) return; // keyboard muncul tidak mengubah skala
+        lastWidth = w;
+        var z = 1, touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+        if (w >= 700 && touch && (window.innerHeight > w * 1.4 || Math.min(screen.width, screen.height) < 600)) {
+          z = Math.min(screen.width, screen.height) < 600 && window.innerHeight < w ? 1.3 : w / 430;
+        } else if (w >= 1200) z = 1.2;
+        window.uiZoom = z;
+        document.documentElement.style.zoom = z === 1 ? '' : z;
+        document.documentElement.style.setProperty('--z', z);
+      }
+      fitUI();
+      window.addEventListener('resize', fitUI);
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css?v=76">
+  <link rel="stylesheet" href="features.css?v=76">
   <style>.has-auth-snap #btn-login-header{display:none!important;}</style>
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
@@ -2133,7 +2153,7 @@
 
   <!-- HALF-SCREEN IN-APP FILE PICKER BOTTOM SHEET -->
   <div id="file-picker-sheet-overlay" class="bottom-sheet-overlay" onclick="window.closeHalfFilePicker()">
-    <div class="bottom-sheet" style="max-height: 55vh; min-height: 42vh; border-top: 2px solid var(--primary);" onclick="event.stopPropagation()">
+    <div class="bottom-sheet" style="max-height: calc(55vh / var(--z, 1)); min-height: calc(42vh / var(--z, 1)); border-top: 2px solid var(--primary);" onclick="event.stopPropagation()">
       <div style="width:42px; height:5px; background:var(--border-color); border-radius:3px; margin:0 auto 14px;"></div>
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
         <h3 id="half-picker-title" class="font-bold text-main" style="font-size:16px;">Pilih File dari Perangkat</h3>
@@ -2198,7 +2218,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=75"></script>
+  <script type="module" src="app.js?v=76"></script>
   <script>
     setTimeout(function () {
       var sp = document.getElementById('screen-splash');
@@ -2216,8 +2236,8 @@
       if (sp) { sp.classList.add('splash-fade-out', 'hidden'); }
     };
   </script>
-  <script type="module" src="chat.js?v=75"></script>
-  <script type="module" src="i18n-en.js?v=75"></script>
-  <script type="module" src="search.js?v=75"></script>
+  <script type="module" src="chat.js?v=76"></script>
+  <script type="module" src="i18n-en.js?v=76"></script>
+  <script type="module" src="search.js?v=76"></script>
 </body>
 </html>
