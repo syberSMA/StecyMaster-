@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <title>StecyMaster Forum - Mod, Texture, Map &amp; Server MCPE</title>
   <meta name="description" content="StecyMaster Forum - Forum komunitas Minecraft PE (MCPE) untuk berbagi Mod, Texture Pack, Map, Launcher, Plugin Server, kategori MCPE and Craftman, dan live status Server RakNet UDP.">
   <meta name="keywords" content="StecyMaster, Minecraft PE, MCPE, Mod MCPE, Texture Pack MCPE, Map MCPE, Launcher MCPE 0.15.10, Server MCPE, PocketMine-MP, Craftman">
@@ -93,12 +93,12 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
-  <link rel="modulepreload" href="app.js?v=74">
+  <link rel="modulepreload" href="app.js?v=75">
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="style.css?v=39">
-  <link rel="stylesheet" href="features.css?v=74">
+  <link rel="stylesheet" href="features.css?v=75">
   <style>.has-auth-snap #btn-login-header{display:none!important;}</style>
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
@@ -1479,7 +1479,11 @@
                 <p id="detail-desc" class="detail-desc-text text-selectable"></p>
             </div>
 
-            <div id="detail-action-container" style="margin-bottom: 18px;"></div>
+            <div id="detail-action-container" style="margin-bottom: 10px;"></div>
+            <button type="button" class="btn btn-secondary detail-share-btn" onclick="window.shareCurrentItem()">
+                <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg>
+                <span>Bagikan item</span>
+            </button>
 
             <!-- KOMENTAR (PADAT & HEMAT RUANG) -->
             <div class="comments-section">
@@ -1608,6 +1612,10 @@
 
     <!-- SECTION 2: BANTUAN & KOMUNITAS (IKON SVG RESMI) -->
     <ul class="sidebar-section">
+      <li id="drawer-fullscreen" class="web-only" onclick="window.toggleFullscreen()">
+        <svg class="sidebar-brand-icon" viewBox="0 0 24 24" fill="none" stroke="#ff8c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        <span>Layar Penuh</span>
+      </li>
       <li class="web-only" onclick="window.closeAllDrawers(); window.openApkRelease()">
         <svg class="sidebar-brand-icon" viewBox="0 0 24 24" fill="none" stroke="#ff8c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M12 7v8M9 12l3 3 3-3"/></svg>
         <span>Download Aplikasi</span>
@@ -2190,7 +2198,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=74"></script>
+  <script type="module" src="app.js?v=75"></script>
   <script>
     setTimeout(function () {
       var sp = document.getElementById('screen-splash');
@@ -2208,8 +2216,8 @@
       if (sp) { sp.classList.add('splash-fade-out', 'hidden'); }
     };
   </script>
-  <script type="module" src="chat.js?v=74"></script>
-  <script type="module" src="i18n-en.js?v=74"></script>
-  <script type="module" src="search.js?v=74"></script>
+  <script type="module" src="chat.js?v=75"></script>
+  <script type="module" src="i18n-en.js?v=75"></script>
+  <script type="module" src="search.js?v=75"></script>
 </body>
 </html>

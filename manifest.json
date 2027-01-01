@@ -3,7 +3,7 @@
   "short_name": "StecyMaster",
   "description": "Forum komunitas StecyMaster (@stecymc) untuk berbagi Mod, Texture Pack, Map, Launcher, Plugin Server, dan Server MCPE (0.14.3 - 0.15.10).",
   "start_url": "/",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#161616",
   "theme_color": "#ff8c00",
   "icons": [

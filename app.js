@@ -1159,18 +1159,23 @@ window.closeArticleReader = () => {
   requestAnimationFrame(() => window.scrollTo(0, targetY));
 };
 
-window.shareCurrentArticle = async () => {
-  const titleEl = document.getElementById('article-reader-title');
-  const shareTitle = titleEl ? titleEl.textContent : 'Artikel StecyMaster';
-  const shareUrl = window.location.origin + '/?article=' + encodeURIComponent(currentArticleId || '');
+// Bagikan link: pakai menu bagikan HP, kalau tidak ada link disalin
+async function shareLink(title, path) {
+  const url = window.location.origin + path;
+  if (window.AndroidBridge?.share) return window.AndroidBridge.share(title, url);
   if (navigator.share) {
-    try {
-      await navigator.share({ title: shareTitle, url: shareUrl });
-      return;
-    } catch {}
+    try { await navigator.share({ title, url }); return; }
+    catch (e) { if (e?.name === 'AbortError') return; }
   }
-  window.copyText(shareUrl);
+  window.copyText(url);
+}
+window.shareItem = (id) => {
+  const item = globalAllItems.find(i => String(i.id) === String(id));
+  const path = String(id).startsWith('git_') ? '/?item=' : '/i/';
+  return shareLink(item?.title || 'StecyMaster', path + encodeURIComponent(id));
 };
+window.shareCurrentItem = () => { if (currentDetailItemId) window.shareItem(currentDetailItemId); };
+window.shareCurrentArticle = () => shareLink(document.getElementById('article-reader-title')?.textContent || 'Artikel StecyMaster', '/a/' + encodeURIComponent(currentArticleId || ''));
 
 function loadArticleComments(articleId) {
   const listEl = document.getElementById('article-comments-list');
@@ -8749,6 +8754,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
             </div>
             <div class="server-badges-row">
                 <div class="${initBadgeCls}" id="status-${item.id}" data-target="${escapeHtml(ipTarget)}">${escapeHtml(initBadgeText)}</div>
+                <button type="button" class="card-share-btn" aria-label="Bagikan" onclick="event.stopPropagation(); window.shareItem('${item.id}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button>
                 <button type="button" class="${starClass}" data-star-item-id="${item.id}" onclick="event.stopPropagation(); window.toggleVote('${item.id}')">
                     <svg style="width:14px; height:14px;" viewBox="0 0 24 24" fill="${isVoted ? '#fbc02d' : 'none'}" stroke="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
                     <span>${starsCount}</span>
@@ -16614,3 +16620,57 @@ function paintRings() {
 
 // ambil statistik begitu sesi siap
 onAuthStateChanged(getAuth(), (user) => { if (user) setTimeout(updateMyProfileStats, 300); });
+
+
+// ---------- buka item/artikel dari link yang dibagikan ----------
+(() => {
+    const q = new URLSearchParams(location.search);
+    const hash = /^#item\/([^/?#]+)/.exec(location.hash);
+    const itemId = q.get('item') || hash?.[1];
+    const articleId = q.get('article');
+    if (!itemId && !articleId) return;
+    let tries = 0;
+    const open = async () => {
+        const home = document.getElementById('screen-home');
+        if (!home || home.classList.contains('hidden')) { if (++tries < 400) setTimeout(open, 300); return; }
+        history.replaceState(null, '', '/#home');
+        try {
+            if (articleId) {
+                await loadArticlesAndCoversOnce().catch(() => {});
+                window.openArticleReader(articleId);
+                return;
+            }
+            let item = globalAllItems.find(i => String(i.id) === String(itemId));
+            if (!item) {
+                const snap = await withTimeout(get(ref(db, `items_public/${itemId}`)), 10000);
+                item = snap.exists() && normalizeDynamicItem(itemId, snap.val());
+                if (item) upsertDynamicItemLive(item, false);
+            }
+            if (!item) window.showToast(t('Item ini sudah tidak tersedia.', 'This item is no longer available.'), 'info');
+            else window.openDetail(item.id);
+        } catch {
+            window.showToast(t('Gagal membuka link.', 'Could not open the link.'), 'error');
+        }
+    };
+    setTimeout(open, 600);
+})();
+
+// ---------- menu bawah bersembunyi saat menggulir ke bawah ----------
+(() => {
+    let last = window.scrollY;
+    window.addEventListener('scroll', () => {
+        const y = window.scrollY, nav = document.getElementById('main-bottom-nav');
+        if (Math.abs(y - last) < 10) return;
+        nav?.classList.toggle('nav-scrolled', y > last && y > 120);
+        last = y;
+    }, { passive: true });
+    document.getElementById('main-bottom-nav')?.addEventListener('focusin', (e) => e.currentTarget.classList.remove('nav-scrolled'));
+})();
+
+// ---------- layar penuh di browser HP (tombol navigasi muncul lagi dengan swipe) ----------
+window.toggleFullscreen = () => {
+    window.closeAllDrawers();
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => window.showToast(t('Layar penuh tidak didukung.', 'Full screen is not supported.'), 'info'));
+};
+if (!document.fullscreenEnabled) document.getElementById('drawer-fullscreen')?.remove();

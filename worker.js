@@ -28,6 +28,28 @@ async function handleAppVersion(env) {
   }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
+const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// Halaman kecil berisi judul + gambar untuk preview di WhatsApp dll, lalu membuka itemnya
+async function sharePage(env, url, kind, id) {
+  let data = {};
+  try {
+    const table = kind === 'i' ? 'items' : 'records';
+    const row = await env.DB.prepare(`SELECT data FROM ${table} WHERE node=? AND id=?`).bind(kind === 'i' ? 'items_public' : 'articles', id).first();
+    data = JSON.parse(row.data) || {};
+  } catch {}
+  const target = `/?${kind === 'i' ? 'item' : 'article'}=${id}`;
+  const title = data.title || 'StecyMaster';
+  const desc = String(data.desc_short || data.desc_id || data.description || 'Mod, texture, map, dan server MCPE').replace(/\s+/g, ' ').slice(0, 160);
+  const src = String(data.url_img || data.coverImageUrl || '');
+  const img = src.startsWith('/') ? url.origin + src : /^https:/.test(src) ? src : `${url.origin}/icons/icon.png`;
+  return new Response(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${esc(title)}</title>
+<meta property="og:type" content="website"><meta property="og:site_name" content="StecyMaster"><meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${esc(img)}"><meta property="og:url" content="${esc(url.origin + url.pathname)}">
+<meta name="twitter:card" content="summary_large_image"><meta http-equiv="refresh" content="0;url=${target}"></head>
+<body><script>location.replace(${JSON.stringify(target)})</script><a href="${target}">Buka di StecyMaster</a></body></html>`,
+    { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -49,6 +71,8 @@ export default {
     if (url.pathname.startsWith('/api/db/')) {
       return handleDb(request, env);
     }
+    const share = url.pathname.match(/^\/(i|a)\/([A-Za-z0-9_-]{1,80})\/?$/);
+    if (share) return sharePage(env, url, share[1], share[2]);
     // Gambar publik dari KV (file privat sengaja belum dibuka)
     if (url.pathname.startsWith('/media/pub/')) {
       const edge = request.method === 'GET' && !request.headers.has('range') ? globalThis.caches?.default : null;
