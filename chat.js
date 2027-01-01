@@ -116,10 +116,13 @@ const avatar = (u) => {
   img.onerror = () => img.replaceWith(el('span', 'sc-avatar', (u.username || '?')[0].toUpperCase()));
   return img;
 };
+const badges = (u) => { const s = el('span', 'sc-badges'); s.innerHTML = window.stecyBadges?.(u) || ''; return s; };
+// nama + badge; kalau string biasa (grup) dibiarkan
+const nameTag = (u) => { const b = el('b', 'sc-name'); b.append(el('span', null, u.username), badges(u)); return b; };
 const row = (u, sub, ...actions) => {
   const r = el('div', 'sc-row');
   const text = el('div', 'sc-row-text');
-  text.append(el('b', null, u.username), el('small', null, sub));
+  text.append(nameTag(u), el('small', null, sub));
   r.append(avatar(u), text, ...actions);
   return r;
 };
@@ -182,15 +185,35 @@ function showReply() {
 }
 const copy = (text) => navigator.clipboard?.writeText(text).catch(() => {});
 const full = (at) => (at ? `${day(at)} ${clock(at)}` : '-');
+const person = (u, sub, extra) => {
+  const b = btn('sc-person', null, () => { closeSheet(); profileOf(u.uid)(); });
+  const text = el('div');
+  text.append(nameTag(u), el('small', null, sub));
+  b.append(avatar(u), text, ...(extra ? [el('em', null, extra)] : []));
+  return b;
+};
 async function showInfo(m) {
   try {
     const group = peer === 'group';
     const r = await api(group ? 'ginfo' : 'info', { uid: peer, id: m.id });
-    const sent = { icon: 'check', tone: 'grey', label: t('Terkirim: ', 'Sent: ') + full(r.at) };
-    const rows = group
-      ? [sent, { icon: 'read', tone: 'blue', label: t(`Dibaca ${r.readers.length} orang`, `Read by ${r.readers.length}`) }, ...r.readers.map((label) => ({ label }))]
-      : [sent, { icon: 'read', tone: 'grey', label: t('Sampai: ', 'Delivered: ') + full(r.got) }, { icon: 'read', tone: 'blue', label: t('Dibaca: ', 'Read: ') + full(r.seen) }];
-    sheet(t('Info pesan', 'Message info'), rows);
+    const nodes = [el('p', 'sc-info-msg', pretty(m.text).slice(0, 160))];
+    const head2 = (label) => nodes.push(el('p', 'sc-info-head', label));
+    nodes.push(el('p', 'sc-info-head', t('Terkirim ', 'Sent ') + full(r.at)));
+    if (group) {
+      head2(t(`Dibaca ${r.readers.length} orang`, `Read by ${r.readers.length}`));
+      nodes.push(...r.readers.map((u) => person(u, t('Terakhir baca grup: ', 'Last read the group: ') + full(u.at))));
+      if (!r.readers.length) nodes.push(el('p', 'sc-note', t('Belum ada yang membaca.', 'Nobody has read it yet.')));
+    } else {
+      const f = data.friends.find((x) => x.uid === peer) || { uid: peer, username: '…' };
+      head2(r.seen ? t('Sudah dibaca', 'Read') : r.got ? t('Sudah sampai, belum dibaca', 'Delivered, not read') : t('Belum sampai', 'Not delivered'));
+      nodes.push(person(f, t('Sampai: ', 'Delivered: ') + full(r.got)), person(f, t('Dibaca: ', 'Read: ') + full(r.seen)));
+    }
+    if (r.reactions?.length) {
+      head2(t('Reaksi', 'Reactions'));
+      nodes.push(...r.reactions.map((u) => person(u, u.uid === data.me ? t('Kamu', 'You') : t('Memberi reaksi', 'Reacted'), u.emoji)));
+    }
+    sheet(t('Info pesan', 'Message info'), []);
+    sheetBox.firstChild.append(...nodes);
   } catch (e) { note = errorText(e); render(); }
 }
 function menu(m, name, mine) {
@@ -221,7 +244,7 @@ const circle = (cls, path) => {
 const line = (icon, title, sub, onTap, count) => {
   const r = el('div', 'sc-row tap');
   const text = el('div', 'sc-row-text');
-  text.append(el('b', null, title), el('small', null, sub));
+  text.append(typeof title === 'string' ? el('b', null, title) : title, el('small', null, sub));
   r.append(icon, text);
   if (count) r.append(el('span', 'sc-count', count > 99 ? '99+' : count));
   r.onclick = onTap;
@@ -286,7 +309,7 @@ function fillList() {
   for (const f of ok) {
     if (filter === 'group' || !match(f.username) || (filter === 'unread' && !f.unread)) continue;
     const preview = f.last ? lastLine(f.last, f.last.sender === data.me ? t('Kamu: ', 'You: ') : '') : ago(f.seen);
-    const r = line(avatar(f), f.username, preview, () => openChat(f.uid), f.unread);
+    const r = line(avatar(f), nameTag(f), preview, () => openChat(f.uid), f.unread);
     if (f.last) r.querySelector('.sc-row-text').append(el('i', null, when(f.last.at)));
     if (ago(f.seen) === 'online') r.classList.add('on');
     if (f.unread) r.classList.add('new');
@@ -294,7 +317,7 @@ function fillList() {
   }
   const found = q ? results.filter((u) => !ok.some((f) => f.uid === u.uid)) : [];
   if (found.length) out.push(el('h3', null, t('Pengguna lain', 'Other users')));
-  for (const u of found) out.push(line(avatar(u), u.username, t('Ketuk untuk lihat profil & follow', 'Tap to view profile & follow'), profileOf(u.uid)));
+  for (const u of found) out.push(line(avatar(u), nameTag(u), t('Ketuk untuk lihat profil & follow', 'Tap to view profile & follow'), profileOf(u.uid)));
   const waiting = filter === 'all' && !q ? data.followback || [] : [];
   if (waiting.length) out.push(el('h3', null, t('Mengikuti kamu', 'Follows you')));
   for (const u of waiting) {
@@ -340,7 +363,7 @@ const run = async (op, body) => {
   shownCount = -1;
   await sync();
 };
-let coolUntil = 0, typedAt = 0;
+let coolUntil = 0, typedAt = 0, sentAt = 0;
 function composer(op, max) {
   input = el('textarea', 'sc-input');
   input.rows = 1;
@@ -358,7 +381,7 @@ function composer(op, max) {
     if (op === 'gsend' && !data.group?.admin) coolUntil = Date.now() + 3200;
     const quoted = replyTo;
     replyTo = null; showReply();
-    try { await api(op, { uid: peer, text, reply: quoted?.id }); note = ''; typedAt = 0; await sync(); }
+    try { await api(op, { uid: peer, text, reply: quoted?.id }); note = ''; typedAt = 0; sentAt = Date.now(); await sync(); schedule(); }
     catch (e) { field.value = text; replyTo = quoted; showReply(); note = errorText(e); coolUntil = 0; render(); }
     setTimeout(() => { send.disabled = false; send.classList.remove('wait'); }, Math.max(0, coolUntil - Date.now()));
   });
@@ -450,7 +473,8 @@ function buildThread() {
   const f = data.friends.find((x) => x.uid === peer) || { uid: peer, username: '…' };
   const title = el('div', 'sc-title');
   status = el('small');
-  title.append(el('b', null, f.username), status);
+  title.append(nameTag(f), status);
+  title.onclick = profileOf(f.uid);
   ttlChip = picker('clock', t('Reset chat otomatis', 'Auto reset chat'), ttlOptions(), info?.ttl || 24, (hours) => run('ttl', { uid: peer, hours: Number(hours) }));
   const del = iconBtn('sc-mini', 'trash', t('Hapus chat', 'Delete chat'), () => ask(t('Hapus semua chat ini?', 'Delete all messages?'), t('Hapus', 'Delete'), () => { messages = []; run('clear', { uid: peer }); }));
   head.replaceChildren(iconBtn('sc-back', 'back', t('Kembali', 'Back'), back), avatar(f), title, ttlChip, del);
@@ -513,6 +537,7 @@ function fillThread() {
       const label = el('b', 'sc-who', who.username);
       if (who.admin) label.append(el('em', null, 'Admin'));
       else if (who.tier) { label.append(el('em', 'sc-tier', TIER_NAMES[who.tier])); label.classList.add('tier' + who.tier); bubble.classList.add('tier' + who.tier); }
+      label.append(badges(who));
       label.onclick = (e) => { e.stopPropagation(); profileOf(m.sender)(); };
       bubble.append(label);
     }
@@ -576,8 +601,17 @@ async function sync() {
   busy = true;
   const asked = isOpen ? peer : null;
   try {
-    const res = await api('sync', asked ? { uid: asked, after: messages.at(-1)?.id || 0, seen: seenGroup() } : { seen: seenGroup() });
-    data = res;
+    const lite = !!asked && data.full === asked && ++liteRuns % 10 !== 0;
+    const res = await api('sync', asked ? { uid: asked, after: messages.at(-1)?.id || 0, seen: seenGroup(), lite } : { seen: seenGroup() });
+    if (res.lite) {
+      res.friends = (data.friends || []).map((f) => res.friends.find((x) => x.uid === f.uid) || f);
+      res.waiting = data.waiting;
+      res.followback = data.followback;
+    }
+    data = { ...res, full: asked };
+    const stamp = `${res.open?.messages?.length || 0}:${(res.open?.typing || []).length}:${res.open?.peerRead || 0}`;
+    if ((res.open?.messages?.length && res.open.messages.at(-1).id !== messages.at(-1)?.id) || res.open?.typing?.length || stamp !== lastStamp) liveAt = Date.now();
+    lastStamp = stamp;
     if (asked && asked === peer) {
       if (!res.open) peer = null;
       else {
@@ -599,22 +633,29 @@ async function sync() {
   busy = false;
   if (again) { again = false; await sync(); }
 }
+let liteRuns = 0, liveAt = Date.now(), lastStamp = '';
 // berhenti mengecek kalau layar dibiarkan lebih dari 5 menit (hemat kuota)
 let touched = Date.now();
 for (const type of ['pointerdown', 'keydown', 'scroll']) addEventListener(type, () => { touched = Date.now(); }, { passive: true, capture: true });
 function schedule() {
   clearTimeout(timer);
-  const wait = isOpen ? (peer ? 3000 : 20000) : 120000;
+  const quiet = Date.now() - Math.max(liveAt, sentAt);
+  // obrolan sepi: pengecekan diperlambat supaya kuota server tidak habis
+  const wait = isOpen ? (peer ? (quiet < 45000 ? 3000 : quiet < 180000 ? 6000 : 10000) : 20000) : 120000;
   timer = setTimeout(async () => { if (!document.hidden && Date.now() - touched < 300000) await sync(); schedule(); }, wait);
 }
 function fit() {
   const vv = window.visualViewport;
-  if (!vv || !isOpen || !peer) { panel.style.height = ''; panel.style.top = ''; return; }
+  panel.style.height = '';
+  if (!vv || !isOpen || !peer) { panel.style.top = panel.style.bottom = ''; return; }
   const bottom = body.scrollHeight - body.scrollTop - body.clientHeight < 90;
-  panel.style.height = vv.height + 'px';
-  panel.style.top = vv.offsetTop + 'px';
+  // bagian layar yang ketutup keyboard (0 kalau browser sudah mengecilkan halamannya sendiri)
+  const cover = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  panel.style.top = vv.offsetTop > 1 ? vv.offsetTop + 'px' : '';
+  panel.style.bottom = cover > 1 ? cover + 'px' : '';
   if (bottom || document.activeElement === input) body.scrollTop = body.scrollHeight;
 }
+window.addEventListener('resize', fit);
 document.addEventListener('focusin', (e) => { if (panel.contains(e.target)) [120, 350, 700].forEach((ms) => setTimeout(fit, ms)); });
 document.addEventListener('focusout', (e) => { if (panel.contains(e.target)) setTimeout(fit, 250); });
 window.visualViewport?.addEventListener('resize', fit);
@@ -668,6 +709,8 @@ function closeChat() {
   schedule();
 }
 window.openFriendChat = () => openChat();
+// pesan dari panel admin ke pengunggah
+window.stecyAdminChat = (uid, text) => api('send', { uid, text });
 window.addEventListener('popstate', (e) => {
   if (!isOpen) return;
   e.stopImmediatePropagation();

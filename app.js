@@ -3964,6 +3964,9 @@ function renderEquippedBadgeForProfile(pData, size = 'sm', uid = '') {
     return out;
 }
 
+// Badge untuk chat (dipakai chat.js)
+window.stecyBadges = (user) => (user ? renderEquippedBadgeForProfile(user, 'sm', user.uid) : '');
+
 function resolveCreatorInfo(uid, fallbackName) {
     const cleanUid = String(uid || '').trim();
     const isSystem = !cleanUid || cleanUid === 'system' || String(fallbackName || '').trim().toLowerCase() === 'system';
@@ -9233,7 +9236,7 @@ async function uploadBinaryToFirebaseStorage(fileOrBlob, folder, originalName, o
   if (abortSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
   if (folder === 'previews' && targetBlob && targetBlob.type && targetBlob.type.startsWith('image/')) {
-    targetBlob = await compressImageForFreeTier(targetBlob, 1280, 0.8);
+    targetBlob = await compressImageForFreeTier(targetBlob, 1080, 0.75);
     if (abortSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if (targetBlob.size <= 750 * 1024) {
       if (typeof onProgressPct === 'function') onProgressPct(75);
@@ -10808,6 +10811,32 @@ window.deleteAdminFeedback = (id) => {
 };
 
 let pendingListenerBound = false;
+// Semua isian pengunggah supaya admin bisa memeriksa sebelum menerima
+function pendingDetailHtml(key, item) {
+    const isSrv = String(item.category || '').toLowerCase() === 'server';
+    const url = String(item.url_file || '');
+    const info = isSrv ? null : resolveItemDownloadInfo(item, url);
+    const rows = [];
+    const row = (label, value) => { if (value) rows.push(`<dt>${label}</dt><dd>${escapeHtml(String(value))}</dd>`); };
+    if (isSrv) {
+        row(t('Alamat', 'Address'), `${item.server_ip || '-'}:${item.server_port || 19132}`);
+        row(t('Negara', 'Country'), item.country);
+    } else {
+        const ext = item.fileExt || info?.fileExt;
+        row(t('Format', 'Format'), ext ? '.' + ext : t('tidak diketahui', 'unknown'));
+        row(t('Nama file', 'File name'), item.fileName || info?.downloadName);
+        if (url.startsWith('data:')) row(t('Ukuran', 'Size'), formatBytesLocalized(estimateDataUrlBytes(url)));
+        row(t('Sumber', 'Source'), /^https?:/.test(url) ? url : t('File diunggah langsung', 'Uploaded file'));
+    }
+    row(t('Versi', 'Version'), item.version);
+    const sent = Number(item.createdAt);
+    if (sent) row(t('Dikirim', 'Submitted'), new Date(sent).toLocaleString(currentLang === 'en' ? 'en-GB' : 'id-ID', { dateStyle: 'medium', timeStyle: 'short' }));
+    const desc = [item.desc_short, item.desc_id, item.description].filter(Boolean).join('\n\n');
+    const img = String(item.url_img || '');
+    const thumb = img && !/^data:video|\.(mp4|webm)(\?|$)/i.test(img) ? `<img class="pending-thumb" loading="lazy" src="${escapeHtml(img)}" alt="" onclick="window.testAdminImage('${key}')">` : '';
+    return `${thumb}<dl class="pending-info">${rows.join('')}</dl><div class="pending-desc text-selectable">${desc ? escapeHtml(desc) : t('Tanpa deskripsi.', 'No description.')}</div>`;
+}
+
 function loadPendingItems() {
   if (!isAdmin || !adminModeActive) return;
   if (pendingListenerBound) return;
@@ -10864,6 +10893,7 @@ function loadPendingItems() {
                       Pengirim:<br><span class="text-main font-bold">${escapeHtml(item.username || 'Anonim')}</span>
                   </div>
               </div>
+              ${pendingDetailHtml(child.key, item)}
               <div class="admin-queue-actions">
                 <button class="btn btn-secondary" onclick="window.testAdminImage('${child.key}')">
                     <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg> Preview
@@ -10933,7 +10963,7 @@ window.approveItem = async (id, uid, title) => {
 };
 
 window.promptReject = (id, uid, title) => { currentRejectItem = { id, uid, title }; const rr = document.getElementById('reject-reason'); if (rr) rr.value = ''; window.openDialog('dialog-reject-admin'); };
-window.submitReject = async () => { if (!currentRejectItem) return; try { await remove(ref(db, `items_pending/${currentRejectItem.id}`)); const rr = document.getElementById('reject-reason'); await push(ref(db, `notifications/${currentRejectItem.uid}`), { type: 'rejected', title: currentRejectItem.title, reason: rr ? rr.value.trim() : '-', time: serverTimestamp(), read: false }); window.closeDialog('dialog-reject-admin'); window.showModalAlert(currentLang==='id'?"Item ditolak.":"Item rejected."); currentRejectItem = null; } catch (e) {} };
+window.submitReject = async () => { if (!currentRejectItem) return; try { await remove(ref(db, `items_pending/${currentRejectItem.id}`)); const rr = document.getElementById('reject-reason'); chatRemovalReason(currentRejectItem.uid, currentRejectItem.title, rr ? rr.value.trim() : '-', true); await push(ref(db, `notifications/${currentRejectItem.uid}`), { type: 'rejected', title: currentRejectItem.title, reason: rr ? rr.value.trim() : '-', time: serverTimestamp(), read: false }); window.closeDialog('dialog-reject-admin'); window.showModalAlert(currentLang==='id'?"Item ditolak.":"Item rejected."); currentRejectItem = null; } catch (e) {} };
 
 window.deletePublicItem = (id, title, status) => {
     const isAdminSoft = !!(isAdmin && adminModeActive);
@@ -10954,6 +10984,7 @@ window.deletePublicItem = (id, title, status) => {
                     await push(ref(db, `notifications/${ownerUid}`), {
                         type: 'deleted', title: String(title || 'Item').slice(0, 160), reason: String(reason || '').slice(0, 300), time: serverTimestamp(), read: false
                     }).catch(() => window.showToast(t('Item terhapus, tapi pesan ke pengunggah gagal dikirim.', 'Item removed, but the message to the uploader failed.'), 'error'));
+                    chatRemovalReason(ownerUid, title, reason, false);
                 }
                 window.showToast(t(`"${title}" dipindahkan ke Sampah (30 hari).`, `"${title}" moved to Trash (30 days).`), 'success');
             } else {
@@ -10972,6 +11003,14 @@ window.deletePublicItem = (id, title, status) => {
     if (isAdminSoft) askDeleteReason(title, run);
     else window.showModalConfirm(confirmText, () => run(''));
 };
+
+// Alasan admin juga dikirim sebagai chat, supaya pengunggah bisa membalas
+function chatRemovalReason(uid, title, reason, rejected) {
+    if (!uid || uid === 'deleted_user' || uid === 'system' || uid === currentUser?.uid) return;
+    const head = rejected ? t('Item kamu ditolak', 'Your item was rejected') : t('Item kamu dihapus', 'Your item was removed');
+    window.stecyAdminChat?.(uid, `${head}: "${String(title || 'Item').slice(0, 120)}"\n${t('Alasan', 'Reason')}: ${String(reason || '-').slice(0, 300)}`)
+        .catch(() => window.showToast(t('Chat ke pengunggah gagal dikirim.', 'The chat message could not be sent.'), 'error'));
+}
 
 // Admin wajib menulis alasan; alasannya dikirim ke pengunggah lewat notifikasi
 function askDeleteReason(title, onSend) {
@@ -13158,6 +13197,7 @@ window.openOwnerEditLink = async (itemId, status = 'Approved') => {
         imgEl.value = '';
         imgEl.dataset.current = item.url_img || '';
         imgEl.dataset.server = isSrvItem ? '1' : '';
+        imgEl.dataset.full = item.hasFullImg ? '1' : '';
     }
     showOwnerPreview(item.url_img || '');
     document.getElementById('owner-edit-img-label').textContent = isSrvItem ? t('Banner Server:', 'Server Banner:') : t('Gambar Preview:', 'Preview Image:');
@@ -13213,7 +13253,7 @@ window.pickOwnerPreview = async (input) => {
     pick.innerText = t('Memproses gambar...', 'Processing image...');
     try {
         const copy = await readFileIntoMemoryCopy(file, () => {});
-        ownerPickedImg = await uploadBinaryToFirebaseStorage(copy.blob, 'previews', copy.name, () => {});
+        ownerPickedImg = await uploadBinaryToFirebaseStorage(await compressImageForFreeTier(copy.blob, 960, 0.75), 'previews', copy.name, () => {});
         document.getElementById('owner-edit-img-url').value = '';
         showOwnerPreview(ownerPickedImg);
     } catch (err) {
@@ -13288,6 +13328,7 @@ window.saveOwnerLinkEdit = async () => {
             });
         }
         if (newImgUrl) patch.url_img = newImgUrl;
+        if (newImgUrl && imgEl?.dataset.full === '1') patch.hasFullImg = false;
         const ownerExt = normalizeFileExt(document.getElementById('owner-edit-file-ext-value')?.value || '') || extractFileInfoFromUrlOrName(newFileUrl).fileExt;
         const ownerNameRaw = (document.getElementById('owner-edit-file-name')?.value || '').trim();
         if (ownerExt && !isSrvItem) patch.fileExt = ownerExt;
@@ -13297,6 +13338,7 @@ window.saveOwnerLinkEdit = async () => {
         }
 
         if (Object.keys(patch).length) await update(ref(db, nodePath), patch);
+        if (patch.hasFullImg === false) await set(ref(db, `items_files/${itemId}/imgData`), null).catch(() => {});
         window.closeDialog('dialog-owner-edit-link');
         window.showModalAlert(t('Item berhasil diperbarui.', 'Item updated.'));
         if (window.loadMyContent) window.loadMyContent();

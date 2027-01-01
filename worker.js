@@ -51,9 +51,12 @@ export default {
     }
     // Gambar publik dari KV (file privat sengaja belum dibuka)
     if (url.pathname.startsWith('/media/pub/')) {
+      const edge = request.method === 'GET' && !request.headers.has('range') ? globalThis.caches?.default : null;
+      const saved = edge && await edge.match(request.url);
+      if (saved) return saved;
       const { value, metadata } = await env.FILES.getWithMetadata(url.pathname.slice(7), 'stream');
       if (!value) return new Response('Not Found', { status: 404 });
-      return new Response(value, {
+      const res = new Response(value, {
         headers: {
           'Content-Type': metadata?.type || 'application/octet-stream',
           'Cache-Control': 'public, max-age=31536000, immutable',
@@ -61,6 +64,8 @@ export default {
           'Content-Security-Policy': "default-src 'none'; sandbox"
         }
       });
+      if (edge) ctx.waitUntil(edge.put(request.url, res.clone()).catch(() => {}));
+      return res;
     }
     if (env && env.ASSETS && typeof env.ASSETS.fetch === 'function') {
       return env.ASSETS.fetch(request);

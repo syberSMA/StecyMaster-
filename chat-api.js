@@ -25,6 +25,7 @@ const pair = (x, y) => (x < y ? [x, y] : [y, x]);
 // Tingkat badge menentukan panjang pesan: keuntungan ini ditegakkan di server
 const tierOf = (p) => (p?.badges?.tier3 === true ? 3 : p?.badges?.tier2 === true ? 2 : p?.badges?.tier1 === true ? 1 : 0);
 const CHAT_LIMIT = [500, 1000, 1500, 2000];
+const badgeFields = (p) => ({ badges: p.badges || {}, role: p.role || '', verified: p.verified === true, ...(p.equippedBadge !== undefined ? { equippedBadge: p.equippedBadge } : {}), approvedCount: p.approvedCount || 0 });
 
 // ---------- Web Push (VAPID + RFC 8291) ----------
 const enc = new TextEncoder();
@@ -112,7 +113,7 @@ export async function handleChat(request, env, ctx) {
       const row = await db('SELECT data FROM profiles WHERE id=?', uid).first();
       if (!row) return null;
       const p = JSON.parse(row.data);
-      return { uid, username: p.username || 'User', avatar: p.avatar || '', tier: tierOf(p) };
+      return { uid, username: p.username || 'User', avatar: p.avatar || '', tier: tierOf(p), ...badgeFields(p) };
     };
     const chatLimit = async () => {
       const boss = (await db("SELECT data FROM records WHERE node='admins' AND id=?", me).first())?.data === 'true';
@@ -140,6 +141,13 @@ export async function handleChat(request, env, ctx) {
         const followed = new Set(rows.filter((r) => JSON.parse(r.data)?.[me]).map((r) => r.id));
         for (const uid of part) (followed.has(uid) ? mutual : waiting).push(uid);
       }
+      // percakapan yang dibuka admin (misalnya soal item dihapus) tetap muncul tanpa saling follow
+      for (const r of await all("SELECT a, b FROM chat_friends WHERE status='admin' AND (a=? OR b=?) LIMIT 100", me, me)) {
+        const uid = r.a === me ? r.b : r.a;
+        if (!mutual.includes(uid)) mutual.push(uid);
+        const i = waiting.indexOf(uid);
+        if (i >= 0) waiting.splice(i, 1);
+      }
       return { mutual, waiting };
     };
     const isAdmin = async () => (await db("SELECT data FROM records WHERE node='admins' AND id=?", me).first())?.data === 'true';
@@ -153,6 +161,8 @@ export async function handleChat(request, env, ctx) {
       }
       return g;
     };
+    const friendsWith = async (uid) => (await followsOf(me))[uid] && (await followsOf(uid))[me];
+    const adminThread = async () => (await db("SELECT 1 AS x FROM chat_friends WHERE a=? AND b=? AND status='admin'", a, b).first()) !== null;
     const saveGroup = (g) => db("INSERT OR REPLACE INTO records VALUES ('_meta','group',?)", JSON.stringify(g));
 
     // kutipan balasan dibuat di server, jadi tidak bisa dipalsukan
@@ -189,7 +199,9 @@ export async function handleChat(request, env, ctx) {
       const { mutual, waiting } = await relations();
       const friends = [];
       let open = null;
-      for (const peer of mutual) {
+      // lite: hanya percakapan yang sedang dibuka (daftar lengkap diperbarui sesekali)
+      const lite = input.lite === true && !!other;
+      for (const peer of lite ? mutual.filter((uid) => uid === other) : mutual) {
         const who = await profile(peer);
         if (!who) continue;
         const [x, y] = pair(me, peer);
@@ -219,7 +231,7 @@ export async function handleChat(request, env, ctx) {
         friends.push(entry);
       }
       const followback = [];
-      for (const uid of waiting.slice(-10).reverse()) { const who = await profile(uid); if (who) followback.push(who); }
+      for (const uid of lite ? [] : waiting.slice(-10).reverse()) { const who = await profile(uid); if (who) followback.push(who); }
 
       const g = await groupState();
       const admin = await isAdmin();
@@ -234,7 +246,7 @@ export async function handleChat(request, env, ctx) {
         for (const uid of new Set(messages.map((m) => m.sender))) {
           const who = await profile(uid);
           const boss = (await db("SELECT data FROM records WHERE node='admins' AND id=?", uid).first())?.data === 'true';
-          people[uid] = { username: who?.username || 'User', avatar: who?.avatar || '', admin: boss, tier: who?.tier || 0 };
+          people[uid] = { ...who, uid, username: who?.username || 'User', avatar: who?.avatar || '', admin: boss, tier: who?.tier || 0 };
         }
         // daftar id yang masih ada, supaya pesan yang dihapus admin ikut hilang
         const ids = (await all('SELECT id FROM chat_group ORDER BY id DESC LIMIT 100')).map((r) => r.id);
@@ -243,7 +255,7 @@ export async function handleChat(request, env, ctx) {
         const read = (await db('SELECT MAX(last_id) AS n FROM chat_gread WHERE uid!=?', me).first())?.n || 0;
         open = { uid: 'group', peerRead: read, reacts: await reactsIn('group', 'chat_group'), typing: await typingIn('group'), messages, people, ids, ttl: g.ttl, resetAt: g.resetAt };
       }
-      return reply({ me, now, max: await chatLimit(), friends, followback, group, open });
+      return reply({ lite,  me, now, max: await chatLimit(), friends, followback, group, open });
     }
 
     if (op === 'search') {
@@ -269,7 +281,7 @@ export async function handleChat(request, env, ctx) {
 
     if (op === 'typing') {
       if (other !== 'group') {
-        if (!(await followsOf(me))[other] || !(await followsOf(other))[me]) return bad('NOT_FRIEND', 403);
+        if (!(await friendsWith(other)) && !(await adminThread())) return bad('NOT_FRIEND', 403);
       } else if ((await groupState()).mode === 'admin' && !(await isAdmin())) return bad('ADMIN_ONLY', 403);
       await db('INSERT OR REPLACE INTO chat_typing VALUES (?,?,?)', other === 'group' ? 'group' : `${a}|${b}`, me, now).run();
       return reply({ ok: true });
@@ -281,13 +293,21 @@ export async function handleChat(request, env, ctx) {
       else await db('DELETE FROM chat_group WHERE id=? AND sender=?', id, me).run();
       return reply({ ok: true });
     }
+    const reactors = async (room, id, at) => {
+      const out = [];
+      for (const r of await all('SELECT uid, emoji FROM chat_react WHERE room=? AND msg_id=? AND msg_at=? LIMIT 30', room, id, at)) {
+        const who = await profile(r.uid);
+        if (who) out.push({ ...who, emoji: r.emoji });
+      }
+      return out;
+    };
     if (op === 'ginfo') {
       const m = await db('SELECT id, sender, at FROM chat_group WHERE id=?', Number(input.id) || 0).first();
       if (!m || (m.sender !== me && !(await isAdmin()))) return bad('NOT_FOUND', 404);
-      const rows = await all('SELECT uid FROM chat_gread WHERE last_id>=? AND uid!=? ORDER BY at DESC LIMIT 30', m.id, m.sender);
+      const rows = await all('SELECT uid, at FROM chat_gread WHERE last_id>=? AND uid!=? ORDER BY at DESC LIMIT 30', m.id, m.sender);
       const readers = [];
-      for (const r of rows) { const who = await profile(r.uid); if (who) readers.push(who.username); }
-      return reply({ at: m.at, readers });
+      for (const r of rows) { const who = await profile(r.uid); if (who) readers.push({ ...who, at: r.at }); }
+      return reply({ at: m.at, readers, reactions: await reactors('group', m.id, m.at) });
     }
     if (op === 'gsend') {
       const g = await groupState();
@@ -325,8 +345,14 @@ export async function handleChat(request, env, ctx) {
     }
 
     if (!other || other === me || !(await profile(other))) return bad('USER');
-    if (!(await followsOf(me))[other] || !(await followsOf(other))[me]) return bad('NOT_FRIEND', 403);
+    let opened = false;
+    if (!(await friendsWith(other)) && !(await adminThread())) {
+      if (!(await isAdmin())) return bad('NOT_FRIEND', 403);
+      opened = true;
+    }
     await db("INSERT OR IGNORE INTO chat_friends (a,b,status,by_uid) VALUES (?,?,'ok',?)", a, b, me).run();
+    // pesan admin disimpan 7 hari supaya sempat dibaca
+    if (opened) await db("UPDATE chat_friends SET status='admin', ttl=168 WHERE a=? AND b=?", a, b).run();
     const f = await db('SELECT * FROM chat_friends WHERE a=? AND b=?', a, b).first();
     await expire(f);
     if (op === 'clear') {
@@ -347,7 +373,7 @@ export async function handleChat(request, env, ctx) {
     if (op === 'info') {
       const m = await db('SELECT at, got_at, seen_at FROM chat_msgs WHERE id=? AND a=? AND b=? AND sender=?', Number(input.id) || 0, a, b, me).first();
       if (!m) return bad('NOT_FOUND', 404);
-      return reply({ at: m.at, got: m.got_at || m.seen_at || 0, seen: m.seen_at || 0 });
+      return reply({ at: m.at, got: m.got_at || m.seen_at || 0, seen: m.seen_at || 0, reactions: await reactors(`${a}|${b}`, Number(input.id), m.at) });
     }
     if (op === 'send') {
       const text = String(input.text || '').trim().slice(0, await chatLimit());
@@ -361,7 +387,8 @@ export async function handleChat(request, env, ctx) {
         // simpan hanya 100 pesan terakhir tiap pasangan
         db('DELETE FROM chat_msgs WHERE a=? AND b=? AND id <= (SELECT id FROM chat_msgs WHERE a=? AND b=? ORDER BY id DESC LIMIT 1 OFFSET 100)', a, b, a, b),
         // sapu chat lain yang sudah lewat waktu supaya penyimpanan tidak menumpuk
-        db('DELETE FROM chat_msgs WHERE at < ?', now - 168 * HOUR)
+        db('DELETE FROM chat_msgs WHERE at < ?', now - 168 * HOUR),
+        db('DELETE FROM chat_react WHERE msg_at < ?', now - 168 * HOUR)
       ]);
       await stopTyping(`${a}|${b}`);
       const who = await profile(me);

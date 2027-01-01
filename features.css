@@ -401,3 +401,34 @@ html body .sc-msg .sc-bubble.tier3:not(.sticker) { border-left: 3px solid #22b8e
 .map-head em { font-style: normal; font-size: 11px; font-weight: 800; color: #c2540a; }
 .map-row ul { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.6; }
 .map-perks { margin-top: 8px; }
+
+/* v74: chat selalu menempel di atas keyboard, tanpa celah */
+html body .sc-panel.thread { top: 0; bottom: 0; height: auto; }
+html body .sc-panel.thread::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 100vh; background: #e8ebf0; }
+/* v74: badge di chat */
+.sc-badges { display: inline-flex; flex: none; align-items: center; gap: 3px; vertical-align: middle; }
+.sc-badges:empty { display: none; }
+.sc-badges .stecy-badge { width: 16px; height: 16px; }
+.sc-badges .stecy-badge-tier3 { width: 23px; }
+.sc-badges svg { width: 100%; height: 100%; }
+.sc-name { display: flex !important; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+.sc-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sc-who { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+/* v74: info pesan */
+.sc-sheet-card { max-height: 78dvh; overflow-y: auto; }
+.sc-info-msg { margin: 4px 0 2px; padding: 8px 10px; border-radius: 9px; background: #e8ebf0; font-size: 13px; overflow-wrap: anywhere; }
+.sc-person { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 8px; padding: 6px 2px; border: 0; background: none; text-align: left; font-family: 'Poppins', sans-serif; color: #111; cursor: pointer; }
+.sc-person .sc-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+.sc-person > div { min-width: 0; flex: 1; }
+.sc-person b { font-size: 14px; }
+.sc-person small { display: block; font-size: 11.5px; color: #667; }
+.sc-person em { font-style: normal; font-size: 19px; }
+.sc-info-head { margin: 14px 2px 0; font-size: 12px; font-weight: 800; text-transform: uppercase; color: #667; }
+
+/* v74: detail item antre */
+.pending-thumb { width: 100%; max-height: 180px; object-fit: contain; border-radius: 8px; background: #eceae4; margin-bottom: 10px; cursor: pointer; }
+.pending-info { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 8px; font-size: 12px; }
+.pending-info dt { font-weight: 800; }
+.pending-info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.pending-desc { max-height: 190px; overflow-y: auto; padding: 9px 11px; border: 1.5px solid #111; border-radius: 8px; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sc-bubble > span { white-space: pre-wrap; overflow-wrap: anywhere; }
