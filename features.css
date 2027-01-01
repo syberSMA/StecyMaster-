@@ -509,3 +509,20 @@ img.frame-t3 { box-shadow: 0 0 0 2px #22b8e8, 0 0 0 4px #111 !important; }
 .privacy-list dt { color: var(--text-muted); font-weight: 700; }
 .privacy-list dd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 10px; font-weight: 700; overflow-wrap: anywhere; }
 .privacy-mini { flex: none; min-height: 32px; padding: 4px 12px; border: 1.5px solid #111; border-radius: 8px; background: var(--bg-surface); color: var(--text-main); font: inherit; font-size: 11.5px; cursor: pointer; }
+
+/* v79: sayap malaikat dan kartu chat pemilik badge */
+.stecy-badge-sm.stecy-winged, .stecy-badge-sm.stecy-badge-tier3 { width: 40px; height: 20px; }
+.stecy-badge-md.stecy-winged, .stecy-badge-md.stecy-badge-tier3 { width: 70px; height: 36px; }
+.stecy-badge-lg.stecy-winged, .stecy-badge-lg.stecy-badge-tier3 { width: 124px; height: 64px; }
+.creator-chip-badges .stecy-badge-sm.stecy-winged, .creator-chip-badges .stecy-badge-sm.stecy-badge-tier3 { width: 30px; height: 15px; }
+.stecy-badge .angel-wing { transform-box: fill-box; transform-origin: 100% 55%; animation: angelFlap 2.4s ease-in-out infinite; }
+@keyframes angelFlap { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(7deg); } }
+@media (prefers-reduced-motion: reduce) { .stecy-badge .angel-wing { animation: none; } }
+.tier-icon { width: 78px; }
+.tier-icon .stecy-badge, .tier-icon svg { width: 72px; height: 38px; }
+.tier-name { flex-basis: calc(100% - 90px); }
+.tier-head em { margin-left: 88px; }
+html body .sc-row.tier { margin: 6px 10px; border: 2px solid; border-radius: 16px; }
+html body .sc-row.tier-1 { border-color: #b87333; background: linear-gradient(100deg, rgba(184,115,51,.28), rgba(184,115,51,.06)); }
+html body .sc-row.tier-2 { border-color: #e0a800; background: linear-gradient(100deg, rgba(245,197,66,.36), rgba(245,197,66,.08)); }
+html body .sc-row.tier-3 { border-color: #1fb5ad; background: linear-gradient(100deg, rgba(74,237,217,.36), rgba(29,155,240,.10)); }

@@ -143,7 +143,7 @@ const hide = (key) => { try { localStorage.setItem('sc_hidden', JSON.stringify([
 let replyTo = null, replyBar = null;
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 // Tambah stiker baru: taruh stiker-N.webp di root web lalu naikkan angka ini
-const STICKERS = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`[stiker:${i + 1}]`, `/stiker-${i + 1}.webp`]));
+const STICKERS = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`[stiker:${i + 1}]`, `/stiker-${i + 1}.webp`]));
 const recentStickers = () => { try { return JSON.parse(localStorage.getItem('sc_recent_stickers') || '[]').filter((k) => STICKERS[k]); } catch { return []; } };
 const useSticker = (token) => { try { localStorage.setItem('sc_recent_stickers', JSON.stringify([token, ...recentStickers().filter((k) => k !== token)].slice(0, 8))); } catch {} };
 const TIER_NAMES = ['', 'Perak', 'Emas', 'Diamond'];
@@ -253,6 +253,13 @@ const line = (icon, title, sub, onTap, count) => {
   return r;
 };
 
+// kartu chat pemilik badge punya warna sendiri
+function tierCard(row, user) {
+  const tier = window.stecyTier?.(user);
+  if (tier) row.classList.add('tier', 'tier-' + tier);
+  return row;
+}
+
 let listBox, search, filter = 'all';
 function buildList() {
   head.replaceChildren(el('h2', null, t('Kotak Masuk', 'Inbox')));
@@ -312,6 +319,7 @@ function fillList() {
     if (filter === 'group' || !match(f.username) || (filter === 'unread' && !f.unread)) continue;
     const preview = f.last ? lastLine(f.last, f.last.sender === data.me ? t('Kamu: ', 'You: ') : '') : ago(f.seen);
     const r = line(avatar(f), nameTag(f), preview, () => openChat(f.uid), f.unread);
+    tierCard(r, f);
     if (f.last) r.querySelector('.sc-row-text').append(el('i', null, when(f.last.at)));
     if (ago(f.seen) === 'online') r.classList.add('on');
     if (f.unread) r.classList.add('new');
@@ -319,7 +327,7 @@ function fillList() {
   }
   const found = q ? results.filter((u) => !ok.some((f) => f.uid === u.uid)) : [];
   if (found.length) out.push(el('h3', null, t('Pengguna lain', 'Other users')));
-  for (const u of found) out.push(line(avatar(u), nameTag(u), t('Ketuk untuk lihat profil & follow', 'Tap to view profile & follow'), profileOf(u.uid)));
+  for (const u of found) out.push(tierCard(line(avatar(u), nameTag(u), t('Ketuk untuk lihat profil & follow', 'Tap to view profile & follow'), profileOf(u.uid)), u));
   const waiting = filter === 'all' && !q ? data.followback || [] : [];
   if (waiting.length) out.push(el('h3', null, t('Mengikuti kamu', 'Follows you')));
   for (const u of waiting) {

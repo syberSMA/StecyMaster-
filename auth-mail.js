@@ -37,18 +37,17 @@ async function resetLink(env, email) {
   throw new Error('OOB ' + JSON.stringify(out));
 }
 
-const page = (email, link) => `<!doctype html><html lang="id"><body style="margin:0;background:#f1eee6;font-family:Arial,Helvetica,sans-serif;color:#17171a">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1eee6"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:2px solid #17171a;border-radius:14px;overflow:hidden">
-<tr><td><img src="${SITE}/email-banner.png" width="516" alt="StecyMaster" style="display:block;width:100%;height:auto;border:0"></td></tr>
-<tr><td style="padding:24px 24px 8px">
-<h1 style="margin:0 0 12px;font-size:21px">Atur ulang password kamu</h1>
-<p style="margin:0 0 18px;font-size:15px;line-height:1.6">Halo! Ada permintaan ganti password untuk akun StecyMaster <b>${email}</b>. Tekan tombol di bawah untuk membuat password baru.</p>
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#ff8c00;border:2px solid #17171a;border-radius:10px"><a href="${link}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:bold;color:#17171a;text-decoration:none">Buat Password Baru</a></td></tr></table>
-<p style="margin:18px 0 0;font-size:13px;line-height:1.6;color:#555">Link ini hanya bisa dipakai sekali dan akan kedaluwarsa. Kalau bukan kamu yang minta, abaikan email ini, password kamu tidak berubah.</p>
-<p style="margin:14px 0 0;font-size:12px;line-height:1.5;color:#777;word-break:break-all">Tombol tidak jalan? Salin link ini:<br><a href="${link}" style="color:#0066cc">${link}</a></p>
-</td></tr>
-<tr><td style="padding:16px 24px 22px;border-top:1px solid #e5e2da;font-size:12px;color:#777">Tim StecyMaster &middot; Butuh bantuan? Balas email ini.<br>Kami tidak pernah meminta password kamu lewat email atau chat.</td></tr>
+const row = (html, style = '') => `<tr><td style="padding:0 28px;${style}">${html}</td></tr>`;
+const page = (email, link) => `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f1eee6;font-family:Arial,Helvetica,sans-serif;color:#17171a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1eee6"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:2px solid #17171a;border-radius:18px;overflow:hidden">
+<tr><td bgcolor="#17171a" align="center" style="background:#17171a;line-height:0"><img src="${SITE}/email-banner.png" width="476" alt="StecyMaster" style="display:block;width:100%;height:auto;border:0;color:#ff8c00;font:bold 28px/90px Arial;text-align:center"></td></tr>
+${row('<h1 style="margin:0;font-size:22px;line-height:1.3">Atur ulang password</h1><p style="margin:8px 0 0;font-size:14px;line-height:1.6;color:#555">Tekan tombol di bawah untuk membuat password baru.</p>', 'padding-top:26px;text-align:center')}
+${row(`<div style="background:#f4f1ea;border-radius:12px;padding:12px 14px;text-align:center"><div style="font-size:11px;color:#777;letter-spacing:1px">AKUN</div><div style="font-size:15px;font-weight:bold;word-break:break-all">${email}</div></div>`, 'padding-top:18px')}
+${row(`<a href="${link}" style="display:block;background:#ff8c00;border:2px solid #17171a;border-radius:12px;padding:14px;font-size:16px;font-weight:bold;color:#17171a;text-align:center;text-decoration:none">Buat Password Baru</a>`, 'padding-top:14px')}
+${row('<p style="margin:0;font-size:13px;line-height:1.7;color:#444">&bull; Link hanya bisa dipakai sekali dan punya batas waktu.<br>&bull; Bukan kamu yang minta? Abaikan saja, password tidak berubah.<br>&bull; Kami tidak pernah meminta password lewat chat atau email.</p>', 'padding-top:20px')}
+${row(`<p style="margin:0;font-size:11px;line-height:1.5;color:#888;word-break:break-all">Tombol tidak jalan? <a href="${link}" style="color:#0066cc">Buka link ini</a></p>`, 'padding-top:16px;padding-bottom:22px')}
+<tr><td bgcolor="#17171a" align="center" style="background:#17171a;padding:14px;font-size:12px;color:#c9c9d0">Tim StecyMaster &middot; <a href="${SITE}" style="color:#ff8c00;text-decoration:none">stecy-master.web.id</a></td></tr>
 </table></td></tr></table></body></html>`;
 
 async function smtp(env, to, subject, html, plain) {

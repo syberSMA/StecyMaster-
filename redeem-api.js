@@ -8,6 +8,9 @@ const SCHEMA = [
 ];
 let ready = false;
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+// kode hadiah bawaan: 7 akun. Dibuat sekali saat pertama kali diklaim; kalau dihapus admin tidak muncul lagi.
+const GIFT = { hash: '501bfbe4297ae7cdf30c62d49e68a7e92695344c9e9fb3085d1da85ef1f49519', max: 7 };
+const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const clean = (v) => String(v || '').trim().toUpperCase().slice(0, 24);
 
 export async function handleRedeem(request, env) {
@@ -30,6 +33,12 @@ export async function handleRedeem(request, env) {
       if ((await db('SELECT COUNT(*) AS n FROM redeem_tries WHERE uid=?', me).first()).n >= 8) return reply({ error: 'TUNGGU' }, 429);
       await db('INSERT INTO redeem_tries VALUES (?,?)', me, now).run();
       const code = clean(input.code);
+      if (await sha256(code) === GIFT.hash) {
+        await env.DB.batch([
+          db("INSERT OR IGNORE INTO redeem_codes SELECT ?,?,0,? WHERE NOT EXISTS (SELECT 1 FROM records WHERE node='_meta' AND id='gift2027')", code, GIFT.max, now),
+          db("INSERT OR IGNORE INTO records (node,id,data) VALUES ('_meta','gift2027','true')")
+        ]);
+      }
       const row = await db('SELECT * FROM redeem_codes WHERE code=?', code).first();
       if (!row) return reply({ error: 'SALAH' }, 404);
       if (row.until && now > row.until) return reply({ error: 'BERAKHIR' }, 410);

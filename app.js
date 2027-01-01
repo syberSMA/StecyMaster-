@@ -1267,7 +1267,7 @@ function renderArticlesTab(container) {
     let adminBtnHtml = '';
     if (isAdmin && adminModeActive) {
       if (art.isDynamic) {
-        adminBtnHtml = `<button type="button" class="btn btn-danger" style="width:auto; padding:4px 8px; font-size:10px;" onclick="window.deleteAdminArticle('${art.id}', '${escapeHtml(art.title)}', event)">Hapus</button>`;
+        adminBtnHtml = `<button type="button" class="btn btn-danger" style="width:auto; padding:4px 8px; font-size:10px;" onclick="window.deleteAdminArticle('${art.id}', '${jsArg(art.title)}', event)">Hapus</button>`;
       } else {
         adminBtnHtml = `<button type="button" class="btn btn-secondary" style="width:auto; padding:4px 8px; font-size:10px;" onclick="window.openEditArticleCover('${art.id}', event)">Edit Foto</button>`;
       }
@@ -3872,6 +3872,11 @@ function getBadgeMeta(badgeId) {
 }
 
 // SATU KOMPONEN SVG BADGE BERSAMA UNTUK SEMUA TEMPAT (sm/md/lg)
+function angelWings(fill, left, right) {
+    const wing = `<path d="M9 10C4 2-6 1-15 5C-12 6-10 8-9 9C-12 9-14 11-15 13C-12 13-9 13-8 14C-11 15-12 17-12 20C-9 18-6 18-5 19C-7 20-7 23-7 25C-2 22 4 22 10 19Z" fill="${fill}" stroke="#111111" stroke-width="1.3" stroke-linejoin="round"/><path d="M7 11C2 7-4 7-9 9M7 14C2 12-4 12-8 14M7 17C3 16-2 17-5 19" fill="none" stroke="#111111" stroke-width="0.8" stroke-linecap="round" opacity="0.55"/>`;
+    return `<g ${left ? `transform="${left}"` : ''}><g class="angel-wing">${wing}</g></g><g transform="${right}"><g class="angel-wing">${wing}</g></g>`;
+}
+
 function renderSingleBadgeSVG(badgeId, size = 'sm') {
     const meta = getBadgeMeta(badgeId);
     if (!meta) return '';
@@ -3890,8 +3895,9 @@ function renderSingleBadgeSVG(badgeId, size = 'sm') {
     if (badgeId === 'tier1' || badgeId === 'tier2') {
         const trimColor = badgeId === 'tier1' ? '#D5D9DE' : '#F5C542';
         const innerStroke = badgeId === 'tier1' ? '#FFFFFF' : '#FFF1B8';
-        return `<span class="stecy-badge ${sizeCls}" data-tooltip="${meta.name}" tabindex="0" aria-label="${meta.name}">
-            <svg viewBox="0 0 32 32" aria-hidden="true">
+        return `<span class="stecy-badge stecy-winged ${sizeCls}" data-tooltip="${meta.name}" tabindex="0" aria-label="${meta.name}">
+            <svg viewBox="-16 0 64 32" aria-hidden="true">
+                ${angelWings(badgeId === 'tier1' ? '#E6EDF5' : '#FFF0BF', '', 'translate(32 0) scale(-1 1)')}
                 <defs>
                     <linearGradient id="brz_${uidSfx}" x1="0" y1="0" x2="1" y2="1">
                         <stop offset="0%" stop-color="#C98544"/>
@@ -3909,7 +3915,8 @@ function renderSingleBadgeSVG(badgeId, size = 'sm') {
     }
     if (badgeId === 'tier3') {
         return `<span class="stecy-badge stecy-badge-tier3 ${sizeCls}" data-tooltip="${meta.name}" tabindex="0" aria-label="${meta.name}">
-            <svg viewBox="0 0 92 64" aria-hidden="true">
+            <svg viewBox="-22 -4 136 72" aria-hidden="true">
+                ${angelWings('#E4FCFF', 'translate(6 2) scale(1.9)', 'translate(86 2) scale(-1.9 1.9)')}
                 <defs>
                     <linearGradient id="brz3_${uidSfx}" x1="0" y1="0" x2="1" y2="1">
                         <stop offset="0%" stop-color="#D48D4A"/>
@@ -4583,7 +4590,7 @@ window.openAdminUserActionsSheet = (targetUid) => {
     const isSelfOrAdmin = (currentUser && targetUid === currentUser.uid) || isTargetAdmin;
     const isBanned = isUserCurrentlyBanned(targetUid);
     const isVer = pData.verified === true;
-    const safeUname = escapeHtml(uname).replace(/'/g, "\\'");
+    const safeUname = jsArg(uname);
 
     const avEl = document.getElementById('admin-uact-avatar');
     const nmEl = document.getElementById('admin-uact-name');
@@ -6560,7 +6567,7 @@ window.loadMyContent = () => {
                 <div class="card-body">
                     <div class="my-content-card-head">
                         <h3>${escapeHtml(item.title)}</h3>
-                        <button type="button" class="icon-btn" style="color:var(--danger); border-color:var(--danger); width:32px; height:32px; min-width:32px; min-height:32px; padding:0; flex-shrink:0;" aria-label="${t('Hapus', 'Delete')}" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', '${item.status}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
+                        <button type="button" class="icon-btn" style="color:var(--danger); border-color:var(--danger); width:32px; height:32px; min-width:32px; min-height:32px; padding:0; flex-shrink:0;" aria-label="${t('Hapus', 'Delete')}" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${jsArg(item.title)}', '${item.status}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
                     </div>
                     <div class="my-content-meta-row">
                         <span class="card-meta ${getCategoryBadgeClass(item.category)}">${escapeHtml(item.category || 'Lainnya')}</span>
@@ -8596,7 +8603,7 @@ window.openDetail = async (itemId) => {
 
     let adminActionHTML = '';
     if (isAdmin && adminModeActive) {
-        adminActionHTML = `<button type="button" class="btn btn-danger" onclick="window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', 'Approved'); window.closeDetail();" style="flex:1;">Hapus</button>`;
+        adminActionHTML = `<button type="button" class="btn btn-danger" onclick="window.deletePublicItem('${item.id}', '${jsArg(item.title)}', 'Approved'); window.closeDetail();" style="flex:1;">Hapus</button>`;
     }
 
     if (actionContainer) {
@@ -8730,13 +8737,13 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
   let adminDeleteBtn = '';
   if (isAdmin && adminModeActive) {
       adminEditBtn = `<button type="button" class="btn btn-secondary" onclick="event.stopPropagation(); window.openAdminEdit('${item.id}')" style="padding:6px 10px; font-size:11px; width:auto;">Edit</button>`;
-      adminDeleteBtn = `<button type="button" class="btn btn-danger" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${escapeHtml(item.title)}', 'Approved')" style="padding:6px 10px; font-size:11px; width:auto;">Hapus</button>`;
+      adminDeleteBtn = `<button type="button" class="btn btn-danger" onclick="event.stopPropagation(); window.deletePublicItem('${item.id}', '${jsArg(item.title)}', 'Approved')" style="padding:6px 10px; font-size:11px; width:auto;">Hapus</button>`;
   }
 
   // KATEGORI SERVER: KARTU SERVER LENGKAP (TANPA "BY:" & TANPA HALAMAN DETAIL)
   if ((item.category || '').toLowerCase() === 'server') {
     const ipTarget = item.server_ip ? `${item.server_ip}:${item.server_port || 19132}` : (item.version || '-');
-    const safeIpJs = escapeHtml(ipTarget).replace(/'/g, "\\'");
+    const safeIpJs = jsArg(ipTarget);
     const countryFlag = item.country
       ? `<div class="server-flag-badge"><img src="https://flagcdn.com/${flagIcons[item.country] || 'id'}.svg" alt="${escapeHtml(item.country)}" loading="lazy" decoding="async"></div>`
       : '';
@@ -8756,7 +8763,7 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
 
     const shortDescText = item.desc_short ? String(item.desc_short).trim().slice(0, 100) : '';
     const canManageSrv = (isAdmin && adminModeActive) || (currentUser && item.uid && item.uid === currentUser.uid);
-    const safeSrvTitle = escapeHtml(item.title || ipTarget).replace(/'/g, "\\'");
+    const safeSrvTitle = jsArg(item.title || ipTarget);
     const srvOwnerActions = canManageSrv
       ? `<div class="server-owner-actions">
             <button type="button" class="btn btn-secondary btn-server-row-action" onclick="event.stopPropagation(); window.openAdminEdit('${item.id}')">Edit</button>
@@ -10619,7 +10626,7 @@ window.openAdminContentActionsSheet = (itemId) => {
     const optEl = document.getElementById('admin-cact-options');
     if (tEl) tEl.textContent = it.title || 'Item';
     if (sEl) sEl.textContent = `${it.category || ''} • ${formatShortDateOnly(it.createdAt)}`;
-    const safeTitle = escapeHtml(it.title || '').replace(/'/g, "\\'");
+    const safeTitle = jsArg(it.title || '');
     if (optEl) {
         optEl.innerHTML = `
           ${!isSrv ? `<button type="button" class="admin-sheet-action-item" onclick="window.closeAdminContentActionsSheet(); window.openDetail('${it.id}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span>Lihat Halaman Detail</span></button>` : ''}
@@ -10642,7 +10649,7 @@ function renderAdminArticlesManageList() {
     const allArt = [...dynamicArticlesList, ...mcpeArticlesData];
     cont.innerHTML = allArt.map(art => {
         const cov = art.isDynamic ? art.coverImageUrl : getArticleCover(art);
-        const safeT = escapeHtml(art.title || '').replace(/'/g, "\\'");
+        const safeT = jsArg(art.title || '');
         const actBtn = art.isDynamic
             ? `<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; min-height:38px;" onclick="window.editAdminArticle('${art.id}')">Edit</button><button type="button" class="btn btn-danger" style="width:auto; padding:6px 10px; font-size:11px; min-height:38px;" onclick="window.deleteAdminArticle('${art.id}', '${safeT}', event)">Hapus</button>`
             : `<button type="button" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px; min-height:38px;" onclick="window.openEditArticleCover('${art.id}', event)">Edit Foto</button>`;
@@ -10944,8 +10951,8 @@ function loadPendingItems() {
               </div>
               ${(checkPendingBtn || mirrorPendingBtn) ? `<div class="admin-queue-actions" style="margin-top:8px;">${checkPendingBtn}${mirrorPendingBtn}</div>` : ''}
               <div class="admin-queue-actions" style="margin-top:12px; border-top:1px dashed var(--border-color); padding-top:12px;">
-                <button class="btn btn-danger" onclick="window.promptReject('${child.key}', '${item.uid}', '${escapeHtml(item.title)}')">Tolak</button>
-                <button class="btn btn-success" onclick="window.approveItem('${child.key}', '${item.uid}', '${escapeHtml(item.title)}')">Terima & Publikasi</button>
+                <button class="btn btn-danger" onclick="window.promptReject('${child.key}', '${item.uid}', '${jsArg(item.title)}')">Tolak</button>
+                <button class="btn btn-success" onclick="window.approveItem('${child.key}', '${item.uid}', '${jsArg(item.title)}')">Terima & Publikasi</button>
               </div>
           </div>`;
       });
@@ -11967,6 +11974,11 @@ function isSafeMediaOrFileUrl(val) {
   }
 }
 
+// untuk teks di dalam onclick="fn('...')": amankan dulu untuk JavaScript, baru untuk HTML
+function jsArg(v) {
+    return escapeHtml(String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[\r\n\u2028\u2029]+/g, ' '));
+}
+
 function escapeHtml(u) {
     return (u || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
@@ -12869,7 +12881,7 @@ function renderAdminBrokenLinksList() {
             html += `
             <div class="broken-link-card">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-                    <input type="checkbox" class="broken-link-select-cb" data-item-id="${escapeHtml(item.id)}" ${isChecked} onchange="window.toggleBrokenItemSelect('${escapeHtml(item.id)}', this.checked)" aria-label="Pilih item">
+                    <input type="checkbox" class="broken-link-select-cb" data-item-id="${escapeHtml(item.id)}" ${isChecked} onchange="window.toggleBrokenItemSelect('${jsArg(item.id)}', this.checked)" aria-label="Pilih item">
                     <div style="min-width:0; flex:1;">
                         <div style="font-weight:700; font-size:14px; color:var(--text-main); margin-bottom:4px;">${escapeHtml(item.title || 'Tanpa Judul')}</div>
                         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px;">
@@ -14384,7 +14396,7 @@ function renderBulkOwnerPickerSheetOptions(keepSearch = false) {
         : allUsers;
 
     const listHtml = filtered.slice(0, 50).map(u => {
-        const safeName = escapeHtml(u.username).replace(/'/g, "\\'");
+        const safeName = jsArg(u.username);
         const isSelf = currentUser && u.uid === currentUser.uid;
         return `<button type="button" class="sheet-option" onclick="window.selectBulkOwnerOption('${u.uid}','${safeName}')"><span>@${escapeHtml(u.username)}${isSelf ? ' (Admin)' : ''}</span></button>`;
     }).join('') || `<p style="text-align:center; color:var(--text-muted); font-size:12px; padding:12px;">${t('Pengguna tidak ditemukan.', 'No user found.')}</p>`;
@@ -15078,7 +15090,7 @@ window.loadBulkUploadHistory = async () => {
             const isRolled = !!b.rolledBack;
             const actionBtn = isRolled
                 ? `<span class="card-meta" style="margin:0;">${t('Dibatalkan', 'Rolled back')}</span>`
-                : `<button type="button" class="btn btn-danger" style="width:auto; padding:6px 10px; font-size:11px; min-height:36px;" onclick="window.rollbackBulkBatch('${b.logId}', '${escapeHtml(b.batchId)}')">${t('Batalkan Batch', 'Rollback Batch')}</button>`;
+                : `<button type="button" class="btn btn-danger" style="width:auto; padding:6px 10px; font-size:11px; min-height:36px;" onclick="window.rollbackBulkBatch('${b.logId}', '${jsArg(b.batchId)}')">${t('Batalkan Batch', 'Rollback Batch')}</button>`;
             return `<div class="admin-user-row">
                 <div class="admin-user-row-info">
                     <div class="admin-user-row-top">
@@ -15320,7 +15332,7 @@ window.loadAdminTrashList = async (showSpinner = false) => {
             const d = r.data || {};
             const daysLeft = Math.max(0, Math.ceil(((Number(r.expiresAt) || 0) - Date.now()) / 86400000));
             const title = d.title || '(Tanpa Judul)';
-            const safeTitle = escapeHtml(title).replace(/'/g, "\\'");
+            const safeTitle = jsArg(title);
             html += `
             <div class="trash-item-card">
                 <div style="font-weight:700; font-size:13.5px; color:var(--text-main);">${escapeHtml(title)}</div>
@@ -15332,8 +15344,8 @@ window.loadAdminTrashList = async (showSpinner = false) => {
                     <span>Sisa: <b>${daysLeft} hari</b></span>
                 </div>
                 <div class="broken-link-actions">
-                    <button type="button" class="btn btn-success" onclick="window.restoreTrashItem('${escapeHtml(r.id)}')">${t('Pulihkan', 'Restore')}</button>
-                    <button type="button" class="btn btn-danger" onclick="window.deleteTrashItemPermanently('${escapeHtml(r.id)}', '${safeTitle}')">${t('Hapus Permanen', 'Delete Permanently')}</button>
+                    <button type="button" class="btn btn-success" onclick="window.restoreTrashItem('${jsArg(r.id)}')">${t('Pulihkan', 'Restore')}</button>
+                    <button type="button" class="btn btn-danger" onclick="window.deleteTrashItemPermanently('${jsArg(r.id)}', '${safeTitle}')">${t('Hapus Permanen', 'Delete Permanently')}</button>
                 </div>
             </div>`;
         });
@@ -16535,7 +16547,7 @@ decorateButtons();
 })();
 
 // RING PROFIL (hadiah kode redeem), bingkai badge, dan privasi akun
-const ringOf = (p) => (p?.ringOn === 'ny2027' && p.ring2027 ? 'ny2027' : p?.ringOn && p.ringOwned ? 'fire' : '');
+function ringOf(p) { return p?.ringOn === 'ny2027' && p.ring2027 ? 'ny2027' : p?.ringOn && p.ringOwned ? 'fire' : ''; }
 window.stecyRing = ringOf;
 window.stecyTier = (p) => getUserHighestTier(p) || '';
 function paintRings() {
