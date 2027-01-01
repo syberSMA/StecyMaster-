@@ -25,7 +25,7 @@ const pair = (x, y) => (x < y ? [x, y] : [y, x]);
 // Tingkat badge menentukan panjang pesan: keuntungan ini ditegakkan di server
 const tierOf = (p) => (p?.badges?.tier3 === true ? 3 : p?.badges?.tier2 === true ? 2 : p?.badges?.tier1 === true ? 1 : 0);
 const CHAT_LIMIT = [500, 1000, 1500, 2000];
-const badgeFields = (p) => ({ badges: p.badges || {}, role: p.role || '', verified: p.verified === true, ...(p.equippedBadge !== undefined ? { equippedBadge: p.equippedBadge } : {}), approvedCount: p.approvedCount || 0 });
+const badgeFields = (p) => ({ badges: p.badges || {}, role: p.role || '', verified: p.verified === true, ...(p.equippedBadge !== undefined ? { equippedBadge: p.equippedBadge } : {}), approvedCount: p.approvedCount || 0, ringOn: p.ringOn || false, ringOwned: !!p.ringOwned, ring2027: p.ring2027 === true });
 
 // ---------- Web Push (VAPID + RFC 8291) ----------
 const enc = new TextEncoder();

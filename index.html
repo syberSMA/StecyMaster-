@@ -93,7 +93,7 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
-  <link rel="modulepreload" href="app.js?v=76">
+  <link rel="modulepreload" href="app.js?v=77">
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
@@ -117,8 +117,8 @@
       window.addEventListener('resize', fitUI);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=76">
-  <link rel="stylesheet" href="features.css?v=76">
+  <link rel="stylesheet" href="style.css?v=77">
+  <link rel="stylesheet" href="features.css?v=77">
   <style>.has-auth-snap #btn-login-header{display:none!important;}</style>
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
@@ -588,11 +588,32 @@
                 </div>
                 <p id="username-cooldown-text" style="font-size:11px; color:var(--danger); margin-bottom:16px;"></p>
 
+            </div>
+        </div>
+
+        <div class="settings-accordion-card" id="acc-privacy">
+            <button class="settings-accordion-header" type="button" onclick="window.toggleAccordion('acc-privacy')">
+                <span class="flex items-center" style="gap:10px;">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+                    <span>Privasi Akun</span>
+                </span>
+                <svg class="icon icon-sm acc-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="settings-accordion-body">
+                <dl class="privacy-list">
+                    <dt>Email akun</dt>
+                    <dd><span id="privacy-email">-</span><button type="button" id="privacy-show" class="privacy-mini">Tampilkan</button></dd>
+                    <dt>Cara masuk</dt><dd id="privacy-method">-</dd>
+                    <dt>Password</dt><dd id="privacy-pass">Disimpan terenkripsi, tidak bisa dilihat siapa pun</dd>
+                </dl>
+                <button type="button" id="privacy-reset" class="btn btn-primary" style="padding:11px; font-size:12px; margin-bottom:16px;">Lupa password? Kirim link reset</button>
+                <div id="privacy-change">
                 <label class="form-label" style="display:block; text-align:left; font-size:11px; color:var(--text-muted); margin-bottom:6px;" data-i18n="change_pass">Ganti Password (Hanya via Email):</label>
                 <input type="password" id="input-old-password" class="input-field text-selectable" data-i18n="old_pass" placeholder="Password Lama" style="padding:10px; font-size:12px; margin-bottom:8px;">
                 <input type="password" id="input-new-password" class="input-field text-selectable" data-i18n="new_pass" placeholder="Password Baru (Min 8)" style="padding:10px; font-size:12px; margin-bottom:8px;">
                 <input type="password" id="input-confirm-password" class="input-field text-selectable" data-i18n="confirm_pass" placeholder="Konfirmasi Password Baru" style="padding:10px; font-size:12px; margin-bottom:10px;">
                 <button class="btn btn-secondary" style="padding:10px; font-size:12px; border-color:var(--danger); color:var(--danger);" onclick="window.changeUserPassword()" data-i18n="update_pass">Update Password</button>
+                </div>
             </div>
         </div>
     </div>
@@ -2218,7 +2239,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=76"></script>
+  <script type="module" src="app.js?v=77"></script>
   <script>
     setTimeout(function () {
       var sp = document.getElementById('screen-splash');
@@ -2236,8 +2257,8 @@
       if (sp) { sp.classList.add('splash-fade-out', 'hidden'); }
     };
   </script>
-  <script type="module" src="chat.js?v=76"></script>
-  <script type="module" src="i18n-en.js?v=76"></script>
-  <script type="module" src="search.js?v=76"></script>
+  <script type="module" src="chat.js?v=77"></script>
+  <script type="module" src="i18n-en.js?v=77"></script>
+  <script type="module" src="search.js?v=77"></script>
 </body>
 </html>

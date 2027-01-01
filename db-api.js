@@ -27,7 +27,14 @@ export async function spamGuard(env, uid, text) {
   const clean = String(text || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 200);
   await env.DB.batch([db('DELETE FROM chat_hits WHERE at<?', now - 120000), db('INSERT INTO chat_hits VALUES (?,?,?)', uid, now, clean)]);
   const hit = await db('SELECT SUM(at>?) AS fast, SUM(text=?) AS same FROM chat_hits WHERE uid=?', now - 30000, clean, uid).first();
-  if ((hit?.fast || 0) < 8 && (hit?.same || 0) < 5) return 0;
+  let limit = 8;
+  if ((hit?.fast || 0) >= 8) {
+    const row2 = await db('SELECT data FROM profiles WHERE id=?', uid).first();
+    let badges = {};
+    try { badges = JSON.parse(row2.data).badges || {}; } catch {}
+    limit = badges.tier3 === true ? 15 : badges.tier2 === true ? 12 : badges.tier1 === true ? 10 : 8;
+  }
+  if ((hit?.fast || 0) < limit && (hit?.same || 0) < 5) return 0;
   // Jeda berakhir bersamaan dengan timer reset chat grup (paling sebentar 10 menit)
   const saved = await db("SELECT data FROM records WHERE node='_meta' AND id='group'").first();
   let group = {};

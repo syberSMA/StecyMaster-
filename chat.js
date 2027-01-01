@@ -111,6 +111,8 @@ let view = 'list', notifUnread = 0, searching = false, navMemo = null;
 const avatar = (u) => {
   if (!u.avatar) return el('span', 'sc-avatar', (u.username || '?')[0].toUpperCase());
   const img = el('img', 'sc-avatar');
+  img.dataset.ring = window.stecyRing?.(u) || '';
+  img.dataset.tier = window.stecyTier?.(u) || '';
   img.src = u.avatar;
   img.alt = '';
   img.onerror = () => img.replaceWith(el('span', 'sc-avatar', (u.username || '?')[0].toUpperCase()));

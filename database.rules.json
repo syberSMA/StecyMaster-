@@ -178,12 +178,16 @@
           ".validate": "auth != null && root.child('admins').child(auth.uid).exists() && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
         },
         "ringOwned": {
-          ".write": "auth != null && auth.uid === $uid && !root.child('banned').child(auth.uid).exists() && !data.exists()",
-          ".validate": "newData.val() === 'St3C7' && now <= 1798732799000"
+          ".validate": "root.child('admins').child(auth.uid).exists() || (data.exists() && newData.val() === data.val())",
+          ".write": "auth != null && root.child('admins').child(auth.uid).exists()"
         },
         "ringOn": {
           ".write": "auth != null && auth.uid === $uid && !root.child('banned').child(auth.uid).exists()",
-          ".validate": "newData.isBoolean() && root.child('profiles').child($uid).child('ringOwned').exists()"
+          ".validate": "(newData.isBoolean() && (newData.val() === false || root.child('profiles').child($uid).child('ringOwned').exists())) || (newData.val() === 'ny2027' && root.child('profiles').child($uid).child('ring2027').val() === true)"
+        },
+        "ring2027": {
+          ".write": "auth != null && root.child('admins').child(auth.uid).exists()",
+          ".validate": "root.child('admins').child(auth.uid).exists() || (data.exists() && newData.val() === data.val())"
         }
       }
     },

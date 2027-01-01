@@ -7,6 +7,8 @@ import { handleCheckLinkRequest } from './functions/api/check-link.js';
 import { handleImport } from './import-api.js';
 import { handleDb } from './db-api.js';
 import { handleChat } from './chat-api.js';
+import { handleRedeem } from './redeem-api.js';
+import { handleReset } from './auth-mail.js';
 
 // Versi aplikasi Android, diambil dari artikel rilis APK yang dibuat admin
 async function handleAppVersion(env) {
@@ -55,6 +57,12 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/api/app/version') {
       return handleAppVersion(env);
+    }
+    if (url.pathname.startsWith('/api/redeem/')) {
+      return handleRedeem(request, env);
+    }
+    if (url.pathname === '/api/auth/reset') {
+      return handleReset(request, env);
     }
     if (url.pathname.startsWith('/api/chat/')) {
       return handleChat(request, env, ctx);

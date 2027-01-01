@@ -1330,7 +1330,6 @@ let feedbackImageBase64 = null;
 const _savedThemePref = localStorage.getItem('theme');
 let currentTheme = 'manga';
 const missingProfileUids = new Set();
-const RING_END = 1798732799000;
 const BADGE_EVENT_END = 1799683199000;
 
 window.applyTheme = () => {
@@ -1524,7 +1523,7 @@ const ScrollLock = (() => {
     const lockCounts = new Map();
     let touchStartY = 0;
 
-    const SCROLLABLE_MODAL_SEL = '.side-drawer.active, .bottom-sheet-overlay.active .bottom-sheet, .dialog-box.active, .creator-overlay';
+    const SCROLLABLE_MODAL_SEL = '.side-drawer.active, .bottom-sheet-overlay.active .bottom-sheet, .dialog-box.active, .creator-overlay, .badge-scroll';
 
     function getTotalLocks() {
         let total = 0;
@@ -3403,39 +3402,64 @@ function getUserActivePerks(pData, uid = '') {
 // Peta semua tingkat: syarat, keuntungan, dan posisi pengguna sekarang
 window.openBadgeMap = () => {
     if (!currentUser) return;
+    document.querySelector('.badge-overlay')?.remove();
     const { approvedCount, owned, tiers } = getTierClaimState(allProfilesMap[currentUser.uid] || {});
     const current = owned.tier3 ? 3 : owned.tier2 ? 2 : owned.tier1 ? 1 : 0;
+    const closed = Date.now() > BADGE_EVENT_END;
+    const next = tiers.find(x => !x.claimed);
+    const pct = next ? Math.min(100, Math.round(approvedCount / next.req * 100)) : 100;
     const base = [
         `Komentar sampai ${badgePerksConfig.baseCommentLimit || 160} karakter`,
         `Ganti username ${badgePerksConfig.baseUsernameChangesPerMonth || 1}x per 30 hari`,
         `Upload sampai ${badgePerksConfig.baseDailyUploadLimit || 5} item per hari`,
         'Pesan chat sampai 500 karakter'
     ];
-    const rows = [{ n: 0, title: 'Anggota', req: 'Semua pengguna', body: base.map((text) => `<li>${escapeHtml(text)}</li>`).join('') }]
-        .concat(tiers.map((tier, i) => {
-            const meta = getBadgeMeta(tier.id);
-            const list = buildTierPerksListHTML(tier.id, !!owned[tier.id]).replace(/<div class="badge-perks-title">.*?<\/div>/, '');
-            const left = Math.max(0, tier.req - approvedCount);
-            return { n: i + 1, title: meta.name, req: `${meta.req}${owned[tier.id] ? '' : left ? ` \u2022 kurang ${left}` : ' \u2022 siap diklaim'}`, body: list, id: tier.id };
-        }));
+    const cards = tiers.map((tier, i) => {
+        const meta = getBadgeMeta(tier.id);
+        const has = !!owned[tier.id];
+        const left = Math.max(0, tier.req - approvedCount);
+        const claimable = !closed && tier.claimable;
+        const state = has ? 'Dimiliki' : claimable ? 'Siap diklaim' : left ? `Kurang ${left} item` : closed ? 'Event berakhir' : 'Klaim tingkat sebelumnya';
+        const perks = buildTierPerksListHTML(tier.id, has).replace(/<div class="badge-perks-title">.*?<\/div>/, '');
+        return `<section class="tier-card t${i + 1}${has ? ' has' : ''}${i + 1 === current ? ' now' : ''}">
+            <button type="button" class="tier-head" data-detail="${tier.id}">
+                <span class="tier-icon">${renderSingleBadgeSVG(tier.id, 'lg')}</span>
+                <span class="tier-name"><b>${escapeHtml(meta.name)}</b><small>${escapeHtml(meta.req)}</small></span>
+                <em class="${has ? 'ok' : claimable ? 'ready' : ''}">${escapeHtml(state)}</em>
+            </button>
+            ${has ? '' : `<div class="tier-bar"><i style="width:${Math.min(100, Math.round(approvedCount / tier.req * 100))}%"></i></div>`}
+            ${perks}
+            ${claimable ? `<button type="button" class="btn btn-primary tier-claim" data-claim="${tier.id}">Klaim badge</button>` : ''}
+        </section>`;
+    }).join('');
     const box = document.createElement('div');
-    box.className = 'reason-overlay';
-    box.innerHTML = `<div class="reason-card badge-map">
-        <b>Peta Badge Kreator</b>
-        <small>Poin kamu: ${approvedCount} (upload disetujui, termasuk item collab).${Date.now() > BADGE_EVENT_END ? ' Event klaim sudah berakhir.' : ` Klaim badge dibuka sampai ${escapeHtml(formatShortDateOnly(BADGE_EVENT_END))}.`}</small>
-        ${rows.map((row) => `<section class="map-row${row.n === current ? ' now' : ''}${row.n <= current ? ' done' : ''}" ${row.id ? `data-tier="${row.id}"` : ''}>
-            <div class="map-head"><i>${row.n}</i><div><b>${escapeHtml(row.title)}</b><small>${escapeHtml(row.req)}</small></div>${row.n === current ? '<em>Kamu di sini</em>' : ''}</div>
-            ${row.n ? `<div class="map-perks">${row.body}</div>` : `<ul>${row.body}</ul>`}
-        </section>`).join('')}
-        <button type="button" class="btn btn-secondary" data-no>Tutup</button>
+    box.className = 'badge-overlay';
+    box.innerHTML = `<div class="badge-window" role="dialog" aria-modal="true" aria-label="Peta Badge Kreator">
+        <header>
+            <div><b>Peta Badge Kreator</b><small>${closed ? 'Event klaim sudah berakhir' : `Klaim dibuka sampai ${escapeHtml(formatShortDateOnly(BADGE_EVENT_END))}`}</small></div>
+            <button type="button" class="badge-close" aria-label="Tutup"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <div class="badge-points"><strong>${approvedCount}</strong><span>${next ? `item disetujui dari ${next.req} untuk tingkat berikutnya` : 'item disetujui, semua tingkat terbuka'}</span></div>
+            <div class="tier-bar"><i style="width:${pct}%"></i></div>
+        </header>
+        <div class="badge-scroll">
+            ${cards}
+            <section class="tier-card base${current === 0 ? ' now' : ''}"><b>Anggota${current === 0 ? ' (kamu di sini)' : ''}</b><ul>${base.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></section>
+            <p class="badge-note">Poin dihitung dari upload yang disetujui, termasuk item collab. Ketuk badge untuk detail.</p>
+        </div>
     </div>`;
-    box.querySelector('[data-no]').onclick = () => box.remove();
-    box.onclick = (e) => { if (e.target === box) box.remove(); };
-    box.querySelectorAll('[data-tier] .map-head').forEach((head) => {
-        head.style.cursor = 'pointer';
-        head.onclick = () => { box.remove(); window.openBadgeDetailSheet(head.parentElement.dataset.tier); };
-    });
+    const close = () => { if (!box.isConnected) return; box.remove(); ScrollLock.unlock('badge-map'); };
+    box.querySelector('.badge-close').onclick = close;
+    box.onclick = (e) => {
+        if (e.target === box) return close();
+        const claim = e.target.closest('[data-claim]');
+        const detail = e.target.closest('[data-detail]');
+        if (claim) { close(); window.claimTierBadge(claim.dataset.claim); }
+        else if (detail) { close(); window.openBadgeDetailSheet(detail.dataset.detail); }
+    };
+    // latar belakang tidak boleh ikut tergeser
+    box.addEventListener('touchmove', (e) => { if (!e.target.closest('.badge-scroll')) e.preventDefault(); }, { passive: false });
     document.body.append(box);
+    ScrollLock.lock('badge-map');
 };
 
 function getActiveCommentMaxLen() {
@@ -3471,7 +3495,9 @@ function buildTierPerksListHTML(tierId, isUnlocked) {
         `Ganti username hingga ${u1}x per 30 hari`,
         'Bingkai avatar perunggu-perak di profil',
         'Tanda Perak dan nama berwarna di grup chat',
-        'Pesan chat sampai 1000 karakter (biasanya 500)'
+        'Pesan chat sampai 1000 karakter (biasanya 500)',
+        'Bingkai badge tampil juga di foto profil chat dan komentar',
+        'Anti-spam lebih longgar: 10 pesan per 30 detik (biasanya 8)'
     ];
     const t2List = [
         'Semua keuntungan Tingkat 1',
@@ -3480,7 +3506,8 @@ function buildTierPerksListHTML(tierId, isUnlocked) {
         `Sematkan ${p2} item sebagai Unggulan di profil`,
         'Bingkai avatar perunggu-emas di profil',
         'Tanda Emas dan garis emas di pesan grup',
-        'Pesan chat sampai 1500 karakter'
+        'Pesan chat sampai 1500 karakter',
+        'Anti-spam lebih longgar: 12 pesan per 30 detik'
     ];
     const t3List = [
         'Semua keuntungan Tingkat 1 & 2',
@@ -3488,7 +3515,8 @@ function buildTierPerksListHTML(tierId, isUnlocked) {
         `Sematkan hingga ${p3} item Unggulan di profil`,
         'Bingkai avatar bersayap diamond & kilau halus nama di profil',
         'Tanda Diamond di pesan grup',
-        'Pesan chat sampai 2000 karakter'
+        'Pesan chat sampai 2000 karakter',
+        'Anti-spam paling longgar: 15 pesan per 30 detik'
     ];
     const items = tierId === 'tier3' ? t3List : (tierId === 'tier2' ? t2List : t1List);
     const cls = isUnlocked ? '' : ' is-locked';
@@ -5750,6 +5778,15 @@ window.toggleAuthMode = () => {
     window.setAuthMode(isSignUpMode ? 'login' : 'register');
 };
 
+// Email buatan sendiri lewat server; kalau belum diatur, pakai email bawaan Firebase
+async function sendResetMail(email) {
+    const res = await fetch('/api/auth/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) }).catch(() => null);
+    if (res?.ok) return;
+    if (res?.status === 429) throw new Error('Terlalu sering. Tunggu sebentar lalu coba lagi.');
+    await sendPasswordResetEmail(auth, email);
+}
+window.sendResetMail = sendResetMail;
+
 window.promptForgotPassword = async () => {
     const email = (document.getElementById('auth-email')?.value || '').trim();
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -5758,8 +5795,8 @@ window.promptForgotPassword = async () => {
         return;
     }
     try {
-        await sendPasswordResetEmail(auth, email);
-        window.showModalAlert(`Tautan reset password telah dikirim ke ${email}. Periksa kotak masuk atau folder Spam.`);
+        await sendResetMail(email);
+        window.showModalAlert(`Kalau ${email} terdaftar, link reset sudah dikirim. Periksa kotak masuk atau folder Spam.`);
     } catch (err) {
         window.showModalAlert('Gagal mengirim email reset password: ' + (err?.message || ''));
     }
@@ -8754,7 +8791,6 @@ function buildCatalogCardHTML(item, isSemua, dlIconSVG, textDl) {
             </div>
             <div class="server-badges-row">
                 <div class="${initBadgeCls}" id="status-${item.id}" data-target="${escapeHtml(ipTarget)}">${escapeHtml(initBadgeText)}</div>
-                <button type="button" class="card-share-btn" aria-label="Bagikan" onclick="event.stopPropagation(); window.shareItem('${item.id}')"><svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button>
                 <button type="button" class="${starClass}" data-star-item-id="${item.id}" onclick="event.stopPropagation(); window.toggleVote('${item.id}')">
                     <svg style="width:14px; height:14px;" viewBox="0 0 24 24" fill="${isVoted ? '#fbc02d' : 'none'}" stroke="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
                     <span>${starsCount}</span>
@@ -12356,7 +12392,10 @@ window.openOriginalLinkFromDialog = () => {
     window.closeDialog('dialog-dead-link');
     if (isHttpLink(rawUrl)) {
         if (itemId) recordItemDownload(itemId).catch(() => {});
-        window.open(rawUrl, '_blank', 'noopener,noreferrer');
+        if (window.AndroidBridge?.startStreamDownload) {
+            const item = globalAllItems.find(i => String(i.id) === String(itemId));
+            window.AndroidBridge.startStreamDownload(rawUrl, resolveItemDownloadInfo(item, rawUrl).downloadName, '');
+        } else window.open(rawUrl, '_blank', 'noopener,noreferrer');
     } else {
         window.showToast(t('URL asli tidak tersedia.', 'Original URL unavailable.'), 'error');
     }
@@ -16497,13 +16536,27 @@ decorateButtons();
     img.addEventListener('load', save);
 })();
 
-// RING PROFIL (event kode redeem)
+// RING PROFIL (hadiah kode redeem), bingkai badge, dan privasi akun
+const ringOf = (p) => (p?.ringOn === 'ny2027' && p.ring2027 ? 'ny2027' : p?.ringOn && p.ringOwned ? 'fire' : '');
+window.stecyRing = ringOf;
+window.stecyTier = (p) => getUserHighestTier(p) || '';
 function paintRings() {
-    const wearing = new Set(Object.values(allProfilesMap).filter(p => p?.ringOn && p.ringOwned && p.avatar).map(p => p.avatar));
+    const rings = new Map(), tiers = new Map();
+    for (const p of Object.values(allProfilesMap)) {
+        if (!p?.avatar) continue;
+        if (ringOf(p)) rings.set(p.avatar, ringOf(p));
+        else if (getUserHighestTier(p)) tiers.set(p.avatar, getUserHighestTier(p));
+    }
     document.querySelectorAll('img').forEach(img => {
-        const on = img.dataset.ringPreview === '1' || wearing.has(img.getAttribute('src'));
-        img.classList.toggle('avatar-ring', on);
-        img.style.padding = on && img.offsetWidth ? Math.round(img.offsetWidth * 0.14) + 'px' : '';
+        const src = img.getAttribute('src');
+        const type = img.dataset.ringPreview || img.dataset.ring || rings.get(src) || '';
+        img.classList.toggle('avatar-ring', type === 'fire');
+        img.classList.toggle('avatar-ring2027', type === 'ny2027');
+        img.style.padding = type && img.offsetWidth ? Math.round(img.offsetWidth * 0.14) + 'px' : '';
+        // bingkai badge di chat dan komentar (keuntungan pemilik badge)
+        const small = img.classList.contains('sc-avatar') || img.classList.contains('comment-avatar');
+        const tier = small && !type ? String(img.dataset.tier || tiers.get(src) || '') : '';
+        ['1', '2', '3'].forEach(n => img.classList.toggle('frame-t' + n, tier === n));
     });
 }
 (() => {
@@ -16513,72 +16566,131 @@ function paintRings() {
     card.className = 'redeem-card'; card.hidden = true;
     anchor?.before(card);
     let uid = '', mine = {}, ready = Promise.resolve();
-    const cacheKey = () => 'stecy_ring_' + uid;
-    const save = async (field, value) => {
-        try {
-            await withTimeout(set(ref(db, `profiles/${uid}/${field}`), value), 8000);
-            mine[field] = value; remember(); return true;
-        } catch { window.showToast(field === 'ringOwned' ? 'Kode salah atau event sudah berakhir.' : 'Gagal menyimpan ring.', 'error'); return false; }
+    const cacheKey = () => 'stecy_ring2_' + uid;
+    const ERRORS = { SALAH: 'Kode salah.', BERAKHIR: 'Kode sudah berakhir.', HABIS: 'Kuota kode ini sudah habis.', SUDAH: 'Kamu sudah punya ring ini.', TUNGGU: 'Terlalu banyak percobaan. Tunggu 10 menit.', BANNED: 'Akun ini sedang diblokir.', FORMAT: 'Kode 4 sampai 24 huruf atau angka.', LIMIT: 'Isi batas klaim minimal 1.', ADMIN: 'Khusus admin.' };
+    const api = async (op, body = {}) => {
+        const user = getAuth().currentUser;
+        const res = await fetch('/api/redeem/' + op, { method: 'POST', headers: { Authorization: 'Bearer ' + (await user.getIdToken()), 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(ERRORS[out.error] || 'Gagal. Coba lagi.');
+        return out;
     };
     function remember() {
         allProfilesMap[uid] = { ...allProfilesMap[uid], ...mine };
-        try { localStorage.setItem(cacheKey(), JSON.stringify({ ringOwned: mine.ringOwned || '', ringOn: !!mine.ringOn })); } catch {}
-        paintEvent(); paintRings();
+        try { localStorage.setItem(cacheKey(), JSON.stringify(mine)); } catch {}
+        paintRedeem(); paintRings();
     }
-    function paintEvent() {
-        card.hidden = !uid || Date.now() > RING_END;
-        card.innerHTML = '<b class="redeem-tag">SPESIAL TAHUN BARU</b><p>Berakhir 31 Desember 2026, pukul 23.59 WITA</p>';
-        if (mine.ringOwned) return card.append(makeBtn('Ring sudah diklaim. Buka Koleksi', openInventory, 'btn'));
+    async function claim(input, button) {
+        const code = input.value.trim();
+        if (!code) return window.showToast('Isi kodenya dulu.', 'info');
+        button.disabled = true;
+        try {
+            await api('claim', { code });
+            mine.ring2027 = true; mine.ringOn = 'ny2027'; remember();
+            window.showToast('Bingkai Tahun Baru 2027 terpasang di profil kamu.', 'success');
+        } catch (e) { window.showToast(e.message, 'error'); button.disabled = false; }
+    }
+    function paintRedeem() {
+        card.hidden = !uid;
+        card.innerHTML = '<b class="redeem-tag">Kode Redeem</b><p>Punya kode hadiah? Tukarkan di sini. Kuota tiap kode terbatas.</p>';
+        const row = document.createElement('div'); row.className = 'redeem-row';
         const input = document.createElement('input');
-        input.className = 'input-field'; input.placeholder = 'Masukkan kode redeem';
-        const claim = makeBtn('Klaim Ring', async () => { claim.disabled = true; await save('ringOwned', input.value.trim()); claim.disabled = false; }, 'btn btn-primary');
-        card.append(input, claim);
+        input.className = 'input-field'; input.placeholder = 'Masukkan kode'; input.maxLength = 24; input.autocapitalize = 'characters';
+        const go = makeBtn('Klaim', () => claim(input, go), 'btn btn-primary');
+        row.append(input, go);
+        card.append(row, makeBtn('Koleksi Ring', openInventory, 'btn btn-secondary'));
+    }
+    async function wear(value) {
+        try { await withTimeout(set(ref(db, `profiles/${uid}/ringOn`), value), 8000); mine.ringOn = value; remember(); }
+        catch { window.showToast('Gagal menyimpan ring.', 'error'); }
     }
     function openInventory() {
         const { inner } = makeOverlay('Koleksi Ring');
-        const body = document.createElement('div');
-        body.className = 'ring-item';
-        inner.append(body);
+        const list = document.createElement('div');
+        list.className = 'ring-list';
+        inner.append(list);
         const paint = () => {
-            body.textContent = '';
-            if (!mine.ringOwned) {
-                const info = document.createElement('p');
-                info.textContent = Date.now() > RING_END ? 'Belum ada ring. Event sudah berakhir.' : 'Belum ada ring. Masukkan kode event untuk klaim di sini.';
-                body.append(info);
-                if (Date.now() > RING_END) return;
-                const input = document.createElement('input');
-                input.className = 'input-field'; input.placeholder = 'Masukkan kode redeem';
-                body.append(input, makeBtn('Klaim Ring', async (e) => {
-                    const btn = e.currentTarget; btn.disabled = true;
-                    if (await save('ringOwned', input.value.trim())) paint(); else btn.disabled = false;
-                }, 'btn btn-primary'));
-                return;
-            }
-            const img = document.createElement('img');
-            img.className = 'ring-preview'; img.alt = '';
-            img.src = resolveCreatorInfo(uid, '').avatar;
-            if (mine.ringOn) img.dataset.ringPreview = '1';
-            img.onload = paintRings;
-            const name = document.createElement('b'); name.textContent = 'Ring Api Tahun Baru 2027';
-            body.append(img, name, makeBtn(mine.ringOn ? 'Lepas Ring' : 'Pasang Ring', async (e) => {
-                e.currentTarget.disabled = true; await save('ringOn', !mine.ringOn); paint();
-            }, 'btn btn-primary'));
+            list.textContent = '';
+            [['ny2027', 'Bingkai Tahun Baru 2027', mine.ring2027, 'ny2027', 'Hadiah kode redeem, kuota terbatas'],
+             ['fire', 'Ring Api', mine.ringOwned, true, 'Hadiah event akhir 2026']].forEach(([type, title, owned, value, note]) => {
+                const box = document.createElement('div'); box.className = 'ring-item' + (owned ? '' : ' locked');
+                const img = document.createElement('img');
+                img.className = 'ring-preview'; img.alt = ''; img.dataset.ringPreview = type;
+                img.onload = paintRings; img.src = resolveCreatorInfo(uid, '').avatar;
+                const name = document.createElement('b'); name.textContent = title;
+                const info = document.createElement('small'); info.textContent = note;
+                const on = ringOf(mine) === type;
+                const btn = makeBtn(!owned ? 'Belum dimiliki' : on ? 'Lepas' : 'Pasang', async () => { btn.disabled = true; await wear(on ? false : value); paint(); }, owned && !on ? 'btn btn-primary' : 'btn btn-secondary');
+                btn.disabled = !owned;
+                box.append(img, name, info, btn);
+                list.append(box);
+            });
             requestAnimationFrame(paintRings);
         };
-        if (mine.ringOwned) paint();
-        else body.innerHTML = '<div class="sk sk-avatar"></div><div class="sk sk-line"></div>';
+        paint();
         ready.then(paint);
     }
     const open = makeBtn('Koleksi Ring', openInventory, 'btn ring-open');
+
+    // Panel admin: buat kode redeem
+    const admin = document.createElement('div');
+    admin.className = 'redeem-card';
+    admin.innerHTML = '<b class="redeem-tag">Kode Redeem</b><p>Hadiah: Bingkai Tahun Baru 2027. Satu akun satu kali.</p><label>Kode<input class="input-field" data-code maxlength="24" placeholder="Contoh: TAHUNBARU27"></label><label>Batas akun yang bisa klaim<input class="input-field" data-max type="number" min="1" value="47" inputmode="numeric"></label><label>Berlaku berapa hari (0 = tanpa batas)<input class="input-field" data-days type="number" min="0" value="0" inputmode="numeric"></label><button type="button" class="btn btn-primary" data-create>Simpan kode</button><div data-list></div>';
+    document.getElementById('admin-panel-pengaturan')?.prepend(admin);
+    const paintCodes = (codes) => {
+        const list = admin.querySelector('[data-list]');
+        list.textContent = codes.length ? '' : 'Belum ada kode.';
+        codes.forEach(c => {
+            const row = document.createElement('div'); row.className = 'code-row';
+            const info = document.createElement('div');
+            const name = document.createElement('b'); name.textContent = c.code;
+            const sub = document.createElement('small'); sub.textContent = `Diklaim ${c.used}/${c.max}` + (c.until ? ` \u2022 sampai ${formatShortDateOnly(c.until)}` : '');
+            info.append(name, sub);
+            row.append(info, makeBtn('Hapus', async () => { try { paintCodes((await api('remove', { code: c.code })).codes); } catch (e) { window.showToast(e.message, 'error'); } }, 'btn btn-secondary'));
+            list.append(row);
+        });
+    };
+    const loadCodes = () => { if (getAuth().currentUser) api('list').then(o => paintCodes(o.codes)).catch(() => {}); };
+    document.addEventListener('click', (e) => { if (e.target.closest?.('[data-admin-tab="pengaturan"]')) loadCodes(); });
+    admin.querySelector('[data-create]').onclick = async () => {
+        const val = (k) => admin.querySelector(`[data-${k}]`).value;
+        try { paintCodes((await api('create', { code: val('code'), max: val('max'), days: val('days') })).codes); window.showToast('Kode disimpan.', 'success'); }
+        catch (e) { window.showToast(e.message, 'error'); }
+    };
+
+    // Privasi akun
+    const mail = document.getElementById('privacy-email'), show = document.getElementById('privacy-show'), reset = document.getElementById('privacy-reset');
+    let email = '', visible = false;
+    const paintMail = () => {
+        if (!mail) return;
+        mail.textContent = !email ? '-' : visible ? email : email.replace(/^(.{2}).*(@.*)$/, '$1*****$2');
+        show.textContent = visible ? 'Sembunyikan' : 'Tampilkan';
+    };
+    if (show) show.onclick = () => { visible = !visible; paintMail(); };
+    if (reset) reset.onclick = async () => {
+        if (!email) return;
+        reset.disabled = true;
+        try { await window.sendResetMail(email); window.showModalAlert(`Link reset password sudah dikirim ke ${email}. Periksa kotak masuk atau folder Spam.`); }
+        catch (e) { window.showModalAlert('Gagal mengirim: ' + (e?.message || '')); }
+        setTimeout(() => { reset.disabled = false; }, 60000);
+    };
+
     onAuthStateChanged(getAuth(), async (user) => {
-        uid = user?.uid || ''; mine = {};
+        uid = user?.uid || ''; mine = {}; email = user?.email || ''; visible = false; paintMail();
+        const ways = (user?.providerData || []).map(p => p.providerId);
+        const hasPass = ways.includes('password');
+        const method = document.getElementById('privacy-method');
+        if (method) method.textContent = [ways.includes('google.com') && 'Google', hasPass && 'Email dan password'].filter(Boolean).join(' + ') || '-';
+        document.getElementById('privacy-change')?.classList.toggle('hidden', !hasPass);
+        if (reset) reset.textContent = hasPass ? 'Lupa password? Kirim link reset' : 'Buat password lewat email';
         open.remove(); card.hidden = true;
         if (!uid) return;
         stats?.before(open);
         try { mine = JSON.parse(localStorage.getItem(cacheKey())) || {}; } catch {}
-        paintEvent(); // tampil dulu, data server menyusul
-        ready = withTimeout(Promise.all([get(ref(db, `profiles/${user.uid}/ringOwned`)), get(ref(db, `profiles/${user.uid}/ringOn`))]), 6000)
-            .then(([owned, on]) => { if (uid === user.uid) { mine = { ringOwned: owned.val() || '', ringOn: !!on.val() }; remember(); } })
+        paintRedeem(); // tampil dulu, data server menyusul
+        const read = (k) => get(ref(db, `profiles/${user.uid}/${k}`));
+        ready = withTimeout(Promise.all([read('ringOwned'), read('ringOn'), read('ring2027')]), 6000)
+            .then(([owned, on, ny]) => { if (uid === user.uid) { mine = { ringOwned: owned.val() || '', ringOn: on.val() || false, ring2027: ny.val() === true }; remember(); } })
             .catch(() => {});
     });
 })();
