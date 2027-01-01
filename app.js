@@ -13620,20 +13620,27 @@ document.addEventListener('click', (e) => {
 // ==========================================================
 // STABILITAS HARIAN: GLOBAL ERROR HANDLER, BACK BUTTON & KEYBOARD
 // ==========================================================
+// Satu penangkap error untuk seluruh aplikasi. Admin melihat rinciannya supaya penyebabnya bisa dilacak.
+let lastErrorToast = 0;
+function reportError(reason, where) {
+    const message = String(reason?.message || reason?.code || reason || '');
+    // bukan kerusakan: pembatalan, peringatan tata letak, dan script luar (iklan atau ekstensi)
+    if (!message || reason?.name === 'AbortError' || /ResizeObserver loop|^Script error|timeout/i.test(message)) return;
+    if (/permission.denied/i.test(message)) return window.showToast(t('Akses ditolak oleh aturan server.', 'Access denied by server rules.'), 'error');
+    if (Date.now() - lastErrorToast < 30000) return;
+    lastErrorToast = Date.now();
+    if (isAdmin) {
+        const at = where || String(reason?.stack || '').match(/[\w-]+\.js[^\s:]*:\d+:\d+/)?.[0] || '';
+        window.showToast(`Error: ${message.slice(0, 160)} ${at}`, 'error');
+    } else window.showToast(t('Terjadi kendala. Periksa koneksi lalu coba lagi.', 'Something went wrong. Check your connection and try again.'), 'error');
+}
 window.addEventListener('error', (ev) => {
     console.error('[GlobalError]', ev.error || ev.message);
-    window.showToast('Terjadi gangguan ringan. Aplikasi tetap berjalan normal.', 'error');
+    reportError(ev.error || ev.message, ev.filename ? `${ev.filename.split('/').pop()}:${ev.lineno}:${ev.colno}` : '');
 });
-
 window.addEventListener('unhandledrejection', (ev) => {
     console.error('[UnhandledRejection]', ev.reason);
-    const msg = String(ev.reason?.code || ev.reason?.message || '').toLowerCase();
-    if (ev.reason && ev.reason.name === 'AbortError') return;
-    if (msg.includes('permission_denied') || msg.includes('permission denied')) {
-        window.showToast(t('Akses ditolak oleh aturan server.', 'Access denied by server rules.'), 'error');
-    } else if (msg && !msg.includes('timeout')) {
-        window.showToast(t('Terjadi gangguan jaringan ringan. Silakan coba lagi.', 'A minor network hiccup occurred. Please try again.'), 'error');
-    }
+    reportError(ev.reason);
 });
 
 // Satu listener popstate terpusat: tutup overlay teratas dulu sebelum berpindah layar
@@ -16007,15 +16014,6 @@ onAuthStateChanged(getAuth(), (user) => {
     }, (err) => console.warn('[collab]', err));
 });
 
-// PENANGKAP ERROR GLOBAL
-let lastErrorToast = 0;
-function friendlyError() {
-    if (Date.now() - lastErrorToast < 10000) return;
-    lastErrorToast = Date.now();
-    window.showToast?.('Terjadi kendala. Periksa koneksi lalu coba lagi.', 'error');
-}
-window.addEventListener('unhandledrejection', friendlyError);
-window.addEventListener('error', (e) => { if (e.error) friendlyError(); });
 window.addEventListener('offline', () => window.showToast?.('Koneksi terputus.', 'error'));
 window.addEventListener('online', () => window.showToast?.('Koneksi tersambung kembali.', 'info'));
 
