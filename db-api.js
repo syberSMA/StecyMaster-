@@ -228,7 +228,7 @@ const ownerRef = (url, id) => (url.includes('/item_blobs/') ? 'blob://item_blobs
 function outgoing(path, v) {
   const node = path[0];
   if (node === 'presence' && isObj(v)) {
-    const alive = (x) => x && Date.now() - (Number(x.at) || 0) < 180000;
+    const alive = (x) => x && Date.now() - (Number(x.at) || 0) < 75000;
     if (path.length === 1) return prune(Object.fromEntries(Object.entries(v).filter(([, x]) => alive(x))));
     return path.length === 2 && !alive(v) ? null : v;
   }
@@ -376,6 +376,8 @@ async function doWrite(env, store, auth, writes) {
     const current = await retry(store, () => store.read(key, over));
     over.set(key.join('/'), setIn(current, path.slice(depth + 1), value));
   };
+  // jam kehadiran memakai jam server supaya HP yang jamnya meleset tetap terhitung
+  for (const w of list) if (w.path[0] === 'presence' && isObj(w.value)) w.value.at = Date.now();
   for (const w of list) await apply(w.path, w.value);
 
   const ctx = { store, auth, over, now };

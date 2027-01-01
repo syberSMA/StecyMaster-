@@ -11,21 +11,62 @@ import { handleRedeem } from './redeem-api.js';
 import { handleReset } from './auth-mail.js';
 
 // Versi aplikasi Android, diambil dari artikel rilis APK yang dibuat admin
-async function handleAppVersion(env) {
-  let releases = [];
+async function apkReleases(env) {
   try {
     const { results } = await env.DB.prepare("SELECT data FROM records WHERE node='articles'").all();
-    releases = results.map((r) => JSON.parse(r.data)).filter((a) => a?.apk?.code > 0 && /^https:\/\//.test(a.apk.url || ''));
+    return results.map((r) => JSON.parse(r.data)).filter((a) => a?.apk?.code > 0 && /^https:\/\//.test(a.apk.url || '')).sort((a, b) => b.apk.code - a.apk.code);
+  } catch (e) {
+    console.error(e);
+    return [];
+  }
+}
+
+// APK dilewatkan lewat domain sendiri supaya nama file rapi dan hosting aslinya tidak diblokir di HP
+async function handleApkFile(request, env, url) {
+  const releases = await apkReleases(env);
+  const code = Number(url.searchParams.get('v'));
+  const release = releases.find((a) => a.apk.code === code) || releases[0];
+  if (!release) return new Response('Belum ada rilis APK', { status: 404 });
+  const name = `StecyMaster-${String(release.apk.version || '').replace(/[^0-9A-Za-z.]/g, '') || release.apk.code}.apk`;
+  const source = new URL(release.apk.url);
+  try {
+    let body = null, length = '';
+    if (source.host === url.host && source.pathname.startsWith('/media/pub/')) {
+      body = await env.FILES.get(source.pathname.slice(7), 'stream');
+    } else {
+      const res = source.host === url.host
+        ? await env.ASSETS.fetch(new Request(source))
+        : await fetch(source, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36' } });
+      if (res.ok && !(res.headers.get('content-type') || '').startsWith('text/html')) {
+        body = res.body;
+        if (!res.headers.get('content-encoding')) length = res.headers.get('content-length') || '';
+      }
+    }
+    if (body) {
+      const headers = {
+        'Content-Type': 'application/vnd.android.package-archive',
+        'Content-Disposition': `attachment; filename="${name}"`,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff'
+      };
+      // FixedLengthStream menjaga Content-Length supaya persentase unduhan tetap tampil
+      if (Number(length) > 0 && globalThis.FixedLengthStream) body = body.pipeThrough(new FixedLengthStream(Number(length)));
+      return new Response(body, { headers });
+    }
   } catch (e) {
     console.error(e);
   }
-  releases.sort((a, b) => b.apk.code - a.apk.code);
+  return Response.redirect(source.toString(), 302);
+}
+
+async function handleAppVersion(env, origin) {
+  const releases = await apkReleases(env);
   const latest = releases[0];
   const forced = releases.find((a) => a.apk.force);
   return Response.json({
     minVersion: forced ? forced.apk.code : 0,
     latestVersion: latest ? latest.apk.code : 0,
-    url: latest ? latest.apk.url : '',
+    url: latest ? `${origin.replace(/^http:/, 'https:')}/api/app/apk?v=${latest.apk.code}` : '',
     message: latest ? `Versi ${latest.apk.version} sudah tersedia. ${forced && forced.apk.code === latest.apk.code ? 'Pasang untuk lanjut.' : 'Pasang untuk dapat yang terbaru.'}` : ''
   }, { headers: { 'Cache-Control': 'no-store' } });
 }
@@ -56,7 +97,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api/app/version') {
-      return handleAppVersion(env);
+      return handleAppVersion(env, url.origin);
     }
     if (url.pathname.startsWith('/api/redeem/')) {
       return handleRedeem(request, env);
@@ -73,6 +114,7 @@ export default {
     if (url.pathname === '/api/check-link') {
       return handleCheckLinkRequest(request);
     }
+    if (url.pathname === '/api/app/apk') return handleApkFile(request, env, url);
     if (url.pathname.startsWith('/api/import/')) {
       return handleImport(request, env);
     }

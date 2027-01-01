@@ -526,3 +526,12 @@ html body .sc-row.tier { margin: 6px 10px; border: 2px solid; border-radius: 16p
 html body .sc-row.tier-1 { border-color: #b87333; background: linear-gradient(100deg, rgba(184,115,51,.28), rgba(184,115,51,.06)); }
 html body .sc-row.tier-2 { border-color: #e0a800; background: linear-gradient(100deg, rgba(245,197,66,.36), rgba(245,197,66,.08)); }
 html body .sc-row.tier-3 { border-color: #1fb5ad; background: linear-gradient(100deg, rgba(74,237,217,.36), rgba(29,155,240,.10)); }
+
+/* v80: pilihan hadiah redeem, koleksi ring, dan badge bersayap tidak menimpa teks */
+.reward-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.reward-chip { padding: 7px 10px; border: 1.5px solid #111; border-radius: 999px; background: #fff; color: #111; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.reward-chip.on { background: #111; color: #fff; }
+.ring-empty { margin: 24px 0; text-align: center; color: var(--text-muted); font-weight: 700; }
+.admin-badge-row-icon .stecy-badge { flex: none; }
+.bottom-sheet { padding-bottom: calc(35px + env(safe-area-inset-bottom, 0px)); }
+.dialog-box { overscroll-behavior: contain; }

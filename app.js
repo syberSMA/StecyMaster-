@@ -1086,7 +1086,7 @@ window.openArticleReader = (articleId) => {
       <div><b>StecyMaster ${escapeHtml(art.apk.version || '')}</b><small>${t('Aplikasi Android', 'Android app')}</small></div>
       ${inApk
         ? `<p>${t('Kalau ada versi baru, aplikasi menampilkan pop up update sendiri.', 'The app shows its own update pop up when a new version is out.')}</p>`
-        : `<a class="btn btn-primary" href="${escapeHtml(art.apk.url)}" rel="noopener noreferrer" download>${t('Download APK', 'Download APK')}</a>`}
+        : `<a class="btn btn-primary" href="/api/app/apk?v=${Number(art.apk.code) || 0}" rel="noopener" download="StecyMaster-${escapeHtml(art.apk.version || '')}.apk">${t('Download APK', 'Download APK')}</a>`}
     </div>` + bodyHtml;
   }
 
@@ -1521,9 +1521,9 @@ function formatDate(timestamp) {
 // ==========================================================
 const ScrollLock = (() => {
     const lockCounts = new Map();
+    let touchStartX = 0;
     let touchStartY = 0;
 
-    const SCROLLABLE_MODAL_SEL = '.side-drawer.active, .bottom-sheet-overlay.active .bottom-sheet, .dialog-box.active, .creator-overlay, .badge-scroll';
 
     function getTotalLocks() {
         let total = 0;
@@ -1554,49 +1554,42 @@ const ScrollLock = (() => {
         });
     }
 
-    function findAllowedScrollContainer(target) {
-        if (!target || typeof target.closest !== 'function') return null;
-        const container = target.closest(SCROLLABLE_MODAL_SEL);
-        if (!container) return null;
-        return container;
+    // Elemen terdekat yang benar-benar bisa digeser ke arah jari (termasuk isi di dalam panel)
+    function canScrollInside(target, dx, dy) {
+        let el = target?.nodeType === 1 ? target : target?.parentElement;
+        const sideways = Math.abs(dx) > Math.abs(dy);
+        while (el && el !== document.body && el !== document.documentElement) {
+            const css = getComputedStyle(el);
+            if (sideways) {
+                if (/auto|scroll/.test(css.overflowX) && el.scrollWidth > el.clientWidth + 1) return true;
+            } else if (/auto|scroll/.test(css.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+                if (dy > 0 && el.scrollTop > 0) return true;
+                if (dy < 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
+                if (dy === 0) return true;
+            }
+            el = el.parentElement;
+        }
+        return false;
     }
 
     function onTouchStart(e) {
         if (getTotalLocks() === 0) return;
         if (e.touches && e.touches.length > 0) {
+            touchStartX = e.touches[0].clientX;
             touchStartY = e.touches[0].clientY;
         }
     }
 
     function onTouchMove(e) {
-        if (getTotalLocks() === 0) return;
-        const container = findAllowedScrollContainer(e.target);
-        if (!container) {
-            e.preventDefault();
-            return;
-        }
-        const scrollable = container.scrollHeight > container.clientHeight + 1;
-        if (!scrollable) {
-            e.preventDefault();
-            return;
-        }
-        if (e.touches && e.touches.length > 0) {
-            const curY = e.touches[0].clientY;
-            const dy = curY - touchStartY;
-            const atTop = container.scrollTop <= 0 && dy > 0;
-            const atBottom = (container.scrollTop + container.clientHeight >= container.scrollHeight - 1) && dy < 0;
-            if (atTop || atBottom) {
-                e.preventDefault();
-            }
-        }
+        if (getTotalLocks() === 0 || !e.cancelable || e.touches?.length !== 1) return;
+        if (e.target.matches?.('input[type="range"]')) return;
+        const t = e.touches[0];
+        if (!canScrollInside(e.target, t.clientX - touchStartX, t.clientY - touchStartY)) e.preventDefault();
     }
 
     function onWheel(e) {
-        if (getTotalLocks() === 0) return;
-        const container = findAllowedScrollContainer(e.target);
-        if (!container || container.scrollHeight <= container.clientHeight + 1) {
-            e.preventDefault();
-        }
+        if (getTotalLocks() === 0 || e.ctrlKey) return;
+        if (!canScrollInside(e.target, -e.deltaX, -e.deltaY)) e.preventDefault();
     }
 
     function syncWithDOM() {
@@ -1604,6 +1597,8 @@ const ScrollLock = (() => {
             document.querySelector('.side-drawer.active') ||
             document.querySelector('.bottom-sheet-overlay.active') ||
             document.querySelector('.creator-overlay') ||
+            document.querySelector('.badge-overlay') ||
+            document.querySelector('#image-lightbox-overlay:not(.hidden)') ||
             document.querySelector('#dialogLayer.active .dialog-box.active') ||
             document.querySelector('#nestedDialogLayer.active .dialog-box.active') ||
             false
@@ -3389,7 +3384,7 @@ function getUserActivePerks(pData, uid = '') {
     return {
         tier,
         commentLimit: (isAdm || tier >= 1) ? (badgePerksConfig.tier1CommentLimit || 300) : (badgePerksConfig.baseCommentLimit || 160),
-        usernameChangesPerMonth: (tier >= 1) ? (badgePerksConfig.tier1UsernameChangesPerMonth || 2) : (badgePerksConfig.baseUsernameChangesPerMonth || 1),
+        usernameChangesPerMonth: tier >= 3 ? 4 : (tier >= 1) ? (badgePerksConfig.tier1UsernameChangesPerMonth || 2) : (badgePerksConfig.baseUsernameChangesPerMonth || 1),
         avatarFrameClass: tier === 3 ? 'avatar-frame-tier3' : (tier === 2 ? 'avatar-frame-tier2' : (tier === 1 ? 'avatar-frame-tier1' : '')),
         priorityQueue: isAdm || tier >= 2,
         dailyUploadLimit: (tier >= 2) ? (badgePerksConfig.tier2DailyUploadLimit || 15) : (badgePerksConfig.baseDailyUploadLimit || 5),
@@ -3510,6 +3505,7 @@ function buildTierPerksListHTML(tierId, isUnlocked) {
         'Anti-spam lebih longgar: 12 pesan per 30 detik'
     ];
     const t3List = [
+        'Ganti username 4x per 30 hari',
         'Semua keuntungan Tingkat 1 & 2',
         'Terbit Otomatis: item langsung tayang tanpa menunggu antrean',
         `Sematkan hingga ${p3} item Unggulan di profil`,
@@ -16577,7 +16573,8 @@ function paintRings() {
     anchor?.before(card);
     let uid = '', mine = {}, ready = Promise.resolve();
     const cacheKey = () => 'stecy_ring2_' + uid;
-    const ERRORS = { SALAH: 'Kode salah.', BERAKHIR: 'Kode sudah berakhir.', HABIS: 'Kuota kode ini sudah habis.', SUDAH: 'Kamu sudah punya ring ini.', TUNGGU: 'Terlalu banyak percobaan. Tunggu 10 menit.', BANNED: 'Akun ini sedang diblokir.', FORMAT: 'Kode 4 sampai 24 huruf atau angka.', LIMIT: 'Isi batas klaim minimal 1.', ADMIN: 'Khusus admin.' };
+    const ERRORS = { SALAH: 'Kode salah.', BERAKHIR: 'Kode sudah berakhir.', HABIS: 'Kuota kode ini sudah habis.', SUDAH: 'Kamu sudah punya hadiah dari kode ini.', TUNGGU: 'Terlalu banyak percobaan. Tunggu 10 menit.', BANNED: 'Akun ini sedang diblokir.', FORMAT: 'Kode 4 sampai 24 huruf atau angka.', LIMIT: 'Isi batas klaim minimal 1.', ADMIN: 'Khusus admin.' };
+    const REWARDS = { ring2027: 'Bingkai Tahun Baru 2027', ringfire: 'Ring Api', tier1: 'Badge Perak', tier2: 'Badge Emas', tier3: 'Badge Diamond' };
     const api = async (op, body = {}) => {
         const user = getAuth().currentUser;
         const res = await fetch('/api/redeem/' + op, { method: 'POST', headers: { Authorization: 'Bearer ' + (await user.getIdToken()), 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
@@ -16595,9 +16592,12 @@ function paintRings() {
         if (!code) return window.showToast('Isi kodenya dulu.', 'info');
         button.disabled = true;
         try {
-            await api('claim', { code });
-            mine.ring2027 = true; mine.ringOn = 'ny2027'; remember();
-            window.showToast('Bingkai Tahun Baru 2027 terpasang di profil kamu.', 'success');
+            const { reward } = await api('claim', { code });
+            if (reward === 'ring2027') { mine.ring2027 = true; mine.ringOn = 'ny2027'; remember(); }
+            else if (reward === 'ringfire') { mine.ringOwned = true; mine.ringOn = true; remember(); }
+            else if (allProfilesMap[uid]) allProfilesMap[uid].badges = { ...allProfilesMap[uid].badges, [reward]: true };
+            window.showToast(`Berhasil klaim: ${REWARDS[reward] || 'hadiah'}.`, 'success');
+            input.value = ''; button.disabled = false;
         } catch (e) { window.showToast(e.message, 'error'); button.disabled = false; }
     }
     function paintRedeem() {
@@ -16608,7 +16608,7 @@ function paintRings() {
         input.className = 'input-field'; input.placeholder = 'Masukkan kode'; input.maxLength = 24; input.autocapitalize = 'characters';
         const go = makeBtn('Klaim', () => claim(input, go), 'btn btn-primary');
         row.append(input, go);
-        card.append(row, makeBtn('Koleksi Ring', openInventory, 'btn btn-secondary'));
+        card.append(row);
     }
     async function wear(value) {
         try { await withTimeout(set(ref(db, `profiles/${uid}/ringOn`), value), 8000); mine.ringOn = value; remember(); }
@@ -16621,17 +16621,21 @@ function paintRings() {
         inner.append(list);
         const paint = () => {
             list.textContent = '';
-            [['ny2027', 'Bingkai Tahun Baru 2027', mine.ring2027, 'ny2027', 'Hadiah kode redeem, kuota terbatas'],
-             ['fire', 'Ring Api', mine.ringOwned, true, 'Hadiah event akhir 2026']].forEach(([type, title, owned, value, note]) => {
-                const box = document.createElement('div'); box.className = 'ring-item' + (owned ? '' : ' locked');
+            const owned = [['ny2027', 'Bingkai Tahun Baru 2027', mine.ring2027, 'ny2027', 'Hadiah kode redeem'],
+                ['fire', 'Ring Api', mine.ringOwned, true, 'Hadiah event akhir 2026']].filter(r => r[2]);
+            if (!owned.length) {
+                const empty = document.createElement('p'); empty.className = 'ring-empty'; empty.textContent = 'Kamu belum punya ring.';
+                list.append(empty);
+            }
+            owned.forEach(([type, title, , value, note]) => {
+                const box = document.createElement('div'); box.className = 'ring-item';
                 const img = document.createElement('img');
                 img.className = 'ring-preview'; img.alt = ''; img.dataset.ringPreview = type;
                 img.onload = paintRings; img.src = resolveCreatorInfo(uid, '').avatar;
                 const name = document.createElement('b'); name.textContent = title;
                 const info = document.createElement('small'); info.textContent = note;
                 const on = ringOf(mine) === type;
-                const btn = makeBtn(!owned ? 'Belum dimiliki' : on ? 'Lepas' : 'Pasang', async () => { btn.disabled = true; await wear(on ? false : value); paint(); }, owned && !on ? 'btn btn-primary' : 'btn btn-secondary');
-                btn.disabled = !owned;
+                const btn = makeBtn(on ? 'Lepas' : 'Pasang', async () => { btn.disabled = true; await wear(on ? false : value); paint(); }, on ? 'btn btn-secondary' : 'btn btn-primary');
                 box.append(img, name, info, btn);
                 list.append(box);
             });
@@ -16645,8 +16649,14 @@ function paintRings() {
     // Panel admin: buat kode redeem
     const admin = document.createElement('div');
     admin.className = 'redeem-card';
-    admin.innerHTML = '<b class="redeem-tag">Kode Redeem</b><p>Hadiah: Bingkai Tahun Baru 2027. Satu akun satu kali.</p><label>Kode<input class="input-field" data-code maxlength="24" placeholder="Contoh: TAHUNBARU27"></label><label>Batas akun yang bisa klaim<input class="input-field" data-max type="number" min="1" value="47" inputmode="numeric"></label><label>Berlaku berapa hari (0 = tanpa batas)<input class="input-field" data-days type="number" min="0" value="0" inputmode="numeric"></label><button type="button" class="btn btn-primary" data-create>Simpan kode</button><div data-list></div>';
+    admin.innerHTML = '<b class="redeem-tag">Kode Redeem</b><p>Pilih hadiahnya. Satu akun satu kali per kode.</p><div class="reward-pick" data-reward></div><label>Kode<input class="input-field" data-code maxlength="24" placeholder="Contoh: TAHUNBARU27"></label><label>Batas akun yang bisa klaim<input class="input-field" data-max type="number" min="1" value="47" inputmode="numeric"></label><label>Berlaku berapa hari (0 = tanpa batas)<input class="input-field" data-days type="number" min="0" value="0" inputmode="numeric"></label><button type="button" class="btn btn-primary" data-create>Simpan kode</button><div data-list></div>';
     document.getElementById('admin-panel-pengaturan')?.prepend(admin);
+    let reward = 'ring2027';
+    const pick = admin.querySelector('[data-reward]');
+    Object.entries(REWARDS).forEach(([key, label]) => {
+        const b = makeBtn(label, () => { reward = key; [...pick.children].forEach(x => x.classList.toggle('on', x === b)); }, 'reward-chip' + (key === reward ? ' on' : ''));
+        pick.append(b);
+    });
     const paintCodes = (codes) => {
         const list = admin.querySelector('[data-list]');
         list.textContent = codes.length ? '' : 'Belum ada kode.';
@@ -16654,7 +16664,7 @@ function paintRings() {
             const row = document.createElement('div'); row.className = 'code-row';
             const info = document.createElement('div');
             const name = document.createElement('b'); name.textContent = c.code;
-            const sub = document.createElement('small'); sub.textContent = `Diklaim ${c.used}/${c.max}` + (c.until ? ` \u2022 sampai ${formatShortDateOnly(c.until)}` : '');
+            const sub = document.createElement('small'); sub.textContent = `${REWARDS[c.reward] || REWARDS.ring2027} \u2022 Diklaim ${c.used}/${c.max}` + (c.until ? ` \u2022 sampai ${formatShortDateOnly(c.until)}` : '');
             info.append(name, sub);
             row.append(info, makeBtn('Hapus', async () => { try { paintCodes((await api('remove', { code: c.code })).codes); } catch (e) { window.showToast(e.message, 'error'); } }, 'btn btn-secondary'));
             list.append(row);
@@ -16664,7 +16674,7 @@ function paintRings() {
     document.addEventListener('click', (e) => { if (e.target.closest?.('[data-admin-tab="pengaturan"]')) loadCodes(); });
     admin.querySelector('[data-create]').onclick = async () => {
         const val = (k) => admin.querySelector(`[data-${k}]`).value;
-        try { paintCodes((await api('create', { code: val('code'), max: val('max'), days: val('days') })).codes); window.showToast('Kode disimpan.', 'success'); }
+        try { paintCodes((await api('create', { code: val('code'), max: val('max'), days: val('days'), reward })).codes); window.showToast('Kode disimpan.', 'success'); }
         catch (e) { window.showToast(e.message, 'error'); }
     };
 
@@ -16720,10 +16730,18 @@ function paintRings() {
     onAuthStateChanged(getAuth(), (user) => {
         if (user) set(ref(db, `presence/${user.uid}`), { at: Date.now() }).then(() => onDisconnect(ref(db, `presence/${user.uid}`)).remove()).catch(() => {});
     });
+    // keluar dari layar = langsung hilang dari daftar online, kembali = langsung muncul
+    document.addEventListener('visibilitychange', () => {
+        const u = getAuth().currentUser;
+        if (u) set(ref(db, `presence/${u.uid}`), document.hidden ? null : { at: Date.now() }).catch(() => {});
+    });
+    let shown = '';
     const signOutBtn = document.getElementById('menu-profile-logout') || document.querySelector('[onclick*="logout" i]');
     signOutBtn?.addEventListener('click', () => { const u = getAuth().currentUser; if (u) set(ref(db, `presence/${u.uid}`), null).catch(() => {}); }, true);
     onValue(query(ref(db, 'presence'), limitToLast(100)), async (snap) => {
-        const uids = Object.keys(snap.val() || {});
+        const uids = Object.keys(snap.val() || {}).sort();
+        if (uids.join() === shown) return;
+        shown = uids.join();
         const faces = await Promise.all(uids.slice(0, 5).map(async (uid) => {
             if (!allProfilesMap[uid]) {
                 const p = await get(ref(db, `profiles/${uid}`)).catch(() => null);
