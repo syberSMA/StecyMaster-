@@ -7504,7 +7504,7 @@ body.theme-manga .detail-content-area .btn:not(.btn-primary):not(.btn-danger), b
 .warn-panel[hidden] { display: none; }
 #detail-creator-card-slot .creator-card { flex-wrap: wrap; }
 #detail-creator-card-slot .follow-row { flex: 0 0 100%; border-top: 2px solid #111; padding-top: 10px; margin-top: 4px; }
-#btn-my-channel { margin: 0 0 12px; }
+#btn-my-channel { width: calc(100% - 30px); margin: 12px 15px; }
 .follow-notif { margin-bottom: 8px; text-align: left; }
 .channel-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
 .channel-head img { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 3px solid #111; }
@@ -7594,7 +7594,7 @@ body.theme-manga .notif-card.unread { background: #fff1dc !important; border-lef
 .ring-item { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; border: 2px solid #111; border-radius: 10px; box-shadow: 3px 3px 0 #111; padding: 18px; background: #fff; }
 .ring-item .btn { width: 100%; }
 img.ring-preview { width: 132px; height: 132px; border-radius: 50%; object-fit: cover; }
-.ring-open { margin: 0 0 12px; }
+.ring-open { width: calc(100% - 30px); margin: 0 15px 12px; }
 .state-card { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; border: 2px solid #111; border-radius: 10px; box-shadow: 3px 3px 0 #111; padding: 24px 16px; }
 .state-card > svg { width: 44px; height: 44px; }
 .state-card p { margin: 0; font-size: 13px; }

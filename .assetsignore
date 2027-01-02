@@ -8,3 +8,12 @@ wrangler.toml
 database.rules.json
 varcel.json
 vercel.json
+.dev.vars
+chat-api.js
+db-api.js
+redeem-api.js
+auth-mail.js
+rules.gen.js
+import-api.js
+read-api.js
+import.html

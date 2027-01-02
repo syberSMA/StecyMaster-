@@ -2085,13 +2085,13 @@ const DownloadManager = (() => {
             if (!taskObj) return;
             const statusText = taskObj.status === 'downloading'
                 ? t('Menyiapkan...', 'Preparing...')
-                : (taskObj.status === 'done' ? t('Dimulai di Browser', 'Started in Browser') : (taskObj.status === 'cancelled' ? t('Dibatalkan', 'Cancelled') : t('Gagal', 'Failed')));
+                : (taskObj.status === 'done' ? (window.AndroidBridge ? t('Dikirim ke HP', 'Sent to phone') : t('Dimulai di Browser', 'Started in Browser')) : (taskObj.status === 'cancelled' ? t('Dibatalkan', 'Cancelled') : t('Gagal', 'Failed')));
             const statusColor = taskObj.status === 'done' ? 'var(--success)' : (taskObj.status === 'error' || taskObj.status === 'cancelled' ? 'var(--danger)' : 'var(--primary)');
             const barClass = taskObj.status === 'done' ? 'done' : (taskObj.status === 'error' || taskObj.status === 'cancelled' ? 'error' : '');
             const pctWidth = taskObj.status === 'done' ? 100 : (taskObj.status === 'downloading' ? 50 : 0);
             const metaRight = taskObj.errorMsg ? escapeHtml(taskObj.errorMsg) : formatDate(taskObj.startedAt);
             const directHref = isHttpLink(taskObj.finalUrl) ? taskObj.finalUrl : (isHttpLink(taskObj.rawUrl) ? taskObj.rawUrl : '#');
-            const openBtn = directHref !== '#'
+            const openBtn = directHref !== '#' && !window.AndroidBridge
                 ? `<a href="${escapeHtml(directHref)}" target="_blank" rel="noopener noreferrer" download="${escapeHtml(taskObj.fileName)}" class="btn btn-primary" style="width:auto; padding:6px 11px; font-size:11px; text-decoration:none;">${t('Unduh / Buka', 'Download / Open')}</a>`
                 : '';
             const actionBtn = taskObj.status === 'downloading'
@@ -2108,7 +2108,7 @@ const DownloadManager = (() => {
                     <div class="dl-manager-bar-fill ${barClass}" style="width:${pctWidth}%;"></div>
                 </div>
                 <div class="dl-manager-meta">
-                    <span>${taskObj.total > 0 ? formatMB(taskObj.total) : t('Unduhan native browser', 'Native browser download')}</span>
+                    <span>${taskObj.total > 0 ? formatMB(taskObj.total) : (window.AndroidBridge ? t('Cek notifikasi atau folder Download', 'Check notifications or Download folder') : t('Unduhan native browser', 'Native browser download'))}</span>
                     <span>${metaRight}</span>
                 </div>
                 <div class="dl-manager-actions">${actionBtn}</div>
@@ -11328,6 +11328,9 @@ async function executeAdminEditSave(id, origItem, origCat, newCat, payload, rawB
             payload.url_file = `file://items_files/${id}`;
         }
 
+        const imgReplaced = !!origItem?.hasFullImg && !!payload.url_img && payload.url_img !== origItem.url_img;
+        if (imgReplaced) payload.hasFullImg = false;
+
         const rootPatch = {};
         Object.entries(payload).forEach(([k, v]) => {
             rootPatch[`items_public/${id}/${k}`] = v;
@@ -11386,6 +11389,8 @@ async function executeAdminEditSave(id, origItem, origCat, newCat, payload, rawB
                 }).catch(() => {});
             }
         }
+
+        if (imgReplaced) await set(ref(db, `items_files/${id}/imgData`), null).catch(() => {});
 
         window.closeDialog('dialog-edit-admin');
         window.showModalAlert(
