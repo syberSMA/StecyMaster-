@@ -67,7 +67,7 @@ async function handleAppVersion(env, origin) {
     minVersion: forced ? forced.apk.code : 0,
     latestVersion: latest ? latest.apk.code : 0,
     url: latest ? `${origin.replace(/^http:/, 'https:')}/api/app/apk?v=${latest.apk.code}` : '',
-    message: latest ? `Versi ${latest.apk.version} sudah tersedia. ${forced && forced.apk.code === latest.apk.code ? 'Pasang untuk lanjut.' : 'Pasang untuk dapat yang terbaru.'}` : ''
+    message: latest ? `Versi ${latest.apk.version} sudah tersedia. Download lalu pasang kapan saja.` : ''
   }, { headers: { 'Cache-Control': 'no-store' } });
 }
 

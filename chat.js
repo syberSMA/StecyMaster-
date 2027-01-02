@@ -343,6 +343,13 @@ function fillList() {
     out.push(empty);
   }
   if (!out.length) out.push(el('p', 'sc-note', t('Tidak ada yang cocok.', 'Nothing found.')));
+  // sebelum data pertama datang: kerangka berkilau, bukan layar kosong
+  if (data.full === undefined && !q && !note) {
+    const wait = el('div', 'sk-rows');
+    wait.innerHTML = '<div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div>';
+    listBox.replaceChildren(wait);
+    return;
+  }
   listBox.replaceChildren(...out);
 }
 

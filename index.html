@@ -93,7 +93,7 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
-  <link rel="modulepreload" href="app.js?v=82">
+  <link rel="modulepreload" href="app.js?v=83">
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
@@ -117,8 +117,8 @@
       window.addEventListener('resize', fitUI);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=82">
-  <link rel="stylesheet" href="features.css?v=82">
+  <link rel="stylesheet" href="style.css?v=83">
+  <link rel="stylesheet" href="features.css?v=83">
   <style>.has-auth-snap #btn-login-header{display:none!important;}</style>
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
@@ -381,7 +381,7 @@
 
     <!-- 4. DAFTAR ITEM UTAMA -->
     <div id="public-items-container" class="content-list">
-      <div class="loader" style="margin-top: 40px;"></div>
+      <div class="sk-rows" aria-label="Memuat"><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div></div>
     </div>
     
 
@@ -503,7 +503,7 @@
             <button type="button" id="btn-mark-all-notifs" class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:11px;" onclick="window.markAllNotificationsRead()">Tandai Dibaca</button>
         </div>
         <div id="notif-list-profile" style="padding:0; gap:10px; display:flex; flex-direction:column;">
-             <p style="text-align:center; color:var(--text-muted); font-size:13px;" data-i18n="loading_sys">Memuat...</p>
+             <div class="sk-rows" aria-label="Memuat"><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div></div>
         </div>
     </div>
 
@@ -938,7 +938,7 @@
           </div>
 
           <div id="admin-users-list" class="admin-list-stack">
-            <p style="text-align:center; color:var(--text-muted); font-size:13px;">Memuat daftar akun...</p>
+            <div class="sk-rows" aria-label="Memuat"><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div></div>
           </div>
           <div id="admin-users-load-more-wrap" class="hidden" style="margin-top:12px; display:flex; justify-content:center;">
             <button type="button" class="btn btn-secondary" style="width:auto; min-width:180px; padding:9px 18px; font-size:12px;" onclick="window.loadMoreAdminUsers()">Muat lebih banyak</button>
@@ -1551,7 +1551,7 @@
                     <button class="btn btn-primary" style="width:auto; display:inline-block; padding:8px 20px; font-size:12px;" onclick="window.closeDetailAndLogin()" data-i18n="nav_login">Masuk / Daftar</button>
                 </div>
                 <div id="comments-list">
-                    <p style="text-align:center; color:var(--text-muted); font-size:13px;" data-i18n="loading_comments">Memuat komentar...</p>
+                    <div class="sk-rows" aria-label="Memuat"><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div></div>
                 </div>
             </div>
         </div>
@@ -2235,7 +2235,7 @@
       <img src="https://files.catbox.moe/f7cz1u.png" alt="Logo Ikon StecyMaster Forum" class="logo-img-header" width="52" height="52" fetchpriority="high" decoding="async" style="width:52px; height:52px; object-fit:contain; border-radius:8px; transform: rotate(-12deg);">
       <img src="https://files.catbox.moe/afblza.png" alt="Teks Logo StecyMaster Forum" class="logo-img-header" width="180" height="32" fetchpriority="high" decoding="async" style="height:32px; width:auto; object-fit:contain; filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.4));">
     </div>
-    <div class="loader"></div>
+    <div class="splash-bar"><i></i></div>
     <p id="splash-status-text" style="color: var(--text-muted); margin-top: 18px; font-size: 13px; font-weight: 600;">Memuat aplikasi...</p>
     <div id="splash-retry-wrap" class="hidden" style="margin-top: 14px; display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
       <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 14px; font-size:12.5px;" onclick="window.skipSplashToHome()">Buka Beranda</button>
@@ -2243,7 +2243,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=82"></script>
+  <script type="module" src="app.js?v=83"></script>
   <script>
     setTimeout(function () {
       var sp = document.getElementById('screen-splash');
@@ -2261,8 +2261,8 @@
       if (sp) { sp.classList.add('splash-fade-out', 'hidden'); }
     };
   </script>
-  <script type="module" src="chat.js?v=82"></script>
-  <script type="module" src="i18n-en.js?v=82"></script>
-  <script type="module" src="search.js?v=82"></script>
+  <script type="module" src="chat.js?v=83"></script>
+  <script type="module" src="i18n-en.js?v=83"></script>
+  <script type="module" src="search.js?v=83"></script>
 </body>
 </html>

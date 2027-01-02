@@ -1184,7 +1184,7 @@ window.shareCurrentArticle = () => shareLink(document.getElementById('article-re
 function loadArticleComments(articleId) {
   const listEl = document.getElementById('article-comments-list');
   if (!listEl) return;
-  listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Memuat komentar...</p>`;
+  listEl.innerHTML = '<div class="sk-rows" aria-label="Memuat"><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div><div class="sk-row"><i class="sh sk-dot"></i><span><i class="sh"></i><i class="sh"></i></span></div></div>';
   if (currentArticleCommentRef) {
     try { off(currentArticleCommentRef); } catch {}
   }
