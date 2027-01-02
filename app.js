@@ -69,7 +69,11 @@ function setButtonLoading(btnOrId, isLoading, loadingText = 'Memproses...') {
 // ==========================================================
 // SHARED FILE EXTENSION & MIME HELPERS (POINT 1)
 // ==========================================================
-const FILE_EXT_OPTIONS = ['js', 'modpkg', 'mcpack', 'mcworld', 'mcaddon', 'zip', 'apk', 'json', 'txt', 'png', 'jpg'];
+const UPLOAD_EXTS = ['zip', 'modpkg', 'js'];
+// APK hanya untuk kategori MCPE and Craftman, dan hanya lewat link
+const extsFor = (cat) => cat === 'MCPE and Craftman' ? [...UPLOAD_EXTS, 'apk'] : UPLOAD_EXTS;
+const fileExtOf = (name) => String(name || '').split(/[?#]/)[0].split('.').pop().toLowerCase();
+const EXT_MESSAGE = 'Format ditolak. Hanya file .zip, .modpkg, atau .js.';
 const FORCE_PROXY_EXTENSIONS = new Set(['js', 'json', 'txt', 'modpkg', 'mcpack', 'mcworld', 'mcaddon']);
 const CLIENT_MIME_BY_EXT = {
   js: 'application/javascript; charset=utf-8',
@@ -1532,6 +1536,10 @@ const ScrollLock = (() => {
     }
 
     function applyLockDOM(locked) {
+        // listener non-passive membuat geser jadi berat, jadi hanya dipasang selama ada popup
+        const act = locked ? 'addEventListener' : 'removeEventListener';
+        window[act]('touchmove', onTouchMove, { passive: false });
+        window[act]('wheel', onWheel, { passive: false });
         if (locked) {
             document.documentElement.classList.add('scroll-locked');
             document.body.classList.add('scroll-locked', 'modal-open');
@@ -1633,8 +1641,6 @@ const ScrollLock = (() => {
     }
 
     window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
-    window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('dragend', () => { clearAllDragStates(); syncWithDOM(); });
     window.addEventListener('drop', () => { clearAllDragStates(); setTimeout(syncWithDOM, 60); });
 
@@ -3162,7 +3168,10 @@ window.openFileExtSheet = (target = 'add', triggerEl = null) => {
         : (target === 'owner_edit' ? 'owner-edit-file-ext-value' : 'add-file-ext-value');
     const currentVal = normalizeFileExt(document.getElementById(valId)?.value || '');
     if (opts) {
-        opts.innerHTML = FILE_EXT_OPTIONS.map(ext => {
+        const cat = target === 'add'
+            ? (document.getElementById('selected-category-text-wrap')?.querySelector('span')?.innerText.trim() || 'Mod')
+            : (document.getElementById('edit-item-category')?.value || 'Mod');
+        opts.innerHTML = extsFor(cat).map(ext => {
             const isSel = ext === currentVal;
             const checkSVG = isSel ? `<svg class="sheet-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>` : '';
             return `<button type="button" class="sheet-option ${isSel ? 'selected' : ''}" onclick="window.selectFileExtOption('${ext}')"><span style="font-family:monospace; font-weight:700;">.${ext}</span> ${checkSVG}</button>`;
@@ -3395,6 +3404,37 @@ function getUserActivePerks(pData, uid = '') {
 }
 
 // Peta semua tingkat: syarat, keuntungan, dan posisi pengguna sekarang
+window.openAbout = () => {
+    window.closeAllDrawers();
+    document.querySelector('.badge-overlay')?.remove();
+    const features = [
+        'Mod, texture, map, launcher, dan plugin server MCPE dari komunitas',
+        'Status server secara langsung',
+        'Chat grup dan pesan pribadi, lengkap dengan stiker',
+        'Badge kreator, ring profil, dan kode redeem',
+        'Upload bareng tim lewat fitur collab',
+        'Aplikasi Android dengan pembaruan langsung di dalam aplikasi'
+    ];
+    const box = document.createElement('div');
+    box.className = 'badge-overlay';
+    box.innerHTML = `<div class="badge-window" role="dialog" aria-modal="true" aria-label="Tentang StecyMaster">
+        <header>
+            <div><b>Tentang StecyMaster</b><small>stecy-master.web.id</small></div>
+            <button type="button" class="badge-close" aria-label="Tutup"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <div class="badge-points"><strong>200+</strong><span>pengguna aktif di bulan pertama rilis</span></div>
+        </header>
+        <div class="badge-scroll">
+            <section class="tier-card"><b>Apa itu StecyMaster</b><p class="about-text">Forum komunitas Minecraft PE untuk berbagi karya, mengunduh konten, dan ngobrol sesama pemain.</p></section>
+            <section class="tier-card base"><b>Fitur</b><ul>${features.map(x => `<li>${x}</li>`).join('')}</ul></section>
+            <p class="badge-note">Dikembangkan oleh @Stecymc</p>
+        </div>
+    </div>`;
+    const close = () => { if (!box.isConnected) return; box.remove(); ScrollLock.unlock('about'); };
+    box.onclick = (e) => { if (e.target === box || e.target.closest('.badge-close')) close(); };
+    document.body.append(box);
+    ScrollLock.lock('about');
+};
+
 window.openBadgeMap = () => {
     if (!currentUser) return;
     document.querySelector('.badge-overlay')?.remove();
@@ -3825,7 +3865,7 @@ function getBadgeMeta(badgeId) {
             id: 'tier1',
             name: 'Creator Perunggu Perak',
             short: 'Tingkat 1',
-            desc: 'Lencana perunggu dengan bingkai perak untuk kontributor aktif.',
+            desc: 'Lencana perak polos untuk kontributor aktif.',
             req: `${t1} item disetujui`
         },
         tier2: {
@@ -3888,7 +3928,17 @@ function renderSingleBadgeSVG(badgeId, size = 'sm') {
     if (badgeId === 'dev') {
         return `<span class="stecy-badge ${sizeCls}" data-tooltip="${meta.name}" tabindex="0" aria-label="${meta.name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L20 5.5V11.5C20 16.5 16.6 20.2 12 22C7.4 20.2 4 16.5 4 11.5V5.5L12 2Z" fill="#FF8C00" stroke="#111111" stroke-width="1.8"/><polyline points="14.5 9 17.5 12 14.5 15" fill="none" stroke="#111111" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><polyline points="9.5 9 6.5 12 9.5 15" fill="none" stroke="#111111" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
     }
-    if (badgeId === 'tier1' || badgeId === 'tier2') {
+    if (badgeId === 'tier1') {
+        const wing = '<path d="M9 11C3 5-5 5-12 9C-9 11-8 12-8 13C-10 14-11 15-11 17C-8 16-7 17-7 18C-8 19-9 20-8 22C-2 20 4 21 10 18Z" fill="#E9EDF2" stroke="#111111" stroke-width="1.3" stroke-linejoin="round"/>';
+        return `<span class="stecy-badge stecy-winged ${sizeCls}" data-tooltip="${meta.name}" tabindex="0" aria-label="${meta.name}">
+            <svg viewBox="-16 0 64 32" aria-hidden="true">
+                <g>${wing}</g><g transform="translate(32 0) scale(-1 1)">${wing}</g>
+                <path d="M16 2.5L27 6.8V15.4C27 22.1 22.4 26.8 16 29.5C9.6 26.8 5 22.1 5 15.4V6.8L16 2.5Z" fill="#AEB8C4" stroke="#111111" stroke-width="2"/>
+                <path d="M16 6.4L23.4 9.4V15.3C23.4 20 20.3 23.4 16 25.4C11.7 23.4 8.6 20 8.6 15.3V9.4L16 6.4Z" fill="#E9EDF2" stroke="#111111" stroke-width="1.2"/>
+            </svg>
+        </span>`;
+    }
+    if (badgeId === 'tier2') {
         const trimColor = badgeId === 'tier1' ? '#D5D9DE' : '#F5C542';
         const innerStroke = badgeId === 'tier1' ? '#FFFFFF' : '#FFF1B8';
         return `<span class="stecy-badge stecy-winged ${sizeCls}" data-tooltip="${meta.name}" tabindex="0" aria-label="${meta.name}">
@@ -9855,6 +9905,8 @@ window.handleLocalFile = async (e) => {
   if (e && e.target) e.target.value = '';
   if (!file) return;
 
+  if (!file.name.toLowerCase().endsWith('.apk') && !UPLOAD_EXTS.includes(fileExtOf(file.name))) { window.showModalAlert(t(EXT_MESSAGE, 'Rejected. Only .zip, .modpkg or .js files.')); return; }
+
   const seq = ++localFileSeq;
   const cw = document.getElementById('selected-category-text-wrap')?.querySelector('span');
   const currentCat = cw ? cw.innerText.trim() : 'Mod';
@@ -10134,8 +10186,9 @@ window.submitItem = async () => {
         finalFileUrl
       );
       resolvedFileExt = manualExt || localOrUrlInfo.fileExt;
+      if ([resolvedFileExt, localOrUrlInfo.fileExt].some(x => x && !extsFor(cat).includes(x))) throw new Error(EXT_MESSAGE);
       if (!resolvedFileExt) {
-        throw new Error('Pilih Ekstensi File Asli terlebih dahulu (contoh: .js, .modpkg, .mcpack, .apk, .zip).');
+        throw new Error('Pilih Ekstensi File Asli terlebih dahulu (contoh: .zip, .modpkg, .js).');
       }
       const rawBaseName = (localDocFileObj && localDocFileObj.name)
         || (localOrUrlInfo.fileName && localOrUrlInfo.fileExt ? localOrUrlInfo.fileName : `${title}.${resolvedFileExt}`);
@@ -10291,7 +10344,7 @@ window.submitItem = async () => {
     window.syncAddMediaFieldDisplay('file');
     const aev = document.getElementById('add-file-ext-value'); if (aev) aev.value = '';
     const anv = document.getElementById('add-file-name-value'); if (anv) anv.value = '';
-    const aet = document.getElementById('add-file-ext-text'); if (aet) { aet.textContent = 'Pilih ekstensi (.js, .modpkg, .mcpack, .apk, .zip)'; aet.style.color = 'var(--text-muted)'; }
+    const aet = document.getElementById('add-file-ext-text'); if (aet) { aet.textContent = 'Pilih ekstensi (.zip, .modpkg, .js)'; aet.style.color = 'var(--text-muted)'; }
   } catch (e) {
     if (localImageFileObj) {
       document.getElementById('img-retry-btn')?.classList.remove('hidden');
@@ -11131,6 +11184,7 @@ async function applyLocalFileToEditField(file, kind) {
     } else {
         const maxFileMB = uploadLimitsConfig.maxFileMB || 5;
         const isApk = file.name.toLowerCase().endsWith('.apk');
+        if (!isApk && !UPLOAD_EXTS.includes(fileExtOf(file.name))) { window.showModalAlert(t(EXT_MESSAGE, 'Rejected. Only .zip, .modpkg or .js files.')); return; }
         if (isApk || file.size > maxFileMB * 1024 * 1024) {
             window.showModalAlert(t(`Terlalu besar (maks ${maxFileMB}MB / APK), gunakan link download.`, `Too large (max ${maxFileMB}MB / APK), use a download link.`));
             return;
@@ -11430,6 +11484,11 @@ window.saveAdminEdit = async () => {
         }
         const editExt = normalizeFileExt(document.getElementById('edit-file-ext-value')?.value || '') || extractFileInfoFromUrlOrName(fileUrl).fileExt;
         const editNameRaw = (document.getElementById('edit-file-name')?.value || '').trim();
+        const before = globalAllItems.find(i => String(i.id) === String(document.getElementById('edit-item-id')?.value));
+        if (editExt && fileUrl !== (before?.url_file || '') && !extsFor(document.getElementById('edit-item-category')?.value || 'Mod').includes(editExt)) {
+            window.showModalAlert(EXT_MESSAGE);
+            return;
+        }
         if (!editExt || !editNameRaw) {
             window.showModalAlert(currentLang === 'id'
                 ? 'Nama File Asli dan Ekstensi wajib diisi untuk kategori non-Server.'
@@ -13346,6 +13405,13 @@ window.saveOwnerLinkEdit = async () => {
         return;
     }
 
+    if (fileChanged) {
+        const cat = globalAllItems.find(i => String(i.id) === String(itemId))?.category || 'Mod';
+        const picked = normalizeFileExt(document.getElementById('owner-edit-file-ext-value')?.value || '');
+        const fromUrl = extractFileInfoFromUrlOrName(newFileUrl).fileExt;
+        if ([picked, fromUrl].some(x => x && !extsFor(cat).includes(x))) { window.showModalAlert(EXT_MESSAGE); return; }
+    }
+
     const btn = document.getElementById('btn-save-owner-link');
     const orig = btn ? btn.innerText : t('Simpan', 'Save');
     if (btn) {
@@ -14163,7 +14229,7 @@ function hydrateSharedFormFields(state, isBulkMode = false) {
         const extHint = document.getElementById('add-file-ext-hint');
         const cleanExt = normalizeFileExt(state.fileExt);
         if (extTxt) {
-            extTxt.textContent = cleanExt ? `.${cleanExt}` : t('Pilih ekstensi (.js, .modpkg, .mcpack, .apk, .zip)', 'Select extension (.js, .modpkg, .mcpack, .apk, .zip)');
+            extTxt.textContent = cleanExt ? `.${cleanExt}` : t('Pilih ekstensi (.zip, .modpkg, .js)', 'Select extension (.zip, .modpkg, .js)');
             extTxt.style.color = cleanExt ? 'var(--primary)' : 'var(--text-muted)';
         }
         if (extHint) {
@@ -16463,7 +16529,7 @@ function decorateButtons() {
     });
 }
 new MutationObserver(() => {
-    if (!iconQueued) { iconQueued = true; requestAnimationFrame(decorateButtons); }
+    if (!iconQueued) { iconQueued = true; setTimeout(decorateButtons, 160); }
 }).observe(document.body, { childList: true, subtree: true });
 decorateButtons();
 
@@ -16558,7 +16624,6 @@ function paintRings() {
         const type = img.dataset.ringPreview || img.dataset.ring || rings.get(src) || '';
         img.classList.toggle('avatar-ring', type === 'fire');
         img.classList.toggle('avatar-ring2027', type === 'ny2027');
-        img.style.padding = type && img.offsetWidth ? Math.round(img.offsetWidth * 0.14) + 'px' : '';
         // bingkai badge di chat dan komentar (keuntungan pemilik badge)
         const small = img.classList.contains('sc-avatar') || img.classList.contains('comment-avatar');
         const tier = small && !type ? String(img.dataset.tier || tiers.get(src) || '') : '';

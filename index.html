@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <title>StecyMaster Forum - Mod, Texture, Map &amp; Server MCPE</title>
-  <meta name="description" content="StecyMaster Forum - Forum komunitas Minecraft PE (MCPE) untuk berbagi Mod, Texture Pack, Map, Launcher, Plugin Server, kategori MCPE and Craftman, dan live status Server RakNet UDP.">
+  <meta name="description" content="StecyMaster Forum - Forum komunitas Minecraft PE (MCPE) untuk berbagi Mod, Texture Pack, Map, Launcher, Plugin Server, kategori MCPE and Craftman, dan live status Server RakNet UDP. Lebih dari 200 pengguna aktif di bulan pertama rilis.">
   <meta name="keywords" content="StecyMaster, Minecraft PE, MCPE, Mod MCPE, Texture Pack MCPE, Map MCPE, Launcher MCPE 0.15.10, Server MCPE, PocketMine-MP, Craftman">
   <meta name="robots" content="index, follow">
   <meta name="author" content="StecyMaster Forum">
@@ -93,7 +93,7 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
-  <link rel="modulepreload" href="app.js?v=80">
+  <link rel="modulepreload" href="app.js?v=81">
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
@@ -117,8 +117,8 @@
       window.addEventListener('resize', fitUI);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=80">
-  <link rel="stylesheet" href="features.css?v=80">
+  <link rel="stylesheet" href="style.css?v=81">
+  <link rel="stylesheet" href="features.css?v=81">
   <style>.has-auth-snap #btn-login-header{display:none!important;}</style>
   
   <!-- Cropper.js di-load otomatis on-demand saat user memotong banner Server (menghemat ~100KB di load awal) -->
@@ -759,7 +759,7 @@
         <input type="hidden" id="add-file-ext-value" value="">
         <input type="hidden" id="add-file-name-value" value="">
         <div id="add-file-ext-picker" class="input-field flex items-center justify-between" onclick="window.openFileExtSheet('add')" style="cursor:pointer; margin-bottom:16px;">
-          <span id="add-file-ext-text" style="font-weight:600; color:var(--text-muted);">Pilih ekstensi (.js, .modpkg, .mcpack, .apk, .zip)</span>
+          <span id="add-file-ext-text" style="font-weight:600; color:var(--text-muted);">Pilih ekstensi (.zip, .modpkg, .js)</span>
           <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
       </div>
@@ -1653,6 +1653,10 @@
 
     <!-- SECTION 2: BANTUAN & KOMUNITAS (IKON SVG RESMI) -->
     <ul class="sidebar-section">
+      <li onclick="window.openAbout()">
+        <svg class="sidebar-brand-icon" viewBox="0 0 24 24" fill="none" stroke="#ff8c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.1"/></svg>
+        <span>Tentang StecyMaster</span>
+      </li>
       <li id="drawer-fullscreen" class="web-only" onclick="window.toggleFullscreen()">
         <svg class="sidebar-brand-icon" viewBox="0 0 24 24" fill="none" stroke="#ff8c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
         <span>Layar Penuh</span>
@@ -2239,7 +2243,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=80"></script>
+  <script type="module" src="app.js?v=81"></script>
   <script>
     setTimeout(function () {
       var sp = document.getElementById('screen-splash');
@@ -2257,8 +2261,8 @@
       if (sp) { sp.classList.add('splash-fade-out', 'hidden'); }
     };
   </script>
-  <script type="module" src="chat.js?v=80"></script>
-  <script type="module" src="i18n-en.js?v=80"></script>
-  <script type="module" src="search.js?v=80"></script>
+  <script type="module" src="chat.js?v=81"></script>
+  <script type="module" src="i18n-en.js?v=81"></script>
+  <script type="module" src="search.js?v=81"></script>
 </body>
 </html>

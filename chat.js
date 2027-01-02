@@ -561,6 +561,8 @@ function fillThread() {
       column.append(chips);
     }
     const row = el('div', 'sc-msg' + (mine ? ' mine' : ''));
+    const before = messages[messages.indexOf(m) - 1];
+    if (before && before.sender !== m.sender) row.classList.add('turn');
     if (group && !mine) {
       const face = avatar(who);
       face.onclick = (e) => { e.stopPropagation(); profileOf(m.sender)(); };
