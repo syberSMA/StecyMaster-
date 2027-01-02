@@ -16624,6 +16624,8 @@ function paintRings() {
         const type = img.dataset.ringPreview || img.dataset.ring || rings.get(src) || '';
         img.classList.toggle('avatar-ring', type === 'fire');
         img.classList.toggle('avatar-ring2027', type === 'ny2027');
+        if (!type) { if (img.dataset.pad) { img.style.padding = ''; delete img.dataset.pad; } }
+        else if (!img.dataset.pad && img.offsetWidth) { img.dataset.pad = '1'; img.style.padding = Math.round(img.offsetWidth * 0.14) + 'px'; }
         // bingkai badge di chat dan komentar (keuntungan pemilik badge)
         const small = img.classList.contains('sc-avatar') || img.classList.contains('comment-avatar');
         const tier = small && !type ? String(img.dataset.tier || tiers.get(src) || '') : '';
