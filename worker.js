@@ -21,42 +21,69 @@ async function apkReleases(env) {
   }
 }
 
+// Halaman file MediaFire (bukan link download*.mediafire.com yang sudah langsung)
+const isMediaFirePage = (u) => /(^|\.)mediafire\.com$/.test(u.hostname) && !/^download\d*\./.test(u.hostname);
+const APK_AGENT = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36';
+
+// Cari link file di balik halaman MediaFire. null kalau MediaFire menolak server.
+async function mediaFireDirect(pageUrl, origin) {
+  try {
+    const request = new Request(`${origin}/api/download?resolve=1&url=${encodeURIComponent(pageUrl)}`);
+    const found = await (await handleDownloadRequest(request)).json();
+    return found.ok && found.mode === 'direct' && /^https?:\/\//.test(found.url) ? new URL(found.url) : null;
+  } catch (e) {
+    console.error(e);
+    return null;
+  }
+}
+
+// Isi file APK dari sumbernya (KV, aset situs, atau hosting luar). null kalau yang datang bukan file.
+async function openApkSource(env, source, ownHost) {
+  if (source.host === ownHost && source.pathname.startsWith('/media/pub/')) {
+    const body = await env.FILES.get(source.pathname.slice(7), 'stream');
+    return body ? { body, length: 0 } : null;
+  }
+  const res = source.host === ownHost
+    ? await env.ASSETS.fetch(new Request(source))
+    : await fetch(source, { redirect: 'follow', headers: { 'User-Agent': APK_AGENT } });
+  if (!res.ok || (res.headers.get('content-type') || '').startsWith('text/html')) return null;
+  const length = res.headers.get('content-encoding') ? 0 : Number(res.headers.get('content-length')) || 0;
+  return { body: res.body, length };
+}
+
 // APK dilewatkan lewat domain sendiri supaya nama file rapi dan hosting aslinya tidak diblokir di HP
 async function handleApkFile(request, env, url) {
   const releases = await apkReleases(env);
   const code = Number(url.searchParams.get('v'));
   const release = releases.find((a) => a.apk.code === code) || releases[0];
   if (!release) return new Response('Belum ada rilis APK', { status: 404 });
-  const name = `StecyMaster-${String(release.apk.version || '').replace(/[^0-9A-Za-z.]/g, '') || release.apk.code}.apk`;
-  const source = new URL(release.apk.url);
+
+  const link = release.apk.url;
+  let source = new URL(link);
+  const fromMediaFire = isMediaFirePage(source);
+  // src=1 dikirim aplikasi: HP mengambil sendiri file MediaFire, lebih jarang ditolak daripada server
+  if (fromMediaFire && url.searchParams.get('src') === '1') return Response.redirect(link, 302);
+
   try {
-    let body = null, length = '';
-    if (source.host === url.host && source.pathname.startsWith('/media/pub/')) {
-      body = await env.FILES.get(source.pathname.slice(7), 'stream');
-    } else {
-      const res = source.host === url.host
-        ? await env.ASSETS.fetch(new Request(source))
-        : await fetch(source, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36' } });
-      if (res.ok && !(res.headers.get('content-type') || '').startsWith('text/html')) {
-        body = res.body;
-        if (!res.headers.get('content-encoding')) length = res.headers.get('content-length') || '';
-      }
-    }
-    if (body) {
-      const headers = {
-        'Content-Type': 'application/vnd.android.package-archive',
-        'Content-Disposition': `attachment; filename="${name}"`,
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff'
-      };
+    if (fromMediaFire) source = (await mediaFireDirect(link, url.origin)) || source;
+    const file = await openApkSource(env, source, url.host);
+    if (file) {
+      const name = `StecyMaster-${String(release.apk.version || '').replace(/[^0-9A-Za-z.]/g, '') || release.apk.code}.apk`;
       // FixedLengthStream menjaga Content-Length supaya persentase unduhan tetap tampil
-      if (Number(length) > 0 && globalThis.FixedLengthStream) body = body.pipeThrough(new FixedLengthStream(Number(length)));
-      return new Response(body, { headers });
+      const body = file.length > 0 && globalThis.FixedLengthStream ? file.body.pipeThrough(new FixedLengthStream(file.length)) : file.body;
+      return new Response(body, {
+        headers: {
+          'Content-Type': 'application/vnd.android.package-archive',
+          'Content-Disposition': `attachment; filename="${name}"`,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff'
+        }
+      });
     }
   } catch (e) {
     console.error(e);
   }
-  return Response.redirect(source.toString(), 302);
+  return Response.redirect(link, 302);
 }
 
 async function handleAppVersion(env, origin) {

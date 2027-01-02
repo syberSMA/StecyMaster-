@@ -771,7 +771,7 @@ window.submitAdminArticle = async () => {
     apk = { version: val('art-apk-version').slice(0, 20), code: Math.floor(Number(val('art-apk-code')) || 0), url: val('art-apk-url').slice(0, 500), force: !!document.getElementById('art-apk-force')?.checked };
     if (!apk.version) return window.showModalAlert('Isi versi APK, contoh 3.4.6');
     if (apk.code < 1) return window.showModalAlert('Isi versionCode APK (angka di app/build.gradle).');
-    if (!/^https:\/\/\S+\.apk(\?\S*)?$/i.test(apk.url)) return window.showModalAlert('Link APK harus link langsung yang berakhiran .apk, contoh https://files.catbox.moe/abc123.apk');
+    if (!/^https:\/\/\S+\.apk(\/file)?(\?\S*)?$/i.test(apk.url)) return window.showModalAlert('Link APK harus link file .apk, contoh https://files.catbox.moe/abc123.apk atau link file MediaFire yang nama filenya .apk');
   }
   const editing = editingArticleId ? dynamicArticlesList.find(a => a.id === editingArticleId) : null;
 
